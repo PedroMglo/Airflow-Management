@@ -13,9 +13,14 @@ Nenhum código de negócio dos consumidores vive aqui.
 - PostgreSQL **18.7** existente: base/role `airflow_metadata` próprias, sem privilégios
   administrativos, SCRAM + mTLS `verify-full`. Sem restart do servidor ou alterações
   de HBA, roles existentes ou PIF.
-- dbt **2.0.19**, distribuição oficial atual, em venv próprio dentro da imagem,
-  separado dos pacotes Airflow. O driver PostgreSQL oficial de v2 é ADBC; não
-  instalar o adapter Python dbt-postgres 1.x no ambiente v2.
+- **dlt OSS 1.33.0** com extra oficial PostgreSQL, em venv por projeto; tasks
+  nativas `@task.external_python` executam a biblioteca, sem scheduler/serviço dlt.
+  Checkpoints/pacotes locais em volume próprio por projeto, pool de um slot e
+  restauro oficial de estado a partir do PostgreSQL. Ingestão futura só em raw.
+- dbt Core **1.12.8** e adapter oficial **dbt-postgres 1.11.0**, as versões estáveis
+  mais recentes com suporte PostgreSQL. Venv separado dos pacotes Airflow/dlt.
+  A distribuição dbt 2.0.19 foi verificada: o seu adapter PostgreSQL continua
+  experimental e foi excluído do deployment. Nenhuma flag experimental ativada.
 - GitDagBundle oficial, provider Git **1.1.0**, deploy key SSH só de leitura por
   repositório, known_hosts obtido pelo endpoint HTTPS oficial do GitHub e verificado.
 - Catálogo `catalog/projects.json`: repositório, branch independente, **SHA completo**,
@@ -33,10 +38,11 @@ flowchart LR
   C[Catálogo central + CI] --> P[Deployment manual validado]
   P --> A[API · scheduler · DAG processor]
   B --> A
-  B --> W[Celery worker · dbt v2 isolado]
+  B --> W[Celery worker · dlt OSS e dbt isolados]
   A --> R[Redis privado]
   R --> W
   A --> D[PostgreSQL central · base própria · mTLS]
+  W --> S[Estado dlt persistente por projeto]
   W --> D
   T[Tailscale HTTPS + login FAB] --> A
 ```
@@ -63,7 +69,8 @@ Fontes oficiais revistas em 12-12-2026:
 - https://airflow.apache.org/docs/apache-airflow-providers-git/1.1.0/_api/airflow/providers/git/bundles/git/index.html
 - https://docs.getdbt.com/docs/local/install-dbt
 - https://docs.getdbt.com/docs/local/dbt-networking-requirements
-- https://pypi.org/project/dbt/2.0.19/
-
-A distribuição dbt 1.x mantém `dbt-core==1.12.8` e `dbt-postgres==1.11.0`;
-esta instalação nova adota a distribuição atual v2, sem misturar adapters v1.
+- https://pypi.org/project/dbt-core/1.12.8/
+- https://pypi.org/project/dbt-postgres/1.11.0/
+- https://pypi.org/project/dlt/1.33.0/
+- https://dlthub.com/docs/general-usage/credentials/setup
+- https://dlthub.com/docs/general-usage/pipeline

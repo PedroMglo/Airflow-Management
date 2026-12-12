@@ -7,5 +7,9 @@ RUN python -m venv /opt/airflow/runtimes/casa-inteligente
 COPY runtime/dbt.lock /tmp/dbt.lock
 RUN /opt/airflow/runtimes/casa-inteligente/bin/pip install --no-cache-dir --require-hashes -r /tmp/dbt.lock \
  && /opt/airflow/runtimes/casa-inteligente/bin/pip check
+RUN python -m venv /opt/airflow/runtimes/casa-inteligente-dlt
+COPY runtime/dlt.lock /tmp/dlt.lock
+RUN /opt/airflow/runtimes/casa-inteligente-dlt/bin/pip install --no-cache-dir --require-hashes -r /tmp/dlt.lock \
+ && /opt/airflow/runtimes/casa-inteligente-dlt/bin/pip check
 COPY --chown=airflow:root scripts /opt/airflow/management
 COPY --chown=airflow:root catalog /opt/airflow/catalog

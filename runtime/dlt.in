@@ -1,0 +1,2 @@
+# dlt OSS as a Python library, official PostgreSQL extra only.
+dlt[postgres]==1.33.0

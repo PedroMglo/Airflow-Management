@@ -1,2 +1,4 @@
-# Distribuição oficial atual; PostgreSQL via driver ADBC oficial do dbt v2.
-dbt==2.0.19
+# Latest stable PostgreSQL-supported dbt runtime. dbt 2.0.19's PostgreSQL
+# adapter is explicitly experimental; do not enable experimental adapters.
+dbt-core==1.12.8
+dbt-postgres==1.11.0

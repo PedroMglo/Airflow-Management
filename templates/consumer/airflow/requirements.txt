@@ -1,0 +1,3 @@
+# Dependências do ambiente Python dlt isolado do projeto.
+dlt[postgres]==1.33.0
+# dbt-core==1.12.8 + dbt-postgres==1.11.0 tem runtime separado, gerido pelo Airflow-Management.

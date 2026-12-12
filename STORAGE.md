@@ -14,3 +14,11 @@ Não executar prune, down -v ou clean. Eliminação exige lista e autorização.
 Backup: base airflow_metadata abrangida pelo inventário dinâmico postgres-ops;
 secrets precisam de custódia privada independente. Não declarar DR validado sem
 backup e restauro isolado; o SSD externo atualmente indisponível limita offsite.
+
+Estado dlt: volume casa-dlt-state, T1, owner Casa Inteligente; checkpoints, schemas,
+traces e pacotes pendentes são protegidos. Não inferir que são cache regenerável.
+O backup/recuperação deve coordenar estado local e tabelas de metadata dlt no raw.
+Teste dlt usa container PostgreSQL temporário, network none, PGDATA tmpfs e dados
+sintéticos; só esse fixture pode ser removido pelo teste. Sem DuckDB ou outros
+serviços de ingestão. Ambiente local .local/dlt-validate é T1 de validação/offline;
+referência gerada por dlt init está ignorada e não é publicada nem executada.

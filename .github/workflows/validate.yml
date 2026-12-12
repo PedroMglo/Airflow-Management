@@ -9,16 +9,29 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
       - run: python3 scripts/catalog.py --render .local/generated/airflow.cfg
       - run: python3 -m unittest discover -s tests -v
       - run: python3 -m compileall -q scripts
-      - uses: gitleaks/gitleaks-action@v2
+      - uses: gitleaks/gitleaks-action@dcedce43c6f43de0b836d1fe38946645c9c638dc # v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   runtime:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
       - run: docker build --tag airflow-management:ci .
-      - run: docker run --rm --entrypoint bash airflow-management:ci -ec 'pip check; /opt/airflow/runtimes/casa-inteligente/bin/pip check; airflow version; /opt/airflow/runtimes/casa-inteligente/bin/dbt --version'
+      - run: docker run --rm --entrypoint bash airflow-management:ci -ec 'pip check; /opt/airflow/runtimes/casa-inteligente/bin/pip check; /opt/airflow/runtimes/casa-inteligente-dlt/bin/pip check; /opt/airflow/runtimes/casa-inteligente-dlt/bin/python -c "import dlt; print(dlt.__version__)"; airflow version; /opt/airflow/runtimes/casa-inteligente/bin/dbt --version'
+      - name: Validate dlt against isolated PostgreSQL
+        run: |
+          docker run -d --name dlt-test-db --network none --tmpfs /var/lib/postgresql:rw,size=256m -e POSTGRES_USER=validation -e POSTGRES_DB=validation -e POSTGRES_HOST_AUTH_METHOD=trust pgvector/pgvector:0.8.2-pg18-bookworm
+          for i in {1..30}; do docker exec dlt-test-db pg_isready -U validation -d validation && break; sleep 1; done
+          printf '%s\n' 'postgresql://validation:synthetic@localhost:5432/validation' > "$RUNNER_TEMP/validation-dsn"
+          docker run --rm --network container:dlt-test-db --entrypoint /opt/airflow/runtimes/casa-inteligente-dlt/bin/python -v "$PWD/tests/dlt_postgres_smoke.py:/validation.py:ro" -v "$RUNNER_TEMP/validation-dsn:/validation-dsn:ro" -e RUNTIME__DLTHUB_TELEMETRY=false airflow-management:ci /validation.py --dsn-file /validation-dsn
+      - name: Remove isolated test container
+        if: always()
+        run: docker rm -f dlt-test-db || true

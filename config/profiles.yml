@@ -3,10 +3,10 @@ casa_inteligente:
   outputs:
     validation:
       type: postgres
-      host: "{{ env_var('DBT_HOST', 'pmglo-postgresql') }}"
+      host: "{{ env_var('DBT_HOST', 'postgres') }}"
       port: 5432
       user: "{{ env_var('DBT_USER', 'airflow_metadata') }}"
-      password: "{{ env_var('DBT_ENV_SECRET_PASSWORD') }}"
+      password: "{{ env_var('DBT_ENV_SECRET_PASSWORD', 'validation-only') }}"
       dbname: "{{ env_var('DBT_DATABASE', 'airflow_metadata') }}"
       schema: airflow_validation
       threads: 1

@@ -2,7 +2,7 @@
 from pathlib import Path
 from airflow.providers.fab.www.app import create_app
 
-app = create_app()
+app = create_app(enable_plugins=False)
 with app.app_context():
     sm = app.appbuilder.sm
     if not sm.find_user(username='admin'):

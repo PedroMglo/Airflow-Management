@@ -1,6 +1,9 @@
 # Integrar projetos
 
-1. Criar uma branch órfã `airflow` num worktree independente. Não mudar branches
+1. Usar `templates/consumer/` como esqueleto revisto, substituindo PROJECT pelo
+   ID do projeto e conservando `dlt/.dlt/config.toml`, sources/ e pipelines/.
+   Não copiar o DAG smoke da Casa Inteligente como pipeline de negócio.
+   Criar uma branch órfã `airflow` num worktree independente. Não mudar branches
    ativas ou copiar código existente. Guardar apenas a raiz `airflow/` com DAGs,
    scripts, esqueleto dbt, requirements e README; `.gitignore` na raiz. Pastas vazias
    usam `.gitkeep`. A Casa Inteligente é o exemplo inicial em
@@ -33,3 +36,28 @@ DAGs futuros podem usar `Path(__file__).resolve().parents[1]` como raiz `airflow
 se estiverem diretamente em `dags/`. Usar operadores oficiais (por exemplo
 BashOperator com cwd/path explícito para o venv dbt) antes de adicionar frameworks
 ou operadores terceiros. Não incluir pipelines fictícias para preencher a UI.
+
+## dlt OSS
+
+O template tem exatamente as raízes dags/, scripts/, dlt/ e dbt/. A convenção
+oficial confirmada com dlt init é `.dlt/config.toml` e secrets.toml local; os
+subdiretórios sources/ e pipelines/ são apenas organização Python do consumidor.
+Não criar `dlt/__init__.py` na raiz que poderia confundir imports da biblioteca.
+
+Cada projeto declara no catálogo dlt_runtime, dlt_state_dir e dlt_pool. Preparar
+venv imutável, volume persistente próprio e pool de um slot; não instalar nada
+no arranque das tasks. No processo da task, antes do primeiro import dlt, definir
+DLT_PROJECT_DIR para o `dlt/` do bundle versionado, DLT_CONFIG_FOLDER=.dlt e
+DLT_DATA_DIR para o volume do projeto. Evitar variáveis globais que apontem para
+uma versão móvel do Git. Credentials só por ambiente ou providers oficiais,
+no processo autorizado; nenhuma identidade de negócio é criada nesta fase.
+
+Pipeline_name e dataset devem ser estáveis, prefixados pelo projeto. Dlt carrega
+raw e guarda estado/metadata oficiais no destino; dbt transforma raw em staging,
+intermediate e marts. Usar incremental + keys/write_disposition adequados para
+idempotência. Serializar acesso ao mesmo working_dir/pipeline com pool e
+max_active_runs=1; não partilhar estado com dev nem apagar pendências em retries.
+
+Os testes do gestor usam um PostgreSQL novo, sem rede/portas, com dados sintéticos
+para provar merge incremental, repetição sem duplicação, falha/retry e restauro
+a partir do estado do destino. Não são uma fonte ou integração de negócio.

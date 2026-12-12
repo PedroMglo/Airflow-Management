@@ -5,11 +5,14 @@
       "id": "casa-inteligente",
       "repository": "git@github.com:PedroMglo/home-infrastructure.git",
       "branch": "airflow",
-      "commit": "0a11c8885c9317395d6a397c18366475c258dc69",
+      "commit": "d649238ff13f18c913416afd6364566b8d7d7aef",
       "subdir": "airflow",
       "git_conn_id": "casa_inteligente_git",
       "runtime": "/opt/airflow/runtimes/casa-inteligente",
-      "requirements_sha256": "77efb2bc607b4fb0bf939a11aa8c56273171ac604db5e159bc805422407bab97"
+      "requirements_sha256": "705551feba3ca51e441dd63f950432fa9fd676c1fc4c2042aeb10016c630fdca",
+      "dlt_runtime": "/opt/airflow/runtimes/casa-inteligente-dlt",
+      "dlt_state_dir": "/opt/airflow/project-state/casa-inteligente",
+      "dlt_pool": "casa_inteligente_dlt"
     }
   ]
 }

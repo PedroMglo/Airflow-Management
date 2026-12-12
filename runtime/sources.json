@@ -2,8 +2,8 @@
   "checked_at": "2026-12-12",
   "airflow": "3.4.1",
   "python": "3.12",
-  "dbt": "2.0.19",
-  "dbt_postgres": "ADBC driver distributed and verified by dbt v2; no Python dbt-postgres in v2 environment",
+  "dbt": "dbt-core 1.12.8",
+  "dbt_postgres": "1.11.0",
   "constraints": {
     "url": "https://raw.githubusercontent.com/apache/airflow/constraints-3.4.1/constraints-3.12.txt",
     "sha256": "dbd0a9fe315eab527fe1bca014421bb03e046dc4e8b007e45ed067565f1a3c8e"
@@ -13,5 +13,8 @@
     "sha256": "f0838d46be1acab720e7d01fdb60ff7b3b5b6c763c3de9d045aadfcbbb4a1599"
   },
   "airflow_image": "apache/airflow:3.4.1-python3.12@sha256:b988b8debfe3aa993395fb5d276547e50c0e4dd38f53ecac457cb38586b8e3e7",
-  "redis_image": "redis:7.2-bookworm@sha256:8ee762cfc4d740ebe5f1371b108487a129cf5fd68b40156d183fc17f0ae512dc"
+  "redis_image": "redis:7.2-bookworm@sha256:8ee762cfc4d740ebe5f1371b108487a129cf5fd68b40156d183fc17f0ae512dc",
+  "dlt": "1.33.0",
+  "dlt_init_reference": "dlt --non-interactive init phase1_reference postgres (isolated directory, not executed)",
+  "dbt_compatibility": "dbt 2.0.19 PostgreSQL adapter rejected at runtime as experimental; latest supported stable dbt-core 1.12.8 + dbt-postgres 1.11.0 selected"
 }

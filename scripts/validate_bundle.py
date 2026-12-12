@@ -16,9 +16,11 @@ for project in catalog['projects']:
     bundle.initialize()
     root = bundle.path
     for name in ['dags', 'scripts', 'dbt/models/staging', 'dbt/models/intermediate',
-                 'dbt/models/marts', 'dbt/macros', 'dbt/snapshots', 'dbt/seeds', 'dbt/tests']:
+                 'dbt/models/marts', 'dbt/macros', 'dbt/snapshots', 'dbt/seeds', 'dbt/tests',
+                 'dlt/.dlt', 'dlt/sources', 'dlt/pipelines']:
         assert (root / name).is_dir(), name
     assert (root / 'dbt/dbt_project.yml').is_file()
+    assert (root / 'dlt/.dlt/config.toml').is_file()
     digest = hashlib.sha256((root/'requirements.txt').read_bytes()).hexdigest()
     assert digest == project['requirements_sha256'], 'Project dependencies changed; rebuild/review runtime'
     version, _ = unpack_bundle_version(bundle.get_current_version(), bundle)

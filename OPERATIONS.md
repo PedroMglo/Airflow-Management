@@ -63,7 +63,7 @@ commit e fixa o image ID; `deploy.sh` recusa DagRuns queued/running, valida o
 catálogo, recria apenas este stack e testa bundles+dbt nos dois serviços.
 Uma falha repõe a configuração/imagem anterior. Recibos em `.local/receipts/`
 conservam imagem, catálogo e configuração; não contêm credenciais.
-A fase atual tem zero DAGs. Antes de promover projetos com schedules ativos,
+A fase atual tem apenas o DAG manual técnico, sem schedule. Antes de promover projetos com schedules ativos,
 pausar/drainar os DAGs pelo API/UI oficial; o guard continua a recusar runs ativos.
 
 Atualizações do Airflow/metadata exigem manutenção planeada: backup fresco,
@@ -76,8 +76,9 @@ a base ativa, e exige plano próprio. PostgreSQL central permanece em execução
 Regenerar locks por versão estável revista, com uv e `--generate-hashes`, Python
 3.12 e constraint local `runtime/constraints-3.12.txt` para Airflow. Fixar também
 o digest da imagem base, rever diff/hashes e guardar `runtime/sources.json`.
-O driver ADBC do dbt é oficial e verificado pelo runtime; pré-carregar na imagem
-para execução offline e confirmar PostgreSQL via `dbt debug` técnico.
+O adapter Python oficial dbt-postgres é instalado no venv pelo lock, sem downloads
+de drivers em runtime. Confirmar PostgreSQL mTLS via `dbt debug` técnico.
+Não ativar DBT_ALLOW_EXPERIMENTAL_ADAPTERS: o PostgreSQL de dbt 2.0.19 é experimental.
 
 ## Rollback
 
@@ -112,3 +113,28 @@ atualmente não está disponível. Backups e secrets no mesmo NVMe não protegem
 contra perda do host. Custódia independente da chave de recuperação/CA/secrets
 é necessária, através do mecanismo privado do proprietário. Não exportar cofres.
 Logs persistem em volume; rever retenção após 30 dias, sem eliminação automática.
+
+## dlt: operação e recuperação
+
+Runtime por projeto em `/opt/airflow/runtimes/<id>-dlt`, com `dlt[postgres]` fixado
+e sem DuckDB. Não executar `dlt deploy`, dashboard ou scheduler dlt. Airflow é o
+único orquestrador. `DLT_DATA_DIR` fica no volume próprio do worker; nunca no Git.
+A Casa Inteligente tem volume `casa-dlt-state` e pool `casa_inteligente_dlt` (1 slot).
+Não ampliar paralelismo da mesma pipeline sem rever os mecanismos oficiais.
+
+Na task, usar cwd no dlt/ ou DLT_PROJECT_DIR explícito antes de importar dlt;
+DLT_CONFIG_FOLDER=.dlt garante a descoberta de config.toml. Secrets.toml está
+ignorado no template; preferir environment/provider oficial no processo da task.
+Não injetar credenciais de negócio no código dos DAGs nem no catálogo.
+
+Preservar pipeline_name/dataset/destino e restore_from_destination=true. Após
+falha, retomar pacotes pendentes com o working_dir original; se for perdido,
+recuperar o estado oficial do destino numa área nova e rever o checkpoint.
+Idempotência exige cursor e chave/disposição adequados, não apenas retries.
+Backup consistente inclui estado/pacotes locais e PostgreSQL. Um revert de código
+não recua dados ou checkpoints. Nunca usar drop/full_refresh/reset como rollback.
+
+O DAG `casa_inteligente_deployment_smoke` é manual e valida só configuração,
+acesso ao bundle, attach do estado local dlt e parse do dbt; não carrega dados.
+Os testes incrementais vivem exclusivamente em tests/dlt_postgres_smoke.py do
+gestor e usam um PostgreSQL sintético sem rede, totalmente separado do central.

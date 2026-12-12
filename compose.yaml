@@ -26,11 +26,12 @@ services:
     image: ${REDIS_IMAGE:?Set pinned Redis image}
     user: "0:0"
     entrypoint: [sh, -ec]
-    command: ['chown 1000:0 /data /logs /bundles && chmod 0770 /data /logs /bundles']
+    command: ['chown 1000:0 /data /logs /bundles /project-state && chmod 0770 /data /logs /bundles /project-state']
     volumes:
       - redis:/data
       - logs:/logs
       - bundles:/bundles
+      - casa-dlt-state:/project-state
     network_mode: none
     cap_drop: [ALL]
     cap_add: [CHOWN, FOWNER]
@@ -61,7 +62,7 @@ services:
       options: {max-size: 10m, max-file: '3'}
   init:
     <<: *airflow
-    command: [bash, -ec, 'airflow db migrate && python /opt/airflow/management/init_admin.py']
+    command: [bash, -ec, 'airflow db migrate && python /opt/airflow/management/init_admin.py && airflow pools set casa_inteligente_dlt 1 "Single writer for Casa Inteligente dlt state"']
     restart: 'no'
     profiles: [maintenance]
   api:
@@ -98,6 +99,13 @@ services:
   worker:
     <<: *airflow
     command: [celery, worker]
+    volumes:
+      - ./.local/secrets:/run/airflow-secrets:ro,z
+      - ./.local/generated/airflow.cfg:/opt/airflow/airflow.cfg:ro,z
+      - ./config/profiles.yml:/opt/airflow/dbt-profiles/profiles.yml:ro,z
+      - logs:/opt/airflow/logs
+      - bundles:/opt/airflow/dag_bundles
+      - casa-dlt-state:/opt/airflow/project-state/casa-inteligente
     mem_limit: 2048m
     cpus: 2.0
     environment: {DUMB_INIT_SETSID: '0'}
@@ -130,3 +138,4 @@ volumes:
   logs: {}
   bundles: {}
   redis: {}
+  casa-dlt-state: {}
