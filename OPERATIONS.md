@@ -1,0 +1,114 @@
+# Operação
+
+## Bootstrap da máquina
+
+Pré-requisitos já presentes: Docker/Compose, Tailscale, PostgreSQL central com
+CA local, Git/gh, Python/uv, assinatura YubiKey e gitleaks. Não reinstalar os
+serviços existentes. Consultar a governação de armazenamento em sysworkspace.
+
+1. Clonar o gestor privado para `~/Projects/Airflow-Management`; configurar
+   `git config core.hooksPath .githooks`. Manter assinatura e hooks ativos.
+2. Gerar secrets: `python3 scripts/bootstrap_secrets.py --ca-dir CAMINHO_DA_CA`.
+   O CA é usado apenas no host; a chave da CA nunca é montada em containers.
+   `.local/` deve ter modo 0700 e ficheiros privados 0600. Não imprimir passwords.
+3. Confirmar que `airflow_metadata` ainda não existe e executar uma única vez
+   `python3 scripts/provision_database.py`. Recusa contas/bases homónimas; nunca
+   usar para alterar passwords existentes. Conta exclusiva: sem superuser,
+   createdb, createrole, replication; limite 40 ligações. A base não dá acesso a PUBLIC.
+4. Registar `.local/secrets/casa-inteligente-git.pub` como deploy key **read-only**
+   no repositório Casa Inteligente. Obter host keys com
+   `gh api meta --jq '.ssh_keys[] | "github.com " + .' > .local/secrets/known_hosts`;
+   rever a origem/fingerprints. Não usar StrictHostKeyChecking=no.
+5. Criar `.local/runtime.env` com `AIRFLOW_HOME=/opt/airflow`,
+   `AIRFLOW_CONFIG=/opt/airflow/airflow.cfg`, `DBT_SEND_ANONYMOUS_USAGE_STATS=false`
+   e `AIRFLOW__API__BASE_URL=https://NOME_TAILNET:18443`.
+6. `python3 scripts/catalog.py --render .local/generated/airflow.cfg`;
+   `docker build --tag airflow-management:bootstrap --iidfile .local/image.id .`.
+   Criar `.local/release.env` com `AIRFLOW_RUNTIME_IMAGE=sha256:...` do iidfile
+   e `REDIS_IMAGE=redis@sha256:...` do digest da imagem oficial 7.2-bookworm.
+7. `docker compose --env-file .local/release.env config --quiet`;
+   `docker compose --env-file .local/release.env run --rm --no-deps volume-init`;
+   `docker compose --env-file .local/release.env run --rm --no-deps init`.
+   Migra só a base Airflow nova e cria o administrador FAB; não imprime password.
+8. `docker compose --env-file .local/release.env up -d --wait --wait-timeout 240`.
+   Executar `validate_bundle.py` por `compose exec -T` no DAG processor e worker.
+   Validar import errors, Celery ping e saúde do scheduler/triggerer/API.
+9. Tailscale Serve e serviço do runner são integração do anfitrião; fontes,
+   instalação e rollback ficam em `~/sysworkspace/docs/AIRFLOW-MANAGEMENT.md`.
+   O acesso HTTPS continua a exigir login FAB. Password inicial no ficheiro
+   privado `.local/secrets/admin-password`; não incluir em chat/Git/logs.
+
+Os scripts não instalam pacotes Python no arranque. Não usar
+`_PIP_ADDITIONAL_REQUIREMENTS`, ambiente global ou montar docker.sock.
+Volumes novos herdam o owner do diretório /opt/airflow da imagem oficial;
+confirmar UID/GID antes do primeiro arranque e ajustar apenas volumes deste stack
+se necessário. Não mudar owner/SELinux do PGDATA nem de recursos partilhados.
+
+## CI/CD e futuras releases
+
+`validate.yml` corre em GitHub-hosted runners: catálogo, testes das fronteiras,
+compilação, scan de secrets, construção da imagem e verificação dos ambientes.
+O repositório é privado; limitar writers a operadores de confiança.
+
+`deploy.yml` só permite `workflow_dispatch` em main, usa label exclusiva
+`airflow-production`, environment production e concorrência sem cancelamento.
+O runner oficial 2.339.0 fica em `.local/runner`, registo limitado ao gestor,
+sem labels genéricas, tokens/estado privados, nunca executa testes de PR.
+Não reutilizar este runner noutros projetos. O runtime do runner é do projeto;
+a unidade de arranque da conta é do sysworkspace.
+
+`cd.sh` exige checkout limpo, main remoto exatamente igual ao SHA pedido e CI
+bem-sucedida para esse SHA. Faz fast-forward, constrói imagem identificada pelo
+commit e fixa o image ID; `deploy.sh` recusa DagRuns queued/running, valida o
+catálogo, recria apenas este stack e testa bundles+dbt nos dois serviços.
+Uma falha repõe a configuração/imagem anterior. Recibos em `.local/receipts/`
+conservam imagem, catálogo e configuração; não contêm credenciais.
+A fase atual tem zero DAGs. Antes de promover projetos com schedules ativos,
+pausar/drainar os DAGs pelo API/UI oficial; o guard continua a recusar runs ativos.
+
+Atualizações do Airflow/metadata exigem manutenção planeada: backup fresco,
+restauro isolado validado, análise de migrações e dependências, nova imagem,
+paragem apenas deste stack depois de drenar, `airflow db migrate`, arranque e
+validação. O CD normal **não executa migrações**. Não fazer downgrade cego do
+schema. O rollback de schema usa recuperação para uma base nova, sem sobrescrever
+a base ativa, e exige plano próprio. PostgreSQL central permanece em execução.
+
+Regenerar locks por versão estável revista, com uv e `--generate-hashes`, Python
+3.12 e constraint local `runtime/constraints-3.12.txt` para Airflow. Fixar também
+o digest da imagem base, rever diff/hashes e guardar `runtime/sources.json`.
+O driver ADBC do dbt é oficial e verificado pelo runtime; pré-carregar na imagem
+para execução offline e confirmar PostgreSQL via `dbt debug` técnico.
+
+## Rollback
+
+`./scripts/rollback.sh SHA_GESTOR_ANTERIOR` repõe um recibo validado com catálogo,
+configuração e imagem anteriores; não apaga volumes, DAG history, logs ou dados.
+Exige drenar primeiro; atualizar o catálogo em Git por revert antes da promoção
+seguinte. Conservar commits dos consumidores e imagens enquanto usados por reruns.
+Uma versão antiga com schema incompatível exige o procedimento de recuperação,
+não apenas o script. Nunca force-push, `down -v`, prune ou restart do PostgreSQL.
+
+## Secrets, renovação e backup
+
+Ficheiros montados read-only em `/run/airflow-secrets`; o entrypoint lê-os em
+runtime, sem valores em Dockerfile/Compose/Git. Connections Git usam o backend
+oficial LocalFilesystemBackend. A configuração versionada contém referências,
+não credenciais. O perfil dbt é apenas template; não concede permissões de negócio.
+Nesta fase usa-se a identidade técnica de metadados para validação de conectividade,
+sem modelos. Projetos futuros recebem identidade/destino próprios antes de correr.
+
+Renovar o certificado de cliente antes de 365 dias, emitido pela CA já existente;
+validar CN=airflow_metadata e cadeia, substituir apenas os ficheiros desta aplicação
+e recriar os containers Airflow após drain. Nunca rodar a CA ou roles de terceiros.
+Rotação da deploy key: registar chave read-only nova, validar clone, substituir
+referência e revogar a antiga após confirmar que nenhum run depende dela.
+Passwords FAB rodam pelo mecanismo oficial FAB, não pela alteração do ficheiro
+de bootstrap (só usado na primeira criação). Fernet/JWT seguem o procedimento
+oficial Airflow; preservar chaves antigas até terminar a rotação e runs em curso.
+
+Postgres-ops inclui bases descobertas dinamicamente no backup cifrado; verificar
+recibo novo antes de afirmar proteção de `airflow_metadata`. O SSD offsite
+atualmente não está disponível. Backups e secrets no mesmo NVMe não protegem
+contra perda do host. Custódia independente da chave de recuperação/CA/secrets
+é necessária, através do mecanismo privado do proprietário. Não exportar cofres.
+Logs persistem em volume; rever retenção após 30 dias, sem eliminação automática.

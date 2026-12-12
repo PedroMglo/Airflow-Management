@@ -1,0 +1,20 @@
+name: Deploy reviewed release
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: airflow-production
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [airflow-production]
+    environment: production
+    steps:
+      - name: Deploy exact main revision after successful CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_REVISION: ${{ github.sha }}
+        run: /home/pmglo/Projects/Airflow-Management/scripts/cd.sh

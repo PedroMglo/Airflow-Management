@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "projects": [
+    {
+      "id": "casa-inteligente",
+      "repository": "git@github.com:PedroMglo/home-infrastructure.git",
+      "branch": "airflow",
+      "commit": "0a11c8885c9317395d6a397c18366475c258dc69",
+      "subdir": "airflow",
+      "git_conn_id": "casa_inteligente_git",
+      "runtime": "/opt/airflow/runtimes/casa-inteligente",
+      "requirements_sha256": "77efb2bc607b4fb0bf939a11aa8c56273171ac604db5e159bc805422407bab97"
+    }
+  ]
+}

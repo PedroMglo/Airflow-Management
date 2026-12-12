@@ -1,0 +1,16 @@
+casa_inteligente:
+  target: validation
+  outputs:
+    validation:
+      type: postgres
+      host: "{{ env_var('DBT_HOST', 'pmglo-postgresql') }}"
+      port: 5432
+      user: "{{ env_var('DBT_USER', 'airflow_metadata') }}"
+      password: "{{ env_var('DBT_ENV_SECRET_PASSWORD') }}"
+      dbname: "{{ env_var('DBT_DATABASE', 'airflow_metadata') }}"
+      schema: airflow_validation
+      threads: 1
+      sslmode: verify-full
+      sslrootcert: /run/airflow-secrets/ca.crt
+      sslcert: /run/airflow-secrets/client.crt
+      sslkey: /run/airflow-secrets/client.key

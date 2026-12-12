@@ -1,0 +1,2 @@
+# Distribuição oficial atual; PostgreSQL via driver ADBC oficial do dbt v2.
+dbt==2.0.19

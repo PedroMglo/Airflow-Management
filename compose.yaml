@@ -1,0 +1,132 @@
+name: airflow-management
+x-airflow: &airflow
+  image: ${AIRFLOW_RUNTIME_IMAGE:?Set immutable runtime image in .local/release.env}
+  user: "1000:0"
+  entrypoint: [python, /opt/airflow/management/entrypoint.py]
+  env_file: .local/runtime.env
+  volumes:
+    - ./.local/secrets:/run/airflow-secrets:ro,z
+    - ./.local/generated/airflow.cfg:/opt/airflow/airflow.cfg:ro,z
+    - ./config/profiles.yml:/opt/airflow/dbt-profiles/profiles.yml:ro,z
+    - logs:/opt/airflow/logs
+    - bundles:/opt/airflow/dag_bundles
+  networks: [control, postgres, egress]
+  restart: unless-stopped
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  pids_limit: 256
+  mem_limit: 1536m
+  cpus: 1.0
+  logging:
+    driver: json-file
+    options: {max-size: 10m, max-file: '3'}
+
+services:
+  volume-init:
+    image: ${REDIS_IMAGE:?Set pinned Redis image}
+    user: "0:0"
+    entrypoint: [sh, -ec]
+    command: ['chown 1000:0 /data /logs /bundles && chmod 0770 /data /logs /bundles']
+    volumes:
+      - redis:/data
+      - logs:/logs
+      - bundles:/bundles
+    network_mode: none
+    cap_drop: [ALL]
+    cap_add: [CHOWN, FOWNER]
+    security_opt: [no-new-privileges:true]
+    restart: 'no'
+    profiles: [maintenance]
+  redis:
+    image: ${REDIS_IMAGE:?Set pinned Redis image}
+    command: [redis-server, /run/airflow-secrets/redis.conf]
+    user: "1000:0"
+    volumes:
+      - ./.local/secrets/redis.conf:/run/airflow-secrets/redis.conf:ro,z
+      - redis:/data
+    networks: [control]
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 64
+    healthcheck:
+      test: [CMD-SHELL, 'redis-cli ping 2>&1 | grep -q NOAUTH']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: '3'}
+  init:
+    <<: *airflow
+    command: [bash, -ec, 'airflow db migrate && python /opt/airflow/management/init_admin.py']
+    restart: 'no'
+    profiles: [maintenance]
+  api:
+    <<: *airflow
+    command: [api-server]
+    ports: ['127.0.0.1:18880:8080']
+    healthcheck:
+      test: [CMD, curl, --fail, http://localhost:8080/api/v2/monitor/health]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+  scheduler:
+    <<: *airflow
+    command: [scheduler]
+    depends_on:
+      redis: {condition: service_healthy}
+      api: {condition: service_healthy}
+    healthcheck:
+      test: [CMD-SHELL, 'airflow jobs check --job-type SchedulerJob --hostname "$${HOSTNAME}"']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+  dag-processor:
+    <<: *airflow
+    command: [dag-processor]
+    healthcheck:
+      test: [CMD-SHELL, 'airflow jobs check --job-type DagProcessorJob --hostname "$${HOSTNAME}"']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+  worker:
+    <<: *airflow
+    command: [celery, worker]
+    mem_limit: 2048m
+    cpus: 2.0
+    environment: {DUMB_INIT_SETSID: '0'}
+    depends_on:
+      redis: {condition: service_healthy}
+      api: {condition: service_healthy}
+    healthcheck:
+      test: [CMD-SHELL, 'celery --app airflow.providers.celery.executors.celery_executor.app inspect ping -d "celery@$${HOSTNAME}"']
+      interval: 30s
+      timeout: 15s
+      retries: 5
+      start_period: 60s
+  triggerer:
+    <<: *airflow
+    command: [triggerer]
+    healthcheck:
+      test: [CMD-SHELL, 'airflow jobs check --job-type TriggererJob --hostname "$${HOSTNAME}"']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+networks:
+  control: {internal: true}
+  egress: {}
+  postgres:
+    external: true
+    name: ai-local-postgres-external
+volumes:
+  logs: {}
+  bundles: {}
+  redis: {}
