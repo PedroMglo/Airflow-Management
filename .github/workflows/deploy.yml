@@ -1,20 +1,51 @@
-name: Deploy reviewed release
+name: Reconcile reviewed GitOps deployments
 on:
   workflow_dispatch:
+  workflow_run:
+    workflows: [Validate management release]
+    types: [completed]
+  schedule:
+    - cron: '4,19,34,49 * * * *'
 permissions:
   contents: read
-  actions: read
+  actions: write
+  issues: write
+  pull-requests: read
 concurrency:
   group: airflow-production
   cancel-in-progress: false
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_run' ||
+       (github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.conclusion == 'success'))
     runs-on: [airflow-production]
     environment: production
+    timeout-minutes: 20
     steps:
-      - name: Deploy exact main revision after successful CI
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Attach private deployment state
+        run: |
+          python3 -I - <<'PY'
+          from pathlib import Path
+          source=Path('/home/pmglo/Projects/Airflow-Management/.local')
+          target=Path('.local')
+          if not source.is_dir():raise SystemExit('Administrative state unavailable')
+          if target.is_symlink():
+              if target.resolve()!=source.resolve():raise SystemExit('Unexpected state link')
+          elif target.exists():raise SystemExit('Refuse to replace deployment state')
+          else:target.symlink_to(source,target_is_directory=True)
+          PY
+      - name: Generate, validate and apply reviewed immutable deployments
         env:
           GH_TOKEN: ${{ github.token }}
-          EXPECTED_REVISION: ${{ github.sha }}
-        run: /home/pmglo/Projects/Airflow-Management/scripts/cd.sh
+        run: |
+          revision=$(git rev-parse HEAD)
+          /home/pmglo/Projects/Airflow-Management/.local/tools/bin/python scripts/gitops_deploy.py --apply --output ".local/deployments/$revision"

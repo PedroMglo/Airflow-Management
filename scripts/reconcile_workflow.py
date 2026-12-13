@@ -14,6 +14,7 @@ import tarfile
 import tempfile
 from pathlib import Path
 
+from airflow_api import client
 from deployments import get_project, load_manifests
 from provision_connections import atomic_json
 from reconcile_resources import CATALOG, current_states, reconcile
@@ -82,7 +83,11 @@ def run(dry_run=False):
     reports=[]
     for manifest in load_manifests():
         p=get_project(manifest['project_id'])
+        api=None if dry_run else client()
+        active=False if dry_run else any(api('/api/v2/dags/~/dagRuns?state='+s+'&limit=1')['total_entries'] for s in ['queued','running'])
         if not p['enabled']:
+            if active:
+                reports.append({'project_id':p['id'],'status':'DEFERRED_DRAIN','resources_deleted':False});continue
             if not dry_run:
                 states=current_states();states.setdefault('projects',{})[p['id']]={'enabled':False,'manager_commit':revision}
                 atomic_json(CATALOG,states)
@@ -94,6 +99,21 @@ def run(dry_run=False):
             reports.append({'project_id':p['id'],'commit_sha':p['commit'],'status':'VALIDATED_DATA_ONLY',
                 'requests':len(records),'consumer_code_executed':False});continue
         if reviewed_main()!=revision:raise ValueError('Main changed; retry with a fresh administrative snapshot')
+        if active:
+            from resource_provisioning import inspect_worker
+            _,worker=inspect_worker(p['id'])
+            index=json.loads(command('docker','exec',worker['Id'],'cat','/opt/airflow/config/approved.json'))
+            effective=next(v for v in index['projects'] if v['id']==p['id'])
+            if effective['commit']!=p['commit']:
+                from validation.governance import discover
+                desired={(v['kind'],v['id'],v['request_sha256']) for v in discover(source,p['id'],manager=True)}
+                previous={(v['kind'],v['id'],v['request_sha256']) for v in effective['resource_requirements']}
+                if desired!=previous:
+                    if effective.get('resource_envelopes'):
+                        old_source=prepare_source(effective)
+                        reconcile(p['id'],effective['commit'],old_source,effective_project=effective)
+                    reports.append({'project_id':p['id'],'status':'DEFERRED_DRAIN',
+                        'effective_commit':effective['commit'],'desired_commit':p['commit']});continue
         states=reconcile(p['id'],p['commit'],source)
         states.setdefault('projects',{})[p['id']]={'enabled':True,'manager_commit':revision}
         atomic_json(CATALOG,states)
