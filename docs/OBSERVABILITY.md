@@ -19,12 +19,30 @@ dos volumes, logs antigos ou dados nesta fase; acompanhar o espaço e autorizar
 uma lista concreta antes de eliminar. O metadata cleanup requer manutenção
 planeada com ferramentas Airflow oficiais e backup, não queries ad hoc em DAGs.
 
-O canal de alertas foi expressamente adiado pelo proprietário (`ALERT-CHANNEL-001`).
-`policies/alerts.yml` documenta os perfis pretendidos; não é prova de notificações
-ativas. Não foram instalados Notifiers sem destino, serviço de notificações ou
-callbacks próprios. Quando o canal for escolhido, usar o Notifier/provider
-oficial, validar entrega/falha do canal e evitar duplicação por task/DAG/retry.
-Alterações manuais de estado não equivalem a execução de callbacks de tasks.
+O canal escolhido é Gmail STARTTLS, pelo provider SMTP oficial já fixado. O teste
+técnico teve receção confirmada pelo proprietário. A política central acrescenta
+um SmtpNotifier de falha terminal do DAG, sincronizando o indicador público do SDK
+quando a Cluster Policy é aplicada depois da construção do DAG. Não notifica cada
+retry. A credencial fica no ficheiro privado 0600 platform-smtp.json e no backend
+de environment oficial dos processos de controlo, sem mount/env no worker. O
+notifier usa timeout 10 s e zero retries de transporte. Nunca repetir uma ingestão
+concluída para reenviar um alerta.
+
+Os workflows existentes reconciliam health checks/recursos e falhas de deployment
+em Issues nativas, com um email por incidência aberta e fecho após recuperação.
+Falha de envio mantém alert:pending; a próxima reconciliação tenta o mesmo incidente.
+O teste real parou brevemente apenas Marquez, verificou deduplicação e recuperou
+sem tasks de dados. O teste de deployment simulou explicitamente a falha; não é
+uma alegação de rollout falhado real. Ver [health](evidence/HEALTH-ALERT.json),
+[deployment](evidence/DEPLOYMENT-ALERT.json) e [SMTP](evidence/SMTP-ALERTS.json).
+
+Falha do canal foi testada com DAG.test nativo numa fixture sem rede/credenciais:
+notifier recebeu ConnectionRefused e o DAG permaneceu failed. Alterações manuais
+de estado não executam callbacks; a reconciliação de infraestrutura não substitui
+esse callback nem garante alerta de toda a falha possível dentro de código futuro.
+Callbacks de DAG não têm replay durável de email. Falhas de transporte lineage são
+visíveis nos logs oficiais; a indisponibilidade do backend é coberta pelo health
+check. Cron Actions é best effort e não constitui monitorização contínua/HA.
 
 ## Lineage e privacidade
 

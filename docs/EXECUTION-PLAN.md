@@ -35,18 +35,24 @@ Não reinstalar Airflow/PostgreSQL funcionais; manter versões até prova de nec
 - Marquez é sem autenticação nativa: API/admin apenas na rede interna de lineage;
   UI/API de consulta somente loopback até existir uma exposição autenticada revista.
 - Metadados lineage podem revelar SQL/código; controlar facets e inspecionar eventos.
-- Dispositivo offsite indisponível: não certificar DR contra perda do NVMe. Testar
-  backup/restauro em destino isolado sem sobrescrever dados ativos.
+- Backup cifrado copiado para SSD independente e restaurado em fixture isolada.
+  Custódia independente da chave e cold-start completo continuam por comprovar;
+  não certificar DR bare metal nem cópia geograficamente remota.
 - Retenção protege releases/runs, artefactos e checkpoints. Sem prune ou eliminação
   de dados existentes. Fixtures novos descartáveis têm lifecycle explícito.
 
 ## Exceções autorizadas
 
-`ALERT-CHANNEL-001`: o proprietário pediu em 12-12-2026 para adiar o canal de
-alertas enquanto investiga alternativas. Não instalar ntfy nem configurar um
-canal real nesta fase. Perfis/callbacks e testes de transporte isolado podem ser
-preparados; entrega operacional permanece não validada. A exceção deve ser revista
-quando o proprietário indicar o canal. Sem expiração inventada pelo agente.
+`ALERT-CHANNEL-001` foi resolvida: o proprietário escolheu Gmail SMTP e confirmou
+receção do teste técnico. O provider SMTP já existia no runtime aprovado; não se
+instalou serviço de notificações. Callback nativo de falha terminal, isolamento das
+credenciais e falha do canal foram ensaiados; evidências em SMTP-ALERTS.json e
+SMTP-CHANNEL-FAILURE.json. A receção individual do novo email do DAG é registada
+separadamente, sem inferir entrega à inbox só porque o callback foi executado.
+
+A exceção de dependências orjson mantém exclusivamente o âmbito autorizado de
+conformidade/simplejson até 20-12-2026; produção bloqueada. O proprietário pediu
+para tratar esta decisão no fim, sem alargar o âmbito entretanto.
 
 ## Relatório
 

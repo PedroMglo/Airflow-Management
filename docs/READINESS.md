@@ -11,8 +11,8 @@ Não constitui autorização de produção para os projetos ou recursos pendente
 O manager guarda contratos, autorizações e deployment; o código consumidor fica
 na branch órfã `airflow` de `PedroMglo/home-infrastructure`. O manifesto permanente
 é [projects/casa-inteligente.json](../projects/casa-inteligente.json). Seleciona o
-commit sintético A `4c7172d8f95309192e8f7cbb94fdd2a0933cec0d`; B é
-`23d4475e4f26db40749e95ad3b33c1c18ed72326`. Ambos estão publicados no histórico
+commit sintético B (após ensaio A/B/A) `23d4475e4f26db40749e95ad3b33c1c18ed72326`; A é
+`4c7172d8f95309192e8f7cbb94fdd2a0933cec0d`. Ambos estão publicados no histórico
 da branch consumidora, sem promover a migração de negócio entretanto adicionada.
 
 ## Arquitetura e versões observadas
@@ -58,24 +58,29 @@ Estas decisões não oferecem sandbox para código arbitrário de terceiros.
 | Promoção, drain e rollback | PASS: [A/B/A](evidence/VERSIONING-ROLLBACK.json); dados/checkpoint preservados, smoke A bem-sucedido |
 | Lineage de datasets e parents | PASS: grafo real com 18 nós/18 arestas/5 datasets, [evidência](evidence/OPENLINEAGE-E2E.json) |
 | Indisponibilidade Marquez | PASS: dados concluídos sem retry, 36 eventos persistidos e reenviados por REST oficial sem repetir ingestão, [prova](evidence/LINEAGE-OUTAGE.json) |
-| Backup/restauro de metadados | PASS no destino isolado: [prova](evidence/METADATA-RESTORE.json); não é DR contra perda do disco |
+| Backup/restauro delimitado | PASS: três bases, quatro roles/ACLs, secrets/certificados, checkpoint e imagens; cópia cifrada em SSD independente, [prova](evidence/PLATFORM-RECOVERY.json). Sem cold-start bare metal |
 | Lifecycle negativo de credenciais | PASS: ausência/ligação inválida→issue reaberta→trigger bloqueado→recuperação sem nova aprovação, [prova](evidence/CONNECTION-RECOVERY.json) |
-| Alertas entregues a um canal real | APPROVED EXCEPTION: canal adiado pelo proprietário; não foi demonstrada receção |
+| Alertas num canal real | PASS no teste de canal com receção confirmada; callback real executado, confirmação individual da inbox pendente, [SMTP](evidence/SMTP-ALERTS.json). Health/recovery/deduplicação e falha do canal comprovados |
 | Vulnerabilidades orjson | APPROVED EXCEPTION somente conformidade/simplejson até 20-12-2026; produção bloqueada, [auditoria](evidence/DLT-DEPENDENCY-AUDIT.json) |
-| Renderização visual Marquez | WARNING: HTML e proxy do grafo respondem; sessão gráfica bloqueada e browser automatizável indisponível. Renderização não observada |
+| Renderização visual Marquez | PASS: grafo source→raw→staging→intermediate→marts observado no browser, [prova sanitizada](evidence/MARQUEZ-VISUAL.json); screenshots privadas |
 | Lineage de colunas | WARNING: staging→intermediate→marts observado; ligação de coluna raw não confirmada. Não se fabricaram relações |
 
-O último deployment administrativo validado é `cfa0daec7cf153cb61f18d3a43dc11dcfa832eb3`
-(PR #63, workflow 49090794181), mantendo o commit consumidor A e os oito recursos
-verificados. A imagem efetiva é
-`sha256:e76bf6b5d5b94b704b5a66c97f8b6d70e7d4ced7315504989f4e3ec948c9c33b`.
+O deployment administrativo observado é `06e2319847ed5393d36be41e136accdf6d2d436d`
+(PR #97, CI 49107069514), bundle B e oito recursos verificados. A imagem é
+`sha256:a7e426038e386540a062e46ad1143a27d41499aa7238e8277964dd96bb751515`.
+Recibos locais distinguem a primeira aplicação PASS da reconciliação UNCHANGED.
 
-Os testes unitários de aprovação não autorizada simulam a fronteira da API;
-não representam um ensaio com uma segunda identidade GitHub real. Uma primeira
-janela temporizada de observação do drain expirou; o teste subsequente independente
-verificou o bloqueio efetivo. Um probe inicial usou uma asserção errada sobre
-try_number; o probe corrigido verificou ausência de dispatch, start e worker.
-As evidências preservam essas falhas do ensaio e distinguem os resultados.
+A promoção de B foi tentada com um run opt-out A efetivamente ativo: resultado
+DEFERRED_DRAIN, mesmo worker e código A até terminar; só depois B foi aplicada,
+[prova explícita](evidence/VERSION-DRAIN-EXPLICIT.json). O ensaio com identidade
+GitHub App não administradora real foi rejeitado pelo mesmo handler, sem novos
+PRs de autorização, [prova](evidence/GITHUB-REAL-UNAUTHORIZED.json). GITHUB_TOKEN
+não encadeia automaticamente eventos de comentários: essa limitação está registada.
+
+Falhas iniciais de fixtures (readiness/bootstrap/política isolada), uma primeira
+janela de observação do drain expirada e uma asserção inicial incorreta sobre
+try_number foram preservadas. Os resultados corrigidos têm evidências separadas;
+não representam incidentes de perda de dados nem justificam apagar históricos.
 
 ## Recursos, operação e riscos residuais
 
@@ -87,11 +92,20 @@ executam no PostgreSQL partilhado e não recebem quotas SQL por projeto através
 desses limites. As roles de teste têm limite de 12 ligações. `init: true` mantém o processor em três PIDs nesta amostra;
 timeouts DNS nativos evitaram a espera excessiva observada no ensaio de outage.
 
-Instalação de nó único, sem HA. Backups verificados estão no NVMe interno e não
-protegem contra perda física desse disco. Restauro de secrets, roles/GRANTs e
-dados completos dos consumidores exige procedimento próprio; os testes registados
-não o substituem. Preservar imagens, versões de bundle e backups necessários a
-execuções/rollback. Não fazer prune, apagar volumes ou restaurar sobre bases ativas.
+Instalação de nó único, sem HA. O backup cifrado de 1.55 GB foi copiado para
+SSD independente e restaurado numa fixture sem rede/portas, preservando owners,
+ACLs, 11 chaves, 6.800 kWh e cursor 131. Custódia independente da chave ainda não
+confirmada, sem cópia geograficamente remota e sem cold-start de toda a plataforma.
+Não certificar RTO/RPO bare metal não medidos. Ver [recuperação](PLATFORM-RECOVERY.md).
+Preservar imagens, versões e backups; sem prune, eliminação de volumes ou restauro
+sobre bases ativas.
+
+Em 13-12 o proprietário tornou o manager público para permitir CI hosted após
+bloqueio da faturação privada. O consumidor continua privado. A política nativa
+exige aprovação de workflows de todos os contribuidores externos; validação não
+privilegiada e deployment de main protegida mantêm-se separados. Não aprovar nem
+executar PRs externos no runner administrativo. Repositório público não transforma
+os autores de DAGs em entidades não confiáveis suportadas por esta instalação.
 
 Os logs oficiais e artefactos dbt/dlt persistem nos volumes do projeto. Eventos
 lineage persistidos usam o FileTransport oficial; o reenvio é uma operação explícita

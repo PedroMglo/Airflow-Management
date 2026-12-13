@@ -6,11 +6,35 @@ execution or direct provisioning. Existing approvals and open PRs are reused.
 import argparse
 import json
 import os
+import subprocess
 from pathlib import Path
 
 from approval_registry import approved_decision, proposal, record_path
 from request_presentation import yaml_block
 from resource_requests import authority, decode_issue, gh, pages, project, risk_notes
+
+
+def require_current_main(repo):
+    base=gh('GET',f'repos/{repo}/git/ref/heads/main')['object']['sha']
+    root=Path(__file__).resolve().parents[1]
+    local=subprocess.run(['git','-C',str(root),'rev-parse','origin/main'],text=True,capture_output=True,check=False)
+    if local.returncode or local.stdout.strip()!=base:
+        raise RuntimeError('Administrative snapshot changed; retry with fresh main. No authorization PR created.')
+    return base
+
+
+def close_redundant_prs(repo,marker):
+    closed=[]
+    for pr in pages(f'repos/{repo}/pulls?state=open'):
+        if marker not in (pr.get('body') or ''):continue
+        # Already-authorized identical request + no remaining diff. Never close
+        # another scope, a changed decision or a PR with outstanding changes.
+        if gh('GET',f"repos/{repo}/pulls/{pr['number']}/files?per_page=1"):continue
+        gh('POST',f"repos/{repo}/issues/{pr['number']}/comments",{'body':
+            'Pedido já autorizado na main protegida e sem diferenças pendentes. PR redundante encerrado automaticamente; a autorização e o histórico mantêm-se.'})
+        gh('PATCH',f"repos/{repo}/pulls/{pr['number']}",{'state':'closed'})
+        closed.append(pr['number'])
+    return closed
 
 
 def open_pr(issue_number,*,dry_run=False,decision='approve'):
@@ -21,14 +45,15 @@ def open_pr(issue_number,*,dry_run=False,decision='approve'):
     legacy=json.loads(migrated.read_text()).get('approvals',{}).get(item['request_sha256']) if migrated.exists() else None
     if item['kind']=='security_exception' and legacy and legacy.get('migration_only') and decision=='approve':
         return {'status':'MIGRATED_AUTHORIZATION_PENDING_VERIFICATION','issue':issue_number}
+    marker='<!-- resource-authorization '+item['project_id']+':'+item['kind']+':'+item['id']+':'+item['request_sha256']+':'+decision+' -->'
     existing=approved_decision(item)
     if existing and existing['decision']==decision:
-        return {'status':'ALREADY_AUTHORIZED','pull_request':existing.get('pull_request')}
+        closed=close_redundant_prs(repo,marker) if not dry_run and os.environ.get('GITHUB_ACTIONS')=='true' else []
+        return {'status':'ALREADY_AUTHORIZED','pull_request':existing.get('pull_request'),'redundant_prs_closed':closed}
     if existing and existing['decision']=='reject' and decision=='approve':
         return {'status':'REJECTED','pull_request':existing.get('pull_request')}
     record=proposal(item,issue_number,project(item['project_id'])['environment'],decision)
     path=record_path(item)
-    marker='<!-- resource-authorization '+item['project_id']+':'+item['kind']+':'+item['id']+':'+item['request_sha256']+':'+decision+' -->'
     for pr in pages(f'repos/{repo}/pulls?state=open'):
         if marker in (pr.get('body') or ''):
             return {'status':'EXISTING_PR','number':pr['number'],'url':pr['html_url']}
@@ -45,7 +70,7 @@ def open_pr(issue_number,*,dry_run=False,decision='approve'):
     if dry_run:return {'path':path,'record':record,'body':body}
     if os.environ.get('GITHUB_ACTIONS')!='true':
         raise ValueError('Automatic authorization PRs must use the scoped GitHub Actions App token; use --dry-run locally')
-    base=gh('GET',f'repos/{repo}/git/ref/heads/main')['object']['sha']
+    base=require_current_main(repo)
     tree=gh('GET',f'repos/{repo}/git/commits/{base}')['tree']['sha']
     content=json.dumps(record,sort_keys=True,indent=2)+'\n'
     blob=gh('POST',f'repos/{repo}/git/blobs',{'content':content,'encoding':'utf-8'})['sha']

@@ -120,7 +120,7 @@ O workload sintético usa Connections e roles próprias de raw/dbt, sem acesso a
 metadados Airflow. Projetos futuros recebem identidades/destinos próprios antes
 de executar dados; aprovar uma Connection não concede privilégios PostgreSQL.
 
-### Recuperação local de metadados verificada
+### Recuperação verificada e limites históricos
 
 `docs/evidence/METADATA-RESTORE.json` regista o teste real de 13-12-2026:
 `pg_dump --format=custom --no-owner --no-acl --serializable-deferrable` com mTLS
@@ -132,11 +132,12 @@ não monta credenciais nem bases ativas. Usar o socket padrão da imagem durante
 o bootstrap. Os dumps entram por stdin de `docker exec -i`, não por um mount do
 diretório de secrets. A fixture foi parada após confronto das contagens.
 
-O restauro não certifica owners/GRANTs originais nem a recuperação de secrets,
-certificados, estado dlt ou dados de consumidores. Esses elementos exigem o seu
-procedimento e identidade próprios. Os arquivos permanecem no disco interno,
-retidos para revisão da recuperação, sem eliminação automática; não certificam
-proteção contra perda do NVMe. Nunca restaurar por cima de uma base ativa.
+O ensaio inicial acima não certificava owners/GRANTs, secrets, certificados ou
+estado dlt. Foi complementado pelo [procedimento completo delimitado](docs/PLATFORM-RECOVERY.md)
+e pela [prova](docs/evidence/PLATFORM-RECOVERY.json): três bases, quatro roles,
+owners/ACLs, secrets e checkpoint restaurados em fixture, com cópia cifrada num
+SSD independente. Custódia da chave fora do NVMe e cold-start completo continuam
+por demonstrar. Nunca restaurar por cima de uma base ativa.
 
 Renovar o certificado de cliente antes de 365 dias, emitido pela CA já existente;
 validar CN=airflow_metadata e cadeia, substituir apenas os ficheiros desta aplicação
@@ -148,9 +149,8 @@ de bootstrap (só usado na primeira criação). Fernet/JWT seguem o procedimento
 oficial Airflow; preservar chaves antigas até terminar a rotação e runs em curso.
 
 Postgres-ops inclui bases descobertas dinamicamente no backup cifrado; verificar
-recibo novo antes de afirmar proteção de `airflow_metadata`. O SSD offsite
-atualmente não está disponível. Backups e secrets no mesmo NVMe não protegem
-contra perda do host. Custódia independente da chave de recuperação/CA/secrets
+recibo novo antes de afirmar proteção de `airflow_metadata`. Existe agora uma cópia cifrada no SSD independente validado; não é offsite.
+Backups e secrets apenas no mesmo NVMe não protegem contra perda do host. Custódia independente da chave de recuperação/CA/secrets
 é necessária, através do mecanismo privado do proprietário. Não exportar cofres.
 Logs persistem em volume; rever retenção após 30 dias, sem eliminação automática.
 

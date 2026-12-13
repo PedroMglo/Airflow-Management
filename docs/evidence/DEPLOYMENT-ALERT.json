@@ -1,0 +1,23 @@
+{
+  "status": "PASS",
+  "started_at": "2026-12-13T11:56:38.957683+00:00",
+  "scope": "Falha de deployment explicitamente simulada; sem rollout nem execução de dados.",
+  "first": {
+    "status": "UNHEALTHY",
+    "issue": 96,
+    "email_sent": true,
+    "changed": true
+  },
+  "repeated": {
+    "status": "UNHEALTHY",
+    "issue": 96,
+    "email_sent": false,
+    "changed": false
+  },
+  "recovery": {
+    "status": "HEALTHY",
+    "incident_closed": true,
+    "changed": true
+  },
+  "completed_at": "2026-12-13T11:56:55.055847+00:00"
+}
