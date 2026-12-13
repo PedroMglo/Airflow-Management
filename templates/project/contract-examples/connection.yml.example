@@ -1,0 +1,20 @@
+contract_version: 1
+
+connection:
+  conn_id: null
+  conn_type: null
+  description: null
+  host: null
+  port: null
+  schema: null
+  login: null
+  password: null
+  extra: null
+
+credentials:
+  secret_ref: null
+
+request:
+  project_id: null
+  required_by: null
+  justification: null

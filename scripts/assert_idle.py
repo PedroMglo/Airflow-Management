@@ -1,12 +1,11 @@
-"""Prevent deployment from interrupting queued or running DagRuns."""
-from airflow.models.dagrun import DagRun
-from airflow.utils.session import create_session
-from airflow.utils.state import DagRunState
-from sqlalchemy import select, func
+"""Reject incompatible runtime changes while any native DagRun is active."""
+from airflow_api import client
 
-with create_session() as session:
-    count = session.scalar(select(func.count()).select_from(DagRun).where(
-        DagRun.state.in_([DagRunState.QUEUED, DagRunState.RUNNING])))
-    if count:
-        raise SystemExit(f'Deployment refused: {count} active DagRuns; pause/drain first')
-print('No active DagRuns')
+if __name__=='__main__':
+    api=client()
+    # Native wildcard DAG ID. Check both states explicitly, bounded response size.
+    for state in ['queued','running']:
+        response=api('/api/v2/dags/~/dagRuns?state='+state+'&limit=1')
+        if response['total_entries']:
+            raise SystemExit('Deployment refused: active DagRuns; pause/drain first')
+    print('No active DagRuns (official public REST API)')

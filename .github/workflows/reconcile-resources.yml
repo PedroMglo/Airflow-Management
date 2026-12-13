@@ -1,0 +1,50 @@
+name: Reconcile approved platform resources
+on:
+  workflow_run:
+    workflows: [Validate management release]
+    types: [completed]
+  workflow_dispatch:
+  schedule:
+    - cron: '*/5 * * * *'
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+  actions: write
+concurrency:
+  group: airflow-production
+  cancel-in-progress: false
+jobs:
+  reconcile:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_run' ||
+       (github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.conclusion == 'success'))
+    runs-on: [airflow-production]
+    timeout-minutes: 10
+    steps:
+      - name: Checkout protected administrative main only
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Attach private administrative state without copying credentials
+        run: |
+          python3 -I - <<'PY'
+          from pathlib import Path
+          state=Path('/home/pmglo/Projects/Airflow-Management/.local')
+          target=Path('.local')
+          if not state.is_dir():raise SystemExit('Administrative state unavailable')
+          if target.is_symlink():
+              if target.resolve()!=state.resolve():raise SystemExit('Unexpected state link')
+          elif target.exists():raise SystemExit('Refuse to replace an existing state directory')
+          else:target.symlink_to(state,target_is_directory=True)
+          PY
+      - name: Revalidate approvals, provision natively and verify effective resources
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # No consumer code, dependency installation or issue command is executed.
+        run: /home/pmglo/Projects/Airflow-Management/.local/tools/bin/python scripts/reconcile_workflow.py

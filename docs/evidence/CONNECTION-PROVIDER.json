@@ -1,0 +1,11 @@
+{
+  "status": "PASS",
+  "checks": [
+    "missing credential file remains pending",
+    "unknown credential reference remains pending",
+    "official provider connection failure is false",
+    "official provider SELECT 1 succeeds with the low-privilege fixture identity"
+  ],
+  "runtime_image": "sha256:cf598b3c3bbe79231c9bc1c7bc911c2a2b58a841601258935e94a7a669bbbc8d",
+  "scope": "Isolated no-production-credentials native provider fixture; not a provisioned project Connection"
+}

@@ -1,0 +1,90 @@
+# Airflow Connection Request Contract v1
+
+Cada pedido tem um ficheiro `airflow/contracts/connections/<conn_id>.yml`.
+A localização anterior `airflow/connections/` permanece como alias compatível;
+uma mudança de pasta não muda o hash, issue ou autorização. O schema fechado
+`contracts/v1/connection.schema.json` exige todos os campos, rejeita propriedades
+extras e permite apenas YAML `null` no campo `password` versionado.
+
+`request.project_id` é a identidade estável da plataforma, não necessariamente o
+nome do repositório. `required_by` lista os DAG IDs dependentes; `justification`
+explica a finalidade em português. `credentials.secret_ref` é uma referência
+opaca ao backend aprovado, nunca um token, URI ou caminho arbitrário. Uma
+referência null pode ser pedida, mas não permite provisionar sem credenciais.
+
+No provider PostgreSQL, `connection.schema` significa **base de dados**. Não
+representa um schema SQL e não concede GRANTs. Os schemas raw/staging/intermediate/
+marts pertencem às configurações nativas dlt/dbt e à administração PostgreSQL.
+Não se cria uma Connection por camada; identidades distintas podem ser necessárias
+para separar responsabilidades de ingestão e transformação.
+
+## Provider e credenciais
+
+A primeira implementação permite apenas o provider oficial PostgreSQL 7.1.2 e
+um subconjunto revisto dos seus extras. Exige TLS verify-full, destino/porta/base
+válidos e caminhos de certificados fixos aprovados. Recusa SQL, `options`, SSL
+inseguro, secrets em extra e configurações cloud não ativadas. Um provider novo
+exige revisão dos requisitos oficiais e dos controlos; não se presume suporte.
+
+A autoridade administrativa está em `policies/resource-authority.json`.
+O backend é o `airflow.secrets.local_filesystem.LocalFilesystemBackend` oficial.
+Credenciais são resolvidas a partir de um ficheiro nativo privado do backend e
+publicadas atomicamente no ficheiro nativo de Connections disponibilizado ao
+runtime. O código consumidor não recebe passwords durante parsing. A existência
+de uma Connection não concede permissões PostgreSQL nem isola código arbitrário.
+
+Connections de um Secrets Backend podem não aparecer na lista de Connections da
+UI: é comportamento nativo. A validação usa `PostgresHook.test_connection()` /
+SELECT 1, sem testes arbitrários via UI/API ou operações destrutivas.
+
+## Pedido, PR de autorização e provisionamento
+
+1. A descoberta lê objetos Git imutáveis e valida schema, provider, âmbito,
+   dependências e secrets, sem executar código consumidor.
+2. Cria ou reutiliza o issue canónico. O corpo visível contém o contrato uma
+   única vez. Metadados de integridade e proveniência acompanham o pedido.
+3. Prepara automaticamente um PR de autorização, com referência ao issue,
+   configuração pedida, artefactos resolvidos, diferenças e riscos. O PR tem
+   validação curta de dados, source/hash e âmbito; não recompila DAGs/runtimes.
+4. A aprovação efetiva é o **merge por administrador autorizado em main
+   protegida**, ligado ao hash imutável. Fechar um issue, deixar um review ou
+   escrever `/approve` não provisiona recursos. Um comando legado pode pedir um
+   PR, nunca substituir a decisão administrativa por merge.
+5. A reconciliação privilegiada executa exclusivamente código revisto do manager,
+   verifica a aprovação/proveniência e resolve credenciais pelo backend oficial.
+   Ausência de credenciais ou falha da ligação deixa o pedido pendente.
+6. Apenas após provisionamento e validação bem-sucedidos, regista o estado
+   VERIFIED, publica o comprovativo no issue e fecha-o automaticamente. O PR usa
+   referência normal ao issue, sem `Closes`/`Fixes`, evitando fecho antes da prova.
+
+Issues e PRs são cartões nativos nos Projects. Operations agrupa-os por consumidor
+ e categoria; Engineering acompanha o desenvolvimento da plataforma. Ligações
+nativas por referência permitem navegar entre o issue e o PR. Um cartão Done de
+um PR significa merge/encerramento desse PR; o issue de recurso só termina após
+validação efetiva. Aprovação de recurso não aprova código de consumidores.
+
+## Bloqueio e recuperação
+
+O estado efetivo pertence ao manager. Hash, projeto, validade, lease de
+verificação e runtime devem corresponder à execução. Estado ausente/corrupto,
+expirado, revogado ou divergente bloqueia novas tasks. A tag `connections:pending`
+mostra a pendência. O Pool nativo zero slots e o hook de scheduler complementam
+o `pre_execute` público que falha antes da task, incluindo tasks já enfileiradas.
+Callbacks `on_execute` não constituem bloqueio: a versão instalada pode absorver
+essas exceções. Pausa e tags são apenas apresentação.
+
+Estes controlos destinam-se a autores de DAG de confiança. Não constituem uma
+sandbox contra código arbitrário ou administração privilegiada. Se os controlos
+necessários não forem garantidos, usar preview isolado ou não promover o código.
+Preservar `is_paused` e a intenção operacional; não ativar DAGs automaticamente
+só porque um pedido terminou. Revogação efetiva/reconfiguração incompatível exige
+drenagem segura; não retira retroativamente credenciais de uma task em execução.
+Não elimina dados, recursos partilhados ou checkpoints automaticamente.
+
+## Estado da implementação
+
+Schemas, descoberta, PRs e reconciliação estão em integração no PR de plataforma.
+Testes locais e fixtures não provam ativação dos workflows: isso só ocorre após
+merge revisto na branch default. A evidência de provisionamento/aprovação real
+será registada separadamente; não declarar prontidão de produção a partir deste
+documento.

@@ -1,0 +1,419 @@
+{
+  "status": "PASS",
+  "executed_at": "2026-12-13T03:02:11.546047+00:00",
+  "scope": "isolated synthetic consumer dlt/dbt; not live Airflow/Marquez deployment",
+  "checks": [
+    {
+      "test": "full-load exit",
+      "expected": true,
+      "observed": true,
+      "status": "PASS"
+    },
+    {
+      "test": "initial primary keys",
+      "expected": [
+        6,
+        6
+      ],
+      "observed": [
+        6,
+        6
+      ],
+      "status": "PASS"
+    },
+    {
+      "test": "incremental exit",
+      "expected": true,
+      "observed": true,
+      "status": "PASS"
+    },
+    {
+      "test": "incremental primary keys",
+      "expected": [
+        10,
+        10
+      ],
+      "observed": [
+        10,
+        10
+      ],
+      "status": "PASS"
+    },
+    {
+      "test": "same-window-replay exit",
+      "expected": true,
+      "observed": true,
+      "status": "PASS"
+    },
+    {
+      "test": "replay no duplication",
+      "expected": [
+        10,
+        10
+      ],
+      "observed": [
+        10,
+        10
+      ],
+      "status": "PASS"
+    },
+    {
+      "test": "late-data exit",
+      "expected": true,
+      "observed": true,
+      "status": "PASS"
+    },
+    {
+      "test": "late event accepted using revision cursor",
+      "expected": [
+        11,
+        11
+      ],
+      "observed": [
+        11,
+        11
+      ],
+      "status": "PASS"
+    },
+    {
+      "test": "duplicate-records exit",
+      "expected": true,
+      "observed": true,
+      "status": "PASS"
+    },
+    {
+      "test": "source duplicates deduplicated",
+      "expected": [
+        11,
+        11
+      ],
+      "observed": [
+        11,
+        11
+      ],
+      "status": "PASS"
+    },
+    {
+      "test": "dbt-initial exit",
+      "expected": true,
+      "observed": true,
+      "status": "PASS"
+    },
+    {
+      "test": "physical schemas",
+      "expected": true,
+      "observed": true,
+      "status": "PASS"
+    },
+    {
+      "test": "mart reconciliation",
+      "expected": 11,
+      "observed": 11,
+      "status": "PASS"
+    },
+    {
+      "test": "historical-revisions exit",
+      "expected": true,
+      "observed": true,
+      "status": "PASS"
+    },
+    {
+      "test": "revision updates do not duplicate historical readings",
+      "expected": [
+        11,
+        11
+      ],
+      "observed": [
+        11,
+        11
+      ],
+      "status": "PASS"
+    },
+    {
+      "test": "dbt-incremental exit",
+      "expected": true,
+      "observed": true,
+      "status": "PASS"
+    },
+    {
+      "test": "incremental model rows",
+      "expected": 11,
+      "observed": 11,
+      "status": "PASS"
+    },
+    {
+      "test": "dbt-historical-rebuild exit",
+      "expected": true,
+      "observed": true,
+      "status": "PASS"
+    },
+    {
+      "test": "historical rebuild reconciliation",
+      "expected": 11,
+      "observed": 11,
+      "status": "PASS"
+    },
+    {
+      "test": "extraction-failure exit",
+      "expected": false,
+      "observed": false,
+      "status": "PASS"
+    },
+    {
+      "test": "failed extraction commits no new rows",
+      "expected": [
+        11,
+        11
+      ],
+      "observed": [
+        11,
+        11
+      ],
+      "status": "PASS"
+    },
+    {
+      "test": "extraction-retry exit",
+      "expected": true,
+      "observed": true,
+      "status": "PASS"
+    },
+    {
+      "test": "recovered extraction preserves keys",
+      "expected": [
+        11,
+        11
+      ],
+      "observed": [
+        11,
+        11
+      ],
+      "status": "PASS"
+    },
+    {
+      "test": "checkpoint-path exit",
+      "expected": true,
+      "observed": true,
+      "status": "PASS"
+    },
+    {
+      "test": "destination-checkpoint-recovery exit",
+      "expected": true,
+      "observed": true,
+      "status": "PASS"
+    },
+    {
+      "test": "state restored from destination without duplication",
+      "expected": [
+        11,
+        11
+      ],
+      "observed": [
+        11,
+        11
+      ],
+      "status": "PASS"
+    },
+    {
+      "test": "restored cursor filters already committed source revisions",
+      "expected": 0,
+      "observed": 0,
+      "status": "PASS"
+    },
+    {
+      "test": "schema-freeze-rejection exit",
+      "expected": false,
+      "observed": false,
+      "status": "PASS"
+    },
+    {
+      "test": "frozen schema rejected before destination change",
+      "expected": [
+        11,
+        11
+      ],
+      "observed": [
+        11,
+        11
+      ],
+      "status": "PASS"
+    },
+    {
+      "test": "abort-frozen-test-packages exit",
+      "expected": true,
+      "observed": true,
+      "status": "PASS"
+    },
+    {
+      "test": "load-job-failure exit",
+      "expected": false,
+      "observed": false,
+      "status": "PASS"
+    },
+    {
+      "test": "failed merge leaves raw data unchanged",
+      "expected": [
+        11,
+        11
+      ],
+      "observed": [
+        11,
+        11
+      ],
+      "status": "PASS"
+    },
+    {
+      "test": "retry-pending-test-load exit",
+      "expected": true,
+      "observed": true,
+      "status": "PASS"
+    },
+    {
+      "test": "schema-evolution-and-recovery exit",
+      "expected": true,
+      "observed": true,
+      "status": "PASS"
+    },
+    {
+      "test": "load recovery and evolved schema",
+      "expected": [
+        12,
+        12
+      ],
+      "observed": [
+        12,
+        12
+      ],
+      "status": "PASS"
+    },
+    {
+      "test": "new column present",
+      "expected": true,
+      "observed": true,
+      "status": "PASS"
+    },
+    {
+      "test": "dbt-after-recovery exit",
+      "expected": true,
+      "observed": true,
+      "status": "PASS"
+    },
+    {
+      "test": "bad-quality-fixture exit",
+      "expected": true,
+      "observed": true,
+      "status": "PASS"
+    },
+    {
+      "test": "dbt-run-bad-quality exit",
+      "expected": true,
+      "observed": true,
+      "status": "PASS"
+    },
+    {
+      "test": "dbt-rejects-bad-quality exit",
+      "expected": false,
+      "observed": false,
+      "status": "PASS"
+    },
+    {
+      "test": "native dbt failure result",
+      "expected": true,
+      "observed": true,
+      "status": "PASS"
+    },
+    {
+      "test": "official artifacts preserved",
+      "expected": true,
+      "observed": true,
+      "status": "PASS"
+    },
+    {
+      "test": "dbt-freshness exit",
+      "expected": true,
+      "observed": true,
+      "status": "PASS"
+    },
+    {
+      "test": "dbt-documentation exit",
+      "expected": true,
+      "observed": true,
+      "status": "PASS"
+    },
+    {
+      "test": "dlt lineage actual START COMPLETE FAIL",
+      "expected": true,
+      "observed": true,
+      "status": "PASS"
+    },
+    {
+      "test": "dbt-official-lineage exit",
+      "expected": true,
+      "observed": true,
+      "status": "PASS"
+    },
+    {
+      "test": "official dbt model lineage emitted",
+      "expected": true,
+      "observed": true,
+      "status": "PASS"
+    },
+    {
+      "test": "dlt/dbt identical physical PostgreSQL dataset",
+      "expected": [
+        "postgres://postgres:5432",
+        "casa_inteligente_conformance.raw.energy_readings"
+      ],
+      "observed": [
+        "postgres://postgres:5432",
+        "casa_inteligente_conformance.raw.energy_readings"
+      ],
+      "status": "PASS"
+    },
+    {
+      "test": "connected dbt inputs: casa_inteligente_conformance.staging.casa_inteligente.stg_energy_readings.build.run",
+      "expected": true,
+      "observed": true,
+      "status": "PASS"
+    },
+    {
+      "test": "connected dbt inputs: casa_inteligente_conformance.intermediate.casa_inteligente.int_energy_intervals.build.run",
+      "expected": true,
+      "observed": true,
+      "status": "PASS"
+    },
+    {
+      "test": "connected dbt inputs: casa_inteligente_conformance.marts.casa_inteligente.energy_daily.build.run",
+      "expected": true,
+      "observed": true,
+      "status": "PASS"
+    },
+    {
+      "test": "lineage reaches physical marts table",
+      "expected": true,
+      "observed": true,
+      "status": "PASS"
+    },
+    {
+      "test": "dbt parent context retained",
+      "expected": true,
+      "observed": true,
+      "status": "PASS"
+    }
+  ],
+  "limitations": [
+    "Fixture uses local trust/SSL disabled; live TLS/role evidence is separate.",
+    "Airflow scheduling, callbacks, Assets and connected Marquez graph are not tested by this fixture.",
+    "This fixture runtime validates dlt/dbt components only; it does not approve the newer consumer runtime requested in its resource contract.",
+    "Events use a fixture-local host alias; no replay into live lineage as if actual platform datasets had been loaded."
+  ],
+  "consumer_commit": "9cb3d70e18c5290dd4dcbb5346988dbba7ac10ba",
+  "runtime_image": "sha256:cf598b3c3bbe79231c9bc1c7bc911c2a2b58a841601258935e94a7a669bbbc8d",
+  "test_driver_sha256": "3637680e50183dfc2af10b75dc631afed22e837d4b9224f551b95af751f835f8",
+  "native_artifacts": {
+    "dbt_models": 3,
+    "dbt_data_tests": 14,
+    "dbt_unit_tests": 1,
+    "dbt_lineage_events": 18
+  },
+  "execution_scope": "Only tag:conformance in exact immutable consumer snapshot. Migration models parsed as metadata, never executed; missing migration raw schema points to a nonexistent fixture-only name."
+}

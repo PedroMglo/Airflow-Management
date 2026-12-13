@@ -4,23 +4,24 @@ Run only against the fresh isolated test container, never a business database.
 """
 import argparse
 import os
-from pathlib import Path
 import tempfile
+from pathlib import Path
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--dsn-file', type=Path, required=True)
 args = parser.parse_args()
 os.environ['DESTINATION__POSTGRES__CREDENTIALS'] = args.dsn_file.read_text().strip()
 os.environ['RUNTIME__DLTHUB_TELEMETRY'] = 'false'
+os.environ['DLT_USE_JSON'] = 'simplejson'
 
 import dlt
-from dlt.pipeline.exceptions import PipelineStepFailed
 import psycopg2
+from dlt.pipeline.exceptions import PipelineStepFailed
 
 
 def sample(rows, fail=False):
     @dlt.resource(name='records', primary_key='id', write_disposition='merge')
-    def records(cursor=dlt.sources.incremental('seq', initial_value=0)):
+    def records(cursor=dlt.sources.incremental('seq', initial_value=0)):  # noqa: B008 - official dlt configuration injection
         yield from rows
         if fail:
             raise RuntimeError('Synthetic interrupted extraction')
@@ -28,10 +29,9 @@ def sample(rows, fail=False):
 
 
 def count():
-    with psycopg2.connect(os.environ['DESTINATION__POSTGRES__CREDENTIALS']) as conn:
-        with conn.cursor() as cur:
-            cur.execute('SELECT count(*), max(seq) FROM infra_raw.records')
-            return cur.fetchone()
+    with psycopg2.connect(os.environ['DESTINATION__POSTGRES__CREDENTIALS']) as conn, conn.cursor() as cur:
+        cur.execute('SELECT count(*), max(seq) FROM infra_raw.records')
+        return cur.fetchone()
 
 
 with tempfile.TemporaryDirectory(prefix='dlt-isolated-') as state:

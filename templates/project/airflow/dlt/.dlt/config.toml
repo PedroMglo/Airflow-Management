@@ -1,0 +1,7 @@
+dataset_name = "raw"
+restore_from_destination = true
+[runtime]
+dlthub_telemetry = false
+log_level = "INFO"
+[load]
+workers = 1

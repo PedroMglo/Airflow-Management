@@ -1,5 +1,6 @@
 """Idempotent FAB admin bootstrap; password stays in a mounted private file."""
 from pathlib import Path
+
 from airflow.providers.fab.www.app import create_app
 
 app = create_app(enable_plugins=False)

@@ -1,0 +1,171 @@
+"""One reconciliation lifecycle over Git contracts and GitHub administrative decisions.
+
+This is a deployment script, not a daemon/API/database/framework. Provisioners
+are a fixed set of native operations. Failures close no approval issue and all
+state remains fail-closed. No resource/data deletion is implemented.
+"""
+import argparse
+import copy
+import json
+import subprocess
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from provision_connections import atomic_json
+from resource_provisioning import (
+    provision_access,
+    provision_exception,
+    provision_resource,
+    provision_runtime,
+    reconcile_network,
+)
+from resource_requests import (
+    ROOT,
+    authority,
+    decision,
+    decode_issue,
+    envelope,
+    find_issue,
+    gh,
+    project,
+)
+
+from validation.governance import discover
+
+CATALOG=ROOT/'.local/generated/authorization/resources.json'
+
+
+def current_states(path=CATALOG):
+    if not Path(path).exists():return {'schema':1,'resources':{}}
+    result=json.loads(Path(path).read_text())
+    if result.get('schema')!=1 or not isinstance(result.get('resources'),dict):
+        raise ValueError('Malformed administrative catalog')
+    return result
+
+
+def expire_and_revoke(states,now):
+    for value in states['resources'].values():
+        if value.get('expires_at') and datetime.fromisoformat(value['expires_at'])<=now:
+            value['status']='EXPIRED'
+    return states
+
+
+def reconcile(project_id,commit,root,*,state_path=CATALOG):
+    p=project(project_id)
+    if commit!=p['commit']:raise ValueError('Only the desired immutable deployment commit may be reconciled')
+    records=discover(root,project_id,manager=True)
+    now=datetime.now(UTC)
+    states=expire_and_revoke(current_states(state_path),now)
+    previous=states['resources'].copy()
+    requested=[]
+    for record in records:
+        source_commit=subprocess.check_output(['git','-C',str(ROOT),'rev-parse','origin/main'],text=True).strip() if record['kind']=='security_exception' else commit
+        from resource_requests import fetch_request
+        immutable=fetch_request(p,source_commit,record['path'])
+        item=envelope(p,source_commit,record['path'],immutable)
+        if immutable!=record['contract'] or item['request_sha256']!=record['request_sha256']:
+            raise ValueError('Discovered contract differs from immutable administrative/source objects')
+        item['environment']=p['environment']
+        key=project_id+':'+item['kind']+':'+item['id']
+        state={'project_id':project_id,'kind':item['kind'],'id':item['id'],
+            'request_sha256':item['request_sha256'],'status':'PENDING_APPROVAL',
+            'configuration':item['request'][item['kind']]}
+        issue=find_issue(item)
+        legacy=json.loads((ROOT/'policies/legacy-approvals.json').read_text()).get('approvals',{}).get(item['request_sha256'])
+        if item['kind']=='security_exception' and legacy and legacy.get('migration_only'):
+            state['approval']=legacy;state['status']='PENDING_PROVISIONING'
+        if issue:
+            approved_item=decode_issue(issue)
+            if approved_item['request']!=item['request'] or approved_item['bindings']!=item['bindings']:
+                raise ValueError('Deployment content differs from immutable approval request')
+            record=decision(issue,approved_item)
+            if record:
+                state['approval']=record;state['issue']=issue['number']
+                state['status']='PENDING_PROVISIONING' if record['decision']=='approve' else 'REJECTED'
+        states['resources'][key]=state
+        requested.append((item,key))
+    active_keys={key for _,key in requested}
+    for key,value in states['resources'].items():
+        if value['project_id']==project_id and key not in active_keys:
+            value['status']='RETIRED_PENDING_REVIEW'  # Never delete an absent resource.
+    blocking=copy.deepcopy(states)
+    for key,value in blocking['resources'].items():
+        before=previous.get(key,{})
+        if (value['status']=='PENDING_PROVISIONING' and before.get('status')=='VERIFIED'
+            and before.get('request_sha256')==value['request_sha256']
+            and before.get('verified_until') and datetime.fromisoformat(before['verified_until'])>now):
+            # Routine verification must not temporarily fail already admitted
+            # tasks. A changed, revoked or expired authorization never takes this path.
+            blocking['resources'][key]=before
+    atomic_json(state_path,blocking)  # New/changed grants block BEFORE provisioning.
+    approved=[item for item,key in requested if states['resources'][key]['status']=='PENDING_PROVISIONING']
+    # Native resource operations are invoked only after explicit approval.
+    for item,key in requested:
+        state=states['resources'][key]
+        if state['status']!='PENDING_PROVISIONING':continue
+        try:
+            kind=item['kind']
+            if kind=='runtime':status,effective=provision_runtime(item)
+            elif kind=='resource':status,effective=provision_resource(item)
+            elif kind=='access':status,effective=provision_access(item)
+            elif kind=='security_exception':status,effective=provision_exception(item)
+            else:
+                # Credential provisioning is an isolated native-provider operation;
+                # the trusted deployment driver supplies it, never consumer code.
+                from resource_connection import provision_connection
+                status,effective=provision_connection(item)
+            state.update(status=status,effective=effective)
+            if 'worker_hostname' in effective:state['worker_hostname']=effective['worker_hostname']
+            if kind=='security_exception':state['expires_at']=item['request'][kind]['expires_at']
+            state['verified_at']=now.isoformat()
+            state['verified_until']=(now+timedelta(minutes=15)).isoformat()
+        except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as exc:
+            state['status']='PROVISION_FAILED'
+            state['error_type']=type(exc).__name__  # No DSNs/provider error content.
+    # Both network Connection grants and explicit Access contracts share this ACL.
+    if requested:
+        try:
+            network=reconcile_network(project_id,approved)
+            for item,key in requested:
+                state=states['resources'][key]
+                if item in approved and state['status']=='VERIFIED':
+                    state['network_namespace']=network['network_namespace']
+                    state['worker_boot_id']=network['worker_boot_id']
+                if item in approved and (item['kind']=='connection' or (item['kind']=='access' and item['request']['access']['type']=='network')):
+                    state['network']=network
+                    state['worker_hostname']=network['worker_hostname']
+                    if item['kind']=='access':state['status']='VERIFIED'
+        except (OSError,ValueError,RuntimeError,subprocess.SubprocessError):
+            for item,key in requested:
+                if item in approved:
+                    states['resources'][key]['status']='PENDING_NETWORK_POLICY'
+    atomic_json(state_path,expire_and_revoke(states,datetime.now(UTC)))
+    for item,key in requested:
+        state=states['resources'][key]
+        folder=ROOT/'.local/generated/approved';folder.mkdir(exist_ok=True,parents=True)
+        kind=item['kind']
+        snapshot={'schema':1,'resources':{k:v for k,v in states['resources'].items() if v['kind']==kind}}
+        atomic_json(folder/(kind+'.json'),snapshot)
+        issue_number=state.get('issue')
+        if state['status']=='VERIFIED' and issue_number:
+            issue=gh('GET',f"repos/{authority()['repository']}/issues/{issue_number}")
+            if issue['state']!='closed':
+                receipt={'status':'VERIFIED','request_sha256':item['request_sha256'],
+                    'authorization_pr':state['approval'].get('pull_request'),'effective':state['effective'],
+                    'network':state.get('network'),'verified_at':state['verified_at']}
+                gh('POST',f"repos/{authority()['repository']}/issues/{issue_number}/comments",{'body':'Native resource verification PASS\n```json\n'+json.dumps(receipt,sort_keys=True,indent=2)+'\n```'})
+                gh('PATCH',f"repos/{authority()['repository']}/issues/{issue_number}",{'state':'closed','state_reason':'completed'})
+        elif state['status']=='PROVISION_FAILED' and previous.get(key,{}).get('status')=='VERIFIED' and issue_number:
+            gh('PATCH',f"repos/{authority()['repository']}/issues/{issue_number}",{'state':'open'})
+    return states
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--project-id',required=True)
+    parser.add_argument('--commit',required=True)
+    parser.add_argument('--root',required=True)
+    args=parser.parse_args()
+    result=reconcile(args.project_id,args.commit,args.root)
+    print(json.dumps({key:{k:v for k,v in value.items() if k in ['status','kind','id','request_sha256','expires_at']}
+        for key,value in result['resources'].items()},indent=2))

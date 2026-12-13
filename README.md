@@ -4,6 +4,13 @@ Infraestrutura central de engenharia de dados da estação. Repositório **priva
 exclusivo da configuração, manutenção e deployment Airflow e dos runtimes dbt.
 Nenhum código de negócio dos consumidores vive aqui.
 
+A evolução Data Platform v1 está no [PR #16 em rascunho](https://github.com/PedroMglo/Airflow-Management/pull/16).
+Consultar [o plano e critérios de aceitação](docs/EXECUTION-PLAN.md),
+[contrato v1](contracts/v1/CONTRACT.md), [templates](templates/project/README.md)
+e [evidências](docs/evidence/). Infraestrutura saudável não significa readiness
+concluída: o lifecycle completo de autorizações/deployment e a referência live
+continuam em validação. Não integrar o rascunho como autorização de recursos.
+
 ## Arquitetura
 
 - Apache Airflow **3.4.1**, Python **3.12**, imagem oficial estendida e fixada por
@@ -12,9 +19,9 @@ Nenhum código de negócio dos consumidores vive aqui.
   processor, triggerer e worker separados. Redis privado com autenticação/AOF.
 - PostgreSQL **18.7** existente: base/role `airflow_metadata` próprias, sem privilégios
   administrativos, SCRAM + mTLS `verify-full`. Sem restart do servidor ou alterações
-  de HBA, roles existentes ou PIF.
+  de HBA ou roles de terceiros. O workload sintético tem roles/schemas próprios.
 - **dlt OSS 1.33.0** com extra oficial PostgreSQL, em venv por projeto; tasks
-  nativas `@task.external_python` executam a biblioteca, sem scheduler/serviço dlt.
+  nativas TaskFlow executam a biblioteca no venv aprovado, sem scheduler/serviço dlt.
   Checkpoints/pacotes locais em volume próprio por projeto, pool de um slot e
   restauro oficial de estado a partir do PostgreSQL. Ingestão futura só em raw.
 - dbt Core **1.12.8** e adapter oficial **dbt-postgres 1.11.0**, as versões estáveis
@@ -23,10 +30,12 @@ Nenhum código de negócio dos consumidores vive aqui.
   experimental e foi excluído do deployment. Nenhuma flag experimental ativada.
 - GitDagBundle oficial, provider Git **1.1.0**, deploy key SSH só de leitura por
   repositório, known_hosts obtido pelo endpoint HTTPS oficial do GitHub e verificado.
-- Catálogo `catalog/projects.json`: repositório, branch independente, **SHA completo**,
-  raiz do bundle, hash dos requisitos e caminho do runtime. DagRuns ficam associados
-  à versão nativa do bundle. Promoção por SHA; não seguir automaticamente uma branch.
-- Bundle `subdir=airflow`: inclui `dags/`, `scripts/`, `dbt/` e requirements. Cada
+- Manifestos permanentes `projects/<project_id>.json`, com exatamente oito
+  campos administrativos. A configuração técnica GitDagBundle é gerada,
+  incluindo SHA imutável. Políticas e autorizações ficam separadas em `policies/`.
+  O fluxo GitOps pós-merge está em implementação; não requer editar JSON técnico
+  do Airflow manualmente.
+- Bundle `subdir=airflow`: inclui `dags/`, `scripts/`, `dlt/`, `dbt/`, contratos e requirements. Cada
   worker obtém a versão pedida pelo mecanismo oficial; sem git-sync, rsync ou cópia
   do código consumidor para a imagem/gestor.
 - UI em `127.0.0.1:18880`, com acesso HTTPS privado pelo Tailscale Serve em `18443`.
@@ -51,8 +60,8 @@ Compose é uma instalação de **nó único**, sem alta disponibilidade. Partilh
 modelo de confiança habitual do Airflow: autores de DAGs são operadores de
 confiança. Venvs isolam dependências; não são uma fronteira de segurança entre
 tenants hostis. Para tenants de confiança distinta usar deployments separados.
-O runner privado de CD tem autoridade Docker do operador e executa apenas jobs
-manuais do gestor em main; PRs validam em runners GitHub-hosted.
+O runner privado administrativo tem autoridade Docker do operador e executa apenas
+código revisto do gestor em main; PRs validam em runners GitHub-hosted.
 
 ## Primeira instalação e operação
 

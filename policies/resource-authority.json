@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "administrators": [
+    "PedroMglo"
+  ],
+  "repository": "PedroMglo/Airflow-Management",
+  "providers": {
+    "postgres": {
+      "package": "apache-airflow-providers-postgres",
+      "hook": "airflow.providers.postgres.hooks.postgres.PostgresHook"
+    }
+  },
+  "credential_backend": "airflow.secrets.local_filesystem.LocalFilesystemBackend",
+  "credential_refs": {
+    "casa_inteligente_conformance_raw": {
+      "project_id": "casa-inteligente",
+      "conn_id": "casa_inteligente_test_raw",
+      "host": "postgres",
+      "port": 5432,
+      "schema": "casa_inteligente_conformance",
+      "login": "casa_inteligente_test_raw"
+    },
+    "casa_inteligente_conformance_dbt": {
+      "project_id": "casa-inteligente",
+      "conn_id": "casa_inteligente_test_dbt",
+      "host": "postgres",
+      "port": 5432,
+      "schema": "casa_inteligente_conformance",
+      "login": "casa_inteligente_test_dbt"
+    }
+  },
+  "execution_profiles": {
+    "conformance-shared": {
+      "service": "worker",
+      "scope": "shared",
+      "trusted_projects": [
+        "casa-inteligente"
+      ],
+      "queue": "default",
+      "max_cpu": 2,
+      "max_memory_mb": 2048,
+      "max_gpu_count": 0,
+      "max_concurrent_tasks": 2,
+      "runtime_image": "sha256:584a16df1f39f334e99e58db7b2924f79ba09f71ad87fe3ad00bc3a63dbe2fd0",
+      "network_mode": "internal-only-preview",
+      "production_enabled": false
+    }
+  },
+  "project_profiles": {
+    "casa-inteligente": "conformance-shared"
+  },
+  "volumes": {
+    "casa-inteligente": {
+      "airflow-management_casa-dlt-state": {
+        "mount_path": "/opt/airflow/project-state/casa-inteligente",
+        "mode": "rw"
+      },
+      "airflow-management_casa-artifacts": {
+        "mount_path": "/opt/airflow/artifacts/casa-inteligente",
+        "mode": "rw"
+      }
+    }
+  },
+  "network_control_image": "sha256:0d3089da1123a26e44fc6b93415f24fd50a78e5274f21d3dbf9794b1580898e9",
+  "network_destinations": {
+    "postgres": {
+      "container": "pmglo-postgresql",
+      "ports": [
+        5432
+      ]
+    }
+  }
+}

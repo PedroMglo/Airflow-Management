@@ -22,3 +22,19 @@ Teste dlt usa container PostgreSQL temporário, network none, PGDATA tmpfs e dad
 sintéticos; só esse fixture pode ser removido pelo teste. Sem DuckDB ou outros
 serviços de ingestão. Ambiente local .local/dlt-validate é T1 de validação/offline;
 referência gerada por dlt init está ignorada e não é publicada nem executada.
+
+GOAL v1: owner manager + consumidor Casa Inteligente; contratos, authorizations,
+locks, imagens ativas e rollback T1. Metadata Marquez em base própria T1, sem
+recriar PostgreSQL; UI oficial sem dados próprios. Novos pulls Marquez/API/web
+são artefactos oficiais fixados; revisão após14 dias, sem prune. Ambiente
+.local/tools T1 interno, lock de ferramentas próprio, sem pacotes globais.
+Artefactos dbt/lineage em volume próprio por projeto/run,30 dias solicitados,
+preservados quando necessários a replay/rollback. Estado dlt nunca é cache
+eliminável por nome. Novos fixtures de teste identificados, sem dados reais.
+
+Native network control: official Debian image plus nftables, project-local build,
+T1 immutable control-image digest/package receipt. One-shot NET_ADMIN container
+joins only the target worker network namespace, no host network/PID/filesystems,
+Docker socket, project source or secrets. No new daemon/service; workers retain
+cap_drop ALL. Test fixtures use their own network namespaces, never the host
+firewall. Retain active/rollback control images; no prune or automatic deletion.

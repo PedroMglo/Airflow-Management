@@ -2,3 +2,6 @@
 # adapter is explicitly experimental; do not enable experimental adapters.
 dbt-core==1.12.8
 dbt-postgres==1.11.0
+
+openlineage-dbt==1.55.0
+openlineage-python==1.55.0

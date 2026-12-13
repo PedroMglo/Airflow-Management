@@ -6,10 +6,10 @@ is configured separately with a read-only GitHub deploy key.
 import argparse
 import base64
 import json
-from pathlib import Path
 import secrets
 import shutil
 import subprocess
+from pathlib import Path
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--ca-dir', required=True, type=Path)

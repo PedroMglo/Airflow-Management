@@ -1,0 +1,92 @@
+# Data Engineering Platform v1 — plano de execução
+
+Owner: PedroMglo. Autorização: GOAL de 12-12-2026. Apenas Airflow-Management,
+branch órfã airflow da Casa Inteligente e integração host versionada em sysworkspace.
+Sem PIF, dados reais, branches operacionais alteradas ou serviços públicos.
+
+## Fases e dependências
+
+| Fase | Entrega | Depende de | Aceitação verificável |
+|---|---|---|---|
+| 0 | Discovery, baseline, compatibilidade, milestone/issues | estado atual | versões reais, inventário sanitizado, lacunas e recursos |
+| 1 | Contract v1, manifesto/schema, autorizações centrais, template | 0 | projeto conforme aceite; estrutura/metadados/privilégios inválidos rejeitados |
+| 2 | Standards/cluster policies, CI isolado, runtime/bundle por SHA | 1 | parsing oficial; IDs/Connections/Pools/locks/runtime validados; commits não aprovados bloqueados |
+| 3 | PostgreSQL roles, referência sintética dlt→dbt→Assets | 2 | incremental/retry/qualidade/isolamento e artefactos reais |
+| 4 | Marquez/OpenLineage e observabilidade nativa | 3 | grafo conectado, parents, privacidade e falha/recovery do transporte |
+| 5 | Adversariais, A/B/drain/rollback, DR, hardening e documentação | 2–4 | evidências esperadas/observadas, recursos medidos e limitações explícitas |
+
+As fases são commits coerentes, mantendo hooks e assinatura. Não fazer merge de
+PR sem pedido. Preparação/validação e aplicação live são registadas separadamente.
+O scope sintético novo está isolado de metadados Airflow/Marquez e de dados reais.
+Não reinstalar Airflow/PostgreSQL funcionais; manter versões até prova de necessidade.
+
+## Riscos e mecanismos
+
+- Código de DAG é de autor de confiança. Policies/RBAC não são sandbox. CI de
+  candidatos em containers sem secrets, rede ou socket Docker; não executar PR
+  não confiável no runner de deployment. Runner privado executa apenas main aprovado.
+- Runtimes diferentes não podem substituir uma execução ativa: drenar primeiro;
+  testar bloqueio da promoção e persistência de código/runtime A, depois promover B.
+- Checkpoints e dados não recuam num rollback de código. Não apagar estado real.
+- Permissões PostgreSQL testadas positivamente e negativamente; certificados e
+  passwords são privados. Novas roles/bases só deste workload, sem alterar terceiros.
+- Marquez é sem autenticação nativa: API/admin apenas na rede interna de lineage;
+  UI/API de consulta somente loopback até existir uma exposição autenticada revista.
+- Metadados lineage podem revelar SQL/código; controlar facets e inspecionar eventos.
+- Dispositivo offsite indisponível: não certificar DR contra perda do NVMe. Testar
+  backup/restauro em destino isolado sem sobrescrever dados ativos.
+- Retenção protege releases/runs, artefactos e checkpoints. Sem prune ou eliminação
+  de dados existentes. Fixtures novos descartáveis têm lifecycle explícito.
+
+## Exceções autorizadas
+
+`ALERT-CHANNEL-001`: o proprietário pediu em 12-12-2026 para adiar o canal de
+alertas enquanto investiga alternativas. Não instalar ntfy nem configurar um
+canal real nesta fase. Perfis/callbacks e testes de transporte isolado podem ser
+preparados; entrega operacional permanece não validada. A exceção deve ser revista
+quando o proprietário indicar o canal. Sem expiração inventada pelo agente.
+
+## Relatório
+
+Cada critério terá PASS / FAIL / WARNING / APPROVED EXCEPTION / NOT APPLICABLE,
+com evidência e limites. Não fechar a milestone com requisitos bloqueantes falhados.
+
+## Adenda: Declarative Resource Governance & Approval Lifecycle
+
+13-12-2026: generalizar o fluxo existente para Connection, Runtime, Resource,
+Access e Security Exception. Um único adaptador de Issues/Actions, hashes sem
+commit/path, credenciais só no backend oficial e provisão nativa por tipo.
+Migrar connections/ para contracts/connections/ mantendo os hashes/issues #6/#7.
+CeleryExecutor mantém-se; workers podem ser partilhados por compatibilidade e
+confiança, com limites agregados explícitos. Separar workers só quando exigido.
+CPU/RAM/GPU não são garantidos por Pools. Políticas de rede precisam de controlo
+kernel efetivo ou preview isolado; não promover código executável sem garantias.
+Exceções são manager-only, exatas e temporárias. /reject revoga autorização;
+remoção de ficheiros/expiração nunca elimina dados, volumes ou recursos usados.
+Aceitação: lifecycle dos cinco tipos, autorização/integridade, drift, expiração,
+revogação, recuperação, sucessivos deployments e bloqueio UI/API/backfill real.
+Integração na milestone #1 e issues existentes, sem criar um sistema administrativo.
+
+## Adenda: GitOps por projeto
+
+`projects/<project_id>.json` passa a conter exclusivamente contract_version,
+project_id, repository, branch, commit_sha, bundle_path, environment e enabled.
+PRs propõem deployments/upgrades; main protegida autoriza o código por SHA. Push
+após merge inicia automaticamente descoberta dos projetos alterados, validação
+isolada, reconciliação/aprovação de recursos, geração GitDagBundle e deployment.
+Configurações técnicas são artefactos gerados, não uma segunda fonte editável.
+Alteração incompatível de runtime aguarda drain; rollback é alteração Git do
+manifesto para código/runtime previamente aprovados, preservando dados e estado.
+Integra-se no GOAL e milestone #1, não substituindo nenhuma entrega anterior.
+
+## Adenda: organização contínua de issues
+
+Manter milestone #1 e todos os números/histórico. Projects nativos separados
+Engineering/Operations; reutilizar #1 como parent Engineering e um parent por
+consumidor apenas quando existirem pedidos operacionais. Sem agregadores por
+categoria enquanto labels/campos/vistas forem suficientes. Usar sub-issues e
+blocked-by nativos. A organização é reconciliada automaticamente por workflows
+main de eventos/schedule e pelos pedidos gerados; sem código consumidor ou
+conteúdo de issues executado. Estado administrativo não concede aprovações.
+Projects pessoais exigem scope project; credencial fica no keyring local do
+runner administrativo, nunca no Git, nas tasks ou em secrets Actions amplos.

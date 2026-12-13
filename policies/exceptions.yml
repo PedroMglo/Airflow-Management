@@ -1,0 +1,11 @@
+schema: 1
+exceptions:
+- id: ALERT-CHANNEL-001
+  requirement: OPS-ALERT-DELIVERY
+  status: APPROVED EXCEPTION
+  approved_by: PedroMglo
+  approved_on: '2026-12-12'
+  scope: platform
+  reason: Owner deferred the real alert channel while investigating options.
+  review_when: Owner selects a notification channel.
+  expires: null

@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "images": {
+    "sha256:584a16df1f39f334e99e58db7b2924f79ba09f71ad87fe3ad00bc3a63dbe2fd0": {
+      "dependencies_sha256": "c4d85196b0f912a7e7a148616e918f95d94f4549e153b30b053cff0c6661d486",
+      "locks": {
+        "/tmp/airflow.lock": "fcc4152933393ab92c4c48ca3b67a8d6a670d78f10579a2aaa158499439a6ffd",
+        "/tmp/dbt.lock": "c57ed39c1db9224e9874e6bc56a6c8d1915faa6f079bc0eef49e8cc5c8270933",
+        "/tmp/dlt.lock": "c4d85196b0f912a7e7a148616e918f95d94f4549e153b30b053cff0c6661d486"
+      },
+      "audit_findings": [
+        {
+          "scope": "dlt",
+          "name": "orjson",
+          "version": "3.13.0",
+          "advisory_ids": [
+            "PYSEC-2026-4403",
+            "PYSEC-2026-4404",
+            "PYSEC-2026-4405",
+            "PYSEC-2026-4406"
+          ]
+        }
+      ],
+      "audit_date": "2026-12-13",
+      "production_allowed": false,
+      "conformance_exception": "DLT-ORJSON-CONFORMANCE-001",
+      "validation": "docs/evidence/RUNTIME-VALIDATION.json"
+    }
+  }
+}

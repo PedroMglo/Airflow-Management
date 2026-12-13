@@ -1,0 +1,62 @@
+services:
+  marquez:
+    image: marquezproject/marquez:0.50.0@sha256:6d8a2c2cdb28a4f6d13f9ca6f8cc055d8312c4dee204ebeb848efdd76e6ab30e
+    user: "1000:0"
+    environment:
+      MARQUEZ_CONFIG: /run/marquez-secrets/marquez.yml
+      JAVA_OPTS: -Xms128m -Xmx512m
+    volumes:
+      - ./.local/secrets/marquez.yml:/run/marquez-secrets/marquez.yml:ro,z
+      - ./.local/secrets/ca.crt:/run/marquez-secrets/ca.crt:ro,z
+      - ./.local/secrets/marquez_metadata.crt:/run/marquez-secrets/client.crt:ro,z
+      - ./.local/secrets/marquez_metadata.pk8:/run/marquez-secrets/client.pk8:ro,z
+    networks:
+      lineage:
+        aliases: [marquez-lineage]
+      postgres: {}
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 1g
+    cpus: 1.0
+    pids_limit: 128
+    healthcheck:
+      test: [CMD, curl, --fail, http://127.0.0.1:5001/healthcheck]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: '3'}
+  marquez-web:
+    image: marquezproject/marquez-web:0.50.0@sha256:e8d53e10ab141cde1b121b01ff47776a58b407813fb6e10f490842d20c184346
+    user: "1000:0"
+    environment:
+      MARQUEZ_HOST: marquez-lineage
+      MARQUEZ_PORT: '5000'
+      WEB_PORT: '3000'
+    ports: ['127.0.0.1:18730:3000']
+    networks: [lineage, egress]
+    depends_on:
+      marquez: {condition: service_healthy}
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 64
+    healthcheck:
+      test: [CMD, node, -e, "require('http').get('http://127.0.0.1:3000/healthcheck',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: '3'}
+networks:
+  lineage: {internal: true}
+  postgres:
+    external: true
+    name: ai-local-postgres-external
+  egress: {}

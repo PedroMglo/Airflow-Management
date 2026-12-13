@@ -1,0 +1,141 @@
+"""Fixed native provisioners: Airflow API, Docker, filesystem backend and nftables.
+
+Only trusted manager code calls these after immutable administrative approval.
+No shell evaluation, plugins, consumer code, host mounts or privileged workloads.
+"""
+import json
+import socket
+import subprocess
+from pathlib import Path
+
+from airflow_api import client
+from network_policy import apply as apply_network
+from resource_requests import ROOT, authority
+
+
+def docker(*arguments):
+    return subprocess.check_output(['docker',*arguments],text=True).strip()
+
+
+def inspect_worker(project_id):
+    config=authority()
+    name=config['project_profiles'][project_id]
+    profile=config['execution_profiles'][name]
+    if project_id not in profile['trusted_projects']:raise ValueError('Project is not assigned to execution trust group')
+    ids=docker('ps','--filter','label=com.docker.compose.project=airflow-management',
+               '--filter','label=com.docker.compose.service='+profile['service'],'--format','{{.ID}}').splitlines()
+    if len(ids)!=1:raise RuntimeError('Expected exactly one registered worker instance')
+    info=json.loads(docker('inspect',ids[0]))[0]
+    if info['HostConfig']['Privileged'] or info['HostConfig'].get('CapAdd'):
+        raise ValueError('Workload cannot have privileged mode or added capabilities')
+    if info['HostConfig'].get('CapDrop')!=['ALL']:raise ValueError('Worker must drop all Linux capabilities')
+    if any(m['Destination'] in ['/','/var/run/docker.sock','/run/docker.sock'] for m in info['Mounts']):
+        raise ValueError('Worker exposes forbidden host resources')
+    return profile,info
+
+
+def provision_runtime(item):
+    value=item['request']['runtime']
+    if value['type']!='docker':return 'PENDING_CONTROL',{'reason':'Python runtime requires a centrally reviewed immutable environment binding'}
+    approved=ROOT/'policies/runtime-images.json'
+    attestation=json.loads(approved.read_text()).get('images',{}).get(value['image']) if approved.exists() else None
+    if not attestation or attestation['dependencies_sha256']!=item['bindings'].get('dependencies_sha256'):
+        return 'PENDING_AUDIT',{'reason':'Immutable image/lock audit attestation required'}
+    if item['request'].get('request',{}).get('project_id') and item.get('environment')=='production' and not attestation.get('production_allowed'):
+        return 'PENDING_SECURITY',{'reason':'Runtime audit findings are not approved for production'}
+    profile,worker=inspect_worker(item['project_id'])
+    if value['image']!=profile['runtime_image']:return 'PENDING_RUNTIME_DEPLOYMENT',{'reason':'Requested image is not the assigned execution environment'}
+    base=json.loads(docker('image','inspect',value['image']))[0]
+    actual=json.loads(docker('image','inspect',worker['Image']))[0]
+    base_layers=base['RootFS']['Layers']
+    if actual['RootFS']['Layers'][:len(base_layers)]!=base_layers:
+        return 'DRIFT',{'reason':'Worker does not inherit the approved immutable dependency image'}
+    for path,expected in attestation['locks'].items():
+        if path not in ['/tmp/airflow.lock','/tmp/dbt.lock','/tmp/dlt.lock']:
+            return 'PENDING_AUDIT',{'reason':'Unrecognized runtime lock attestation'}
+        installed='/opt/airflow/runtime-locks/'+Path(path).name
+        observed=docker('exec',worker['Id'],'sha256sum',installed).split()[0]
+        if observed!=expected:return 'DRIFT',{'reason':'Installed dependency lock differs from attestation'}
+    return 'VERIFIED',{'image':value['image'],'platform_image':worker['Image'],
+        'worker_hostname':worker['Config']['Hostname'],'scope':profile['scope']}
+
+
+def provision_resource(item):
+    value=item['request']['resource'];profile,worker=inspect_worker(item['project_id'])
+    if value['gpu_count'] not in [None,0]:return 'PENDING_CONTROL',{'reason':'No GPU assignment has been centrally enabled'}
+    if value['max_concurrent_tasks']>profile['max_concurrent_tasks']:return 'PENDING_CONTROL',{'reason':'Concurrency exceeds approved execution profile'}
+    if value['cpu'] is not None:
+        if value['cpu']>profile['max_cpu'] or value['memory_mb']>profile['max_memory_mb']:
+            return 'PENDING_CONTROL',{'reason':'Compute request exceeds central capacity policy'}
+        if (worker['HostConfig']['NanoCpus']!=int(value['cpu']*1e9)
+            or worker['HostConfig']['Memory']!=value['memory_mb']*1024**2
+            or worker['HostConfig'].get('DeviceRequests') or worker['HostConfig'].get('Devices')):
+            return 'PENDING_RESOURCE_DEPLOYMENT',{'reason':'Docker CPU/RAM/GPU controls differ; deploy reviewed Compose configuration after drain'}
+        concurrency=docker('exec',worker['Id'],'airflow','config','get-value','celery','worker_concurrency')
+        if int(concurrency)!=profile['max_concurrent_tasks']:return 'DRIFT',{'reason':'Worker concurrency differs from approved profile'}
+    api=client();name=value['pool'];slots=value['pool_slots']*value['max_concurrent_tasks']
+    existing={p['name']:p for p in api('/api/v2/pools?limit=100')['pools']}
+    requested={'name':name,'slots':slots,'description':'Approved project resource '+item['request_sha256'],'include_deferred':True}
+    if name not in existing:api('/api/v2/pools',requested,'POST')
+    elif existing[name]['slots']!=slots or not existing[name]['include_deferred']:
+        api('/api/v2/pools/'+name,{k:v for k,v in requested.items() if k!='name'},'PATCH')
+    observed=api('/api/v2/pools/'+name)
+    if observed['slots']!=slots or not observed['include_deferred']:return 'DRIFT',{'reason':'Pool control not effective'}
+    return 'VERIFIED',{'configuration':value,'scope':profile['scope'],'worker_hostname':worker['Config']['Hostname']}
+
+
+def provision_access(item):
+    value=item['request']['access'];profile,worker=inspect_worker(item['project_id'])
+    if value['type']=='network':return 'PENDING_NETWORK_POLICY',{'reason':'Network access must be reconciled with all approved endpoint requests in the native kernel ACL'}
+    allowed=authority()['volumes'].get(item['project_id'],{}).get(value['volume'])
+    if not allowed or any(allowed[k]!=value[k] for k in ['mount_path','mode']):
+        return 'PENDING_CONTROL',{'reason':'Named volume/path/mode not centrally enabled'}
+    mounts=[m for m in worker['Mounts'] if m.get('Name')==value['volume'] and m['Destination']==value['mount_path']]
+    if len(mounts)!=1 or mounts[0]['RW']!=(value['mode']=='rw'):
+        return 'PENDING_ACCESS_DEPLOYMENT',{'reason':'Docker mount differs from approved request; apply reviewed Compose after drain'}
+    return 'VERIFIED',{'configuration':value,'scope':profile['scope'],'worker_hostname':worker['Config']['Hostname']}
+
+
+def provision_exception(item):
+    value=item['request']['security_exception']
+    if value['environment']!='conformance' or value['policy_id']!='DEPS-SECURITY':
+        return 'PENDING_CONTROL',{'reason':'Only the explicitly authorized synthetic dependency exception is enabled'}
+    if value['artifact']!='pkg:pypi/orjson@3.13.0':return 'PENDING_CONTROL',{'reason':'Artifact outside authorized exception scope'}
+    return 'VERIFIED',{'artifact':value['artifact'],'environment':value['environment'],'runtime':item['bindings']['runtime'],
+        'mitigation':'DLT_USE_JSON=simplejson; orjson must not be imported by dlt workload'}
+
+
+def reconcile_network(project_id,approved_items):
+    profile,worker=inspect_worker(project_id)
+    def identity():
+        return json.loads(docker('exec',worker['Id'],'python','-c',
+            "import json,os; from resource_gate import worker_boot_id; print(json.dumps({'network_namespace':os.readlink('/proc/self/ns/net'),'worker_boot_id':worker_boot_id()}))"))
+    before=identity()
+    endpoints=set()
+    for service,port in [('api',8080),('redis',6379),('marquez',5000)]:
+        ids=docker('ps','--filter','label=com.docker.compose.project=airflow-management',
+            '--filter','label=com.docker.compose.service='+service,'--format','{{.ID}}').splitlines()
+        if len(ids)!=1:raise RuntimeError('Required platform endpoint unavailable: '+service)
+        target=json.loads(docker('inspect',ids[0]))[0]
+        for network in target['NetworkSettings']['Networks'].values():
+            if network['IPAddress']:endpoints.add((network['IPAddress'],port))
+    # GitDagBundle read-only source access is a platform dependency, not arbitrary egress.
+    for result in socket.getaddrinfo('github.com',22,type=socket.SOCK_STREAM,family=socket.AF_INET):
+        endpoints.add((result[4][0],22))
+    for item in approved_items:
+        kind=item['kind']
+        if kind=='connection':value=item['request']['connection'];host=value['host'];port=value['port']
+        elif kind=='access' and item['request']['access']['type']=='network':
+            value=item['request']['access'];host=value['host'];port=value['port']
+            if value['protocol']!='tcp':raise ValueError('UDP access has not been centrally enabled')
+        else:continue
+        target=authority().get('network_destinations',{}).get(host)
+        if not target or port not in target['ports']:raise ValueError('Network endpoint is not centrally enabled')
+        info=json.loads(docker('inspect',target['container']))[0]
+        for network in info['NetworkSettings']['Networks'].values():
+            if network['IPAddress']:endpoints.add((network['IPAddress'],port))
+    control=authority()['network_control_image']
+    state=apply_network(worker['Id'],control,sorted(endpoints))
+    after=identity()
+    if before!=after:raise RuntimeError('Worker restarted during network reconciliation; retry without admitting tasks')
+    return state|after|{'worker_hostname':worker['Config']['Hostname'],'scope':profile['scope']}

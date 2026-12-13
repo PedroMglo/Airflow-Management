@@ -1,0 +1,145 @@
+"""Five fixed administrative contracts. No execution engine or provider registry.
+
+Canonical identity excludes commit/path and includes resolved runtime lock content.
+Connections retain the original v1 hash during the directory migration.
+"""
+import hashlib
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+
+import yaml
+from jsonschema import Draft202012Validator, FormatChecker
+
+from validation.connections import request_hash, validate_request
+
+ROOT=Path(__file__).resolve().parents[1]
+FOLDERS={'connections':'connection','runtimes':'runtime','resources':'resource','access':'access'}
+KINDS=(*FOLDERS.values(),'security_exception')
+
+
+class StrictLoader(yaml.SafeLoader):
+    """Reject duplicate YAML keys before JSON Schema sees the mapping."""
+
+
+def mapping(loader,node,deep=False):
+    result={}
+    for key_node,value_node in node.value:
+        key=loader.construct_object(key_node,deep=deep)
+        if not isinstance(key,str) or key in result:
+            raise ValueError('Contract mapping keys must be unique strings')
+        result[key]=loader.construct_object(value_node,deep=deep)
+    return result
+
+
+StrictLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG,mapping)
+
+
+def load(text):
+    return yaml.load(text,Loader=StrictLoader)
+
+
+def identity(kind,value):
+    return value[kind]['conn_id' if kind=='connection' else 'id']
+
+
+def validate(kind,value,filename,project_id,*,manager=False,now=None):
+    if kind not in KINDS:return ['Unsupported contract type']
+    schema=json.loads((ROOT/'contracts/v1'/(kind+'.schema.json')).read_text())
+    errors=[('/'.join(map(str,e.path))+': '+e.message)
+            for e in Draft202012Validator(schema,format_checker=FormatChecker()).iter_errors(value)]
+    if errors:return errors
+    item=value[kind]
+    if filename!=identity(kind,value)+'.yml':errors.append('Filename must match the resource ID')
+    if value['request']['project_id']!=project_id:errors.append('Wrong project scope')
+    if any(not dag.startswith(project_id+'.') for dag in value['request']['required_by']):
+        errors.append('required_by must contain only this project DAG IDs')
+    if kind=='connection':errors.extend(validate_request(value,filename,project_id))
+    elif kind=='security_exception':
+        if not manager:errors.append('Security exceptions are manager-only')
+        expires=datetime.fromisoformat(item['expires_at'])
+        if expires <= (now or datetime.now(UTC)):errors.append('Security exception has expired')
+    elif kind=='resource' and not item['pool'].startswith(project_id.replace('-','_')+'_'):
+        errors.append('Pool must belong to this project namespace')
+    return errors
+
+
+def bindings(kind,value,read_bytes,runtimes=None):
+    """Resolve immutable artifacts without executing consumer dependency files."""
+    result={}
+    if kind=='runtime' and value[kind]['dependencies_file']:
+        path=value[kind]['dependencies_file']
+        content=read_bytes(path)
+        result['dependencies_sha256']=hashlib.sha256(content).hexdigest()
+    if kind=='security_exception':
+        runtime_id=value[kind]['runtime_id']
+        if not runtimes or runtime_id not in runtimes:
+            raise ValueError('Security exception requires an effective immutable runtime binding')
+        result['runtime']=runtimes[runtime_id]
+    return result
+
+
+def fingerprint(kind,value,resolved=None):
+    if kind=='connection':return request_hash(value)  # Original identity preserved.
+    return request_hash({'contract':value,'bindings':resolved or {}})
+
+
+def discover_security(project_id,runtimes):
+    """Manager-only exceptions, bound to the exact selected immutable runtimes."""
+    result=[]
+    folder=ROOT/'policies/security-exceptions'
+    if not folder.exists():return result
+    for path in sorted(folder.iterdir()):
+        if path.name=='.gitkeep':continue
+        if path.is_symlink() or not path.is_file() or path.suffix!='.yml' or path.stat().st_size>32768:
+            raise ValueError('Security exceptions must be regular <=32KiB YAML files')
+        value=load(path.read_text())
+        if value.get('request',{}).get('project_id')!=project_id:continue
+        errors=validate('security_exception',value,path.name,project_id,manager=True)
+        if errors:raise ValueError(path.name+': '+'; '.join(errors))
+        resolved=bindings('security_exception',value,None,runtimes)
+        result.append({'kind':'security_exception','id':identity('security_exception',value),
+            'contract':value,'bindings':resolved,'request_sha256':fingerprint('security_exception',value,resolved),
+            'path':str(path.relative_to(ROOT))})
+    return result
+
+
+def discover(root,project_id,*,manager=False,runtimes=None):
+    root=Path(root)
+    if (root/'airflow').is_dir():root=root/'airflow'
+    found={}
+    folders=[(root/'contracts'/folder,kind) for folder,kind in FOLDERS.items()]
+    folders.append((root/'connections','connection'))  # v1 legacy alias
+    if (root/'contracts').is_dir():
+        unknown={p.name for p in (root/'contracts').iterdir() if p.name!='.gitkeep'}-set(FOLDERS)
+        if unknown:raise ValueError('Unknown consumer contract folders: '+', '.join(sorted(unknown)))
+    def read_bytes(path):
+        file=root.parent/path
+        if file.is_symlink() or not file.is_file():raise ValueError('Dependency file must be a regular immutable source file')
+        return file.read_bytes()
+    for folder,kind in folders:
+        if not folder.exists():continue
+        for path in sorted(folder.iterdir()):
+            if path.name=='.gitkeep':continue
+            if path.is_symlink() or not path.is_file() or path.suffix!='.yml' or path.stat().st_size>32768:
+                raise ValueError('Contracts must be regular <=32KiB <id>.yml files')
+            value=load(path.read_text())
+            if manager and kind=='security_exception' and value.get('request',{}).get('project_id')!=project_id:
+                continue
+            errors=validate(kind,value,path.name,project_id,manager=manager)
+            if errors:raise ValueError(path.name+': '+'; '.join(errors))
+            effective_runtimes=runtimes or {record['id']:{'image':record['contract']['runtime']['image'],**record['bindings']} for record in found.values() if record['kind']=='runtime'}
+            resolved=bindings(kind,value,read_bytes,effective_runtimes)
+            digest=fingerprint(kind,value,resolved)
+            key=kind+':'+identity(kind,value)
+            record={'kind':kind,'id':identity(kind,value),'contract':value,'bindings':resolved,'request_sha256':digest,
+                    'path':str(path.relative_to(root.parent)) if kind!='security_exception' else str(path.relative_to(ROOT))}
+            if key in found:
+                if found[key]['request_sha256']!=digest:raise ValueError('Conflicting legacy/new contracts: '+key)
+                continue  # Identical aliases are one request, never a new approval.
+            found[key]=record
+    result=list(found.values())
+    if manager:
+        effective_runtimes=runtimes or {v['id']:{'image':v['contract']['runtime']['image'],**v['bindings']} for v in result if v['kind']=='runtime'}
+        result.extend(discover_security(project_id,effective_runtimes))
+    return result

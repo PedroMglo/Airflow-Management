@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "approvals": {
+    "56cc3219b180a5f3298baaf28ac4cd3a1ba44571c31a286e68e54cc9924f6b45": {
+      "decision": "approve",
+      "approved_by": "PedroMglo",
+      "request_sha256": "56cc3219b180a5f3298baaf28ac4cd3a1ba44571c31a286e68e54cc9924f6b45",
+      "source": "Explicit owner answer: Aprovar só conformidade até 20-12-2026, com simplejson",
+      "migration_only": true,
+      "legacy_id": "DLT-ORJSON-CONFORMANCE-001",
+      "approved_on": "2026-12-13",
+      "migrated_at": "2026-12-13T01:36:20.799067+00:00",
+      "translated_from_request_sha256": "c8d3143baa135b3e94806f79a859a8a5df8d4421dd5e0db58a6291d0d39a5876"
+    }
+  }
+}

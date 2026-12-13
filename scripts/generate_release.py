@@ -1,0 +1,73 @@
+"""Generate immutable project index + native Airflow config from GitOps manifests.
+
+Reads only Git objects/YAML/JSON. Never imports or executes consumer code.
+Consumer checkouts are transient validation inputs, never manager source code.
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+
+from catalog import render
+from deployments import load_manifests, project_binding
+from resource_requests import envelope, fetch_request, git_file, source
+
+from validation.governance import discover_security, fingerprint
+
+ROOT=Path(__file__).resolve().parents[1]
+
+
+def generate(sources,output):
+    projects=[]
+    for manifest in load_manifests():
+        p=project_binding(manifest)
+        if not p['enabled']:
+            projects.append(p);continue
+        if p['id'] not in sources:raise ValueError('Missing authorized source repository: '+p['id'])
+        os.environ['RESOURCE_SOURCE_REPOSITORY']=str(Path(sources[p['id']]).resolve())
+        if p['commit'] not in source(p,['rev-list','origin/'+p['branch']]).splitlines():
+            raise ValueError('Selected immutable commit is not published on authorized source branch')
+        names=source(p,['ls-tree','-r','--name-only',p['commit'],'--','airflow/']).splitlines()
+        for required in ['airflow/project.yml','airflow/.airflowignore','airflow/requirements.lock']:
+            if required not in names:raise ValueError('Missing required immutable source file: '+required)
+        declarations={}
+        for name in names:
+            if not name.startswith(('airflow/contracts/','airflow/connections/')) or name.endswith('/.gitkeep'):
+                continue
+            value=fetch_request(p,p['commit'],name)
+            item=envelope(p,p['commit'],name,value)
+            key=item['kind']+':'+item['id']
+            if key in declarations and declarations[key]['request_sha256']!=item['request_sha256']:
+                raise ValueError('Conflicting contract aliases')
+            declarations[key]=item
+        p['resource_requirements']=[{'kind':v['kind'],'id':v['id'],'request_sha256':v['request_sha256'],
+            'required_by':v['request']['request']['required_by']} for v in declarations.values()]
+        runtimes={v['id']:{'image':v['request']['runtime']['image'],**v['bindings']} for v in declarations.values() if v['kind']=='runtime'}
+        for extra in discover_security(p['id'],runtimes):
+            p['resource_requirements'].append({'kind':extra['kind'],'id':extra['id'],'request_sha256':extra['request_sha256'],'required_by':extra['contract']['request']['required_by']})
+        p['allowed_connections']=sorted(v['id'] for v in declarations.values() if v['kind']=='connection')
+        p['allowed_pools']=sorted({v['request']['resource']['pool'] for v in declarations.values() if v['kind']=='resource'} or p['allowed_pools'])
+        lock=git_file(p,p['commit'],'airflow/requirements.lock')
+        p['requirements_lock_sha256']=hashlib.sha256(lock).hexdigest()
+        p['requirements_sha256']=hashlib.sha256(git_file(p,p['commit'],'airflow/requirements.txt')).hexdigest()
+        # The complete aggregate records the code/runtime/resource association.
+        p['deployment_sha256']=fingerprint('deployment',{
+            'manifest':manifest,'resource_fingerprints':sorted(r['request_sha256'] for r in p['resource_requirements'])})
+        projects.append(p)
+    result={'schema':1,'projects':projects}
+    target=Path(output);target.mkdir(parents=True,exist_ok=True)
+    (target/'project-index.json').write_text(json.dumps(result,indent=2)+'\n')
+    render(result,target/'airflow.cfg')
+    return result
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--source',action='append',default=[],help='project_id=/authorized/git/checkout')
+    parser.add_argument('--output',default=str(ROOT/'.local/generated/release'))
+    args=parser.parse_args()
+    mappings=dict(value.split('=',1) for value in args.source)
+    generated=generate(mappings,args.output)
+    print(json.dumps({'projects':[{'project_id':p['id'],'commit_sha':p['commit'],'enabled':p['enabled'],
+        'deployment_sha256':p.get('deployment_sha256')} for p in generated['projects']]},indent=2))

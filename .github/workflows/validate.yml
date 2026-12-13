@@ -3,35 +3,189 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [validate, resource-prs, authorization]
+        default: validate
+      issue_number:
+        type: string
+        required: false
+      decision:
+        type: choice
+        options: [approve, reject]
+        default: approve
+      base_sha:
+        type: string
+        required: false
 permissions:
   contents: read
+  issues: read
+  pull-requests: read
 jobs:
-  validate:
+  route:
     runs-on: ubuntu-latest
+    outputs:
+      approvals_only: ${{ steps.route.outputs.approvals_only }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           fetch-depth: 0
-      - run: python3 scripts/catalog.py --render .local/generated/airflow.cfg
-      - run: python3 -m unittest discover -s tests -v
-      - run: python3 -m compileall -q scripts
-      - uses: gitleaks/gitleaks-action@dcedce43c6f43de0b836d1fe38946645c9c638dc # v2
+          persist-credentials: false
+      - id: route
+        env:
+          BASE: ${{ inputs.base_sha || github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 scripts/ci_route.py --base "$BASE" --head "$HEAD"
+  validate:
+    needs: route
+    if: needs.route.outputs.approvals_only != 'true' && inputs.mode != 'resource-prs'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --require-hashes -r infrastructure/runtime/validation.lock
+      - run: python scripts/catalog.py --render .local/ci/airflow.cfg
+      - run: python -m unittest discover -s tests -p 'test_*.py' -v
+      - run: ruff check scripts validation infrastructure tests
+      - run: python -m compileall -q scripts validation infrastructure
+      - uses: gitleaks/gitleaks-action@dcedce43c6f43de0b836d1fe38946645c9c638dc
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-  runtime:
+  authorization:
+    needs: route
+    if: needs.route.outputs.approvals_only == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           fetch-depth: 0
-      - run: docker build --tag airflow-management:ci .
-      - run: docker run --rm --entrypoint bash airflow-management:ci -ec 'pip check; /opt/airflow/runtimes/casa-inteligente/bin/pip check; /opt/airflow/runtimes/casa-inteligente-dlt/bin/pip check; /opt/airflow/runtimes/casa-inteligente-dlt/bin/python -c "import dlt; print(dlt.__version__)"; airflow version; /opt/airflow/runtimes/casa-inteligente/bin/dbt --version'
-      - name: Validate dlt against isolated PostgreSQL
+          persist-credentials: false
+      - name: Require data-only changes before accessing the read-only source key
+        env:
+          BASE: ${{ inputs.base_sha || github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          docker run -d --name dlt-test-db --network none --tmpfs /var/lib/postgresql:rw,size=256m -e POSTGRES_USER=validation -e POSTGRES_DB=validation -e POSTGRES_HOST_AUTH_METHOD=trust pgvector/pgvector:0.8.2-pg18-bookworm
-          for i in {1..30}; do docker exec dlt-test-db pg_isready -U validation -d validation && break; sleep 1; done
-          printf '%s\n' 'postgresql://validation:synthetic@localhost:5432/validation' > "$RUNNER_TEMP/validation-dsn"
-          docker run --rm --network container:dlt-test-db --entrypoint /opt/airflow/runtimes/casa-inteligente-dlt/bin/python -v "$PWD/tests/dlt_postgres_smoke.py:/validation.py:ro" -v "$RUNNER_TEMP/validation-dsn:/validation-dsn:ro" -e RUNTIME__DLTHUB_TELEMETRY=false airflow-management:ci /validation.py --dsn-file /validation-dsn
-      - name: Remove isolated test container
-        if: always()
-        run: docker rm -f dlt-test-db || true
+          python3 -I - <<'PYCODE'
+          import os,subprocess,re
+          base=os.environ['BASE'];head=os.environ['HEAD']
+          if not all(re.fullmatch('[0-9a-f]{40}',v) for v in [base,head]):raise SystemExit('Immutable revisions required')
+          paths=subprocess.check_output(['git','diff','--name-only',base,head],text=True).splitlines()
+          if not paths or not all(re.fullmatch(r'policies/approvals/[a-z0-9_-]+/(?:connection|runtime|resource|access|security_exception)/[a-z0-9_-]+/[0-9a-f]{64}\.json',v) for v in paths):raise SystemExit('Authorization data only')
+          PYCODE
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --require-hashes -r infrastructure/runtime/validation.lock
+      - id: source
+        env:
+          BASE: ${{ inputs.base_sha || github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python scripts/resource_workflow.py source
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: ${{ steps.source.outputs.repository }}
+          ref: ${{ steps.source.outputs.branch }}
+          fetch-depth: 0
+          path: .local/connection-source
+          ssh-key: ${{ secrets[steps.source.outputs.source_key_secret] }}
+          persist-credentials: false
+          sparse-checkout: airflow
+      - name: Validate authorization data, source and scope only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESOURCE_SOURCE_REPOSITORY: ${{ github.workspace }}/.local/connection-source
+          BASE: ${{ inputs.base_sha || github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python validation/approval.py --base "$BASE" --head "$HEAD"
+  resource-plan:
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'resource-prs' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --require-hashes -r infrastructure/runtime/validation.lock
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
+        run: python scripts/resource_workflow.py plan --issue "${ISSUE_NUMBER:-0}"
+  resource-prs:
+    needs: resource-plan
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'resource-prs' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.resource-plan.outputs.matrix) }}
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      actions: write
+    concurrency:
+      group: resource-authorization-prs
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --require-hashes -r infrastructure/runtime/validation.lock
+      - run: validation/security/install-gitleaks.sh "$RUNNER_TEMP/bin"
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: ${{ matrix.repository }}
+          ref: ${{ matrix.branch }}
+          fetch-depth: 0
+          path: .local/connection-source
+          ssh-key: ${{ secrets[matrix.source_key_secret] }}
+          persist-credentials: false
+          sparse-checkout: airflow
+      - name: Discover immutable requests and open verified authorization PRs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESOURCE_SOURCE_REPOSITORY: ${{ github.workspace }}/.local/connection-source
+          PROJECT_ID: ${{ matrix.id }}
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
+          DECISION: ${{ inputs.decision || 'approve' }}
+        run: |
+          export PATH="$RUNNER_TEMP/bin:$PATH"
+          python scripts/resource_workflow.py process --project-id "$PROJECT_ID" --issue "${ISSUE_NUMBER:-0}" --decision "$DECISION"
+  platform-required:
+    if: always()
+    needs: [route, validate, authorization, resource-plan, resource-prs]
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          ROUTE: ${{ needs.route.result }}
+          VALIDATE: ${{ needs.validate.result }}
+          AUTHORIZATION: ${{ needs.authorization.result }}
+          RESOURCE_PRS: ${{ needs.resource-prs.result }}
+          MODE: ${{ inputs.mode }}
+          APPROVALS_ONLY: ${{ needs.route.outputs.approvals_only }}
+        run: |
+          test "$ROUTE" = success
+          if test "$MODE" = resource-prs; then
+            test "$RESOURCE_PRS" = success
+          elif test "$APPROVALS_ONLY" = true; then
+            test "$AUTHORIZATION" = success
+          else
+            test "$VALIDATE" = success
+          fi

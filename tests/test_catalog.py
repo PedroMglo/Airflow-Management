@@ -1,31 +1,36 @@
-import copy
 import importlib.util
+import json
 import pathlib
+import sys
 import tempfile
 import unittest
-import json
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location('catalog', ROOT/'scripts/catalog.py')
-catalog = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(catalog)
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'scripts'))
+spec=importlib.util.spec_from_file_location('catalog',ROOT/'scripts/catalog.py')
+catalog=importlib.util.module_from_spec(spec);spec.loader.exec_module(catalog)
+
 
 class CatalogueTests(unittest.TestCase):
-    def test_pinned_release(self):
-        data = catalog.load(ROOT/'catalog/projects.json')
-        with tempfile.TemporaryDirectory() as d:
-            output = pathlib.Path(d)/'airflow.cfg'
-            catalog.render(data, output)
-            self.assertIn('GitDagBundle', output.read_text())
-            self.assertIn(data['projects'][0]['commit'], output.read_text())
-    def test_reject_mutable_ref_and_partial_bundle(self):
-        data = json.loads((ROOT/'catalog/projects.json').read_text())
-        for field, value in [('commit','airflow'), ('subdir','airflow/dags'), ('repository','https://user:token@github.com/x/y')]:
-            changed = copy.deepcopy(data)
-            changed['projects'][0][field] = value
-            with tempfile.TemporaryDirectory() as d:
-                path = pathlib.Path(d)/'catalog.json'
-                path.write_text(json.dumps(changed))
-                with self.assertRaises(AssertionError): catalog.load(path)
+    def test_pinned_release_generates_native_bundle(self):
+        data=catalog.load(ROOT/'projects')
+        with tempfile.TemporaryDirectory() as temp:
+            output=pathlib.Path(temp)/'airflow.cfg';catalog.render(data,output)
+            self.assertIn('GitDagBundle',output.read_text())
+            self.assertIn(data['projects'][0]['commit'],output.read_text())
 
-if __name__ == '__main__': unittest.main()
+    def test_eight_fields_only_and_disabled_bundle_omitted(self):
+        value=json.loads((ROOT/'projects/casa-inteligente.json').read_text())
+        self.assertEqual(len(value),8)
+        for field,invalid in [('commit_sha','airflow'),('bundle_path','airflow/dags'),('repository','https://user:token@github.com/x/y'),('enabled','yes')]:
+            with tempfile.TemporaryDirectory() as temp:
+                root=pathlib.Path(temp);changed=value|{field:invalid}
+                (root/'casa-inteligente.json').write_text(json.dumps(changed))
+                with self.assertRaises(ValueError):catalog.load(root)
+        with tempfile.TemporaryDirectory() as temp:
+            root=pathlib.Path(temp)
+            (root/'casa-inteligente.json').write_text(json.dumps(value|{'schedules':[]}))
+            with self.assertRaises(ValueError):catalog.load(root)
+            (root/'casa-inteligente.json').write_text(json.dumps(value|{'enabled':False}))
+            data=catalog.load(root);catalog.render(data,root/'airflow.cfg')
+            self.assertNotIn('GitDagBundle',(root/'airflow.cfg').read_text())
