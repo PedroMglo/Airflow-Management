@@ -15,7 +15,7 @@ def load_manifests(folder=None):
     for path in sorted(folder.glob('*.json')):
         value=json.loads(path.read_text())
         errors=list(validator.iter_errors(value))
-        if errors:raise ValueError(path.name+': '+'; '.join(e.message for e in errors))
+        if errors:raise ValueError(path.name+': '+'; '.join('Schema rule '+str(e.validator) for e in errors))
         if path.stem!=value['project_id']:raise ValueError('Manifest filename must match project_id')
         if any(p['project_id']==value['project_id'] for p in found):raise ValueError('Duplicate project ID')
         found.append(value)

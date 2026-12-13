@@ -49,3 +49,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         # No consumer code, dependency installation or issue command is executed.
         run: /home/pmglo/Projects/Airflow-Management/.local/tools/bin/python scripts/reconcile_workflow.py
+      - name: Native health and resource alert lifecycle
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # Official Docker/Airflow health + official SmtpNotifier. GitHub Issues
+        # deduplicate an incident; no new service, dataset retry or custom queue.
+        run: /home/pmglo/Projects/Airflow-Management/.local/tools/bin/python scripts/platform_observability.py --event health

@@ -28,7 +28,7 @@ def validate_request(value, filename, project_id):
         schemas.append(provider_schema)
     for path in schemas:
         validator = Draft202012Validator(json.loads(path.read_text()))
-        errors.extend('/'.join(map(str, e.path))+': '+e.message for e in validator.iter_errors(value))
+        errors.extend('/'.join(map(str, e.path))+': schema rule '+str(e.validator) for e in validator.iter_errors(value))
     if errors:
         return errors
     conn = value['connection']
