@@ -8,7 +8,7 @@ import argparse
 import copy
 import json
 import subprocess
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 
 from provision_connections import atomic_json
@@ -100,7 +100,7 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
         before=previous.get(key,{})
         if (value['status']=='PENDING_PROVISIONING' and before.get('status')=='VERIFIED'
             and before.get('request_sha256')==value['request_sha256']
-            and before.get('verified_until') and datetime.fromisoformat(before['verified_until'])>now):
+            and (not before.get('expires_at') or datetime.fromisoformat(before['expires_at'])>now)):
             # Routine verification must not temporarily fail already admitted
             # tasks. A changed, revoked or expired authorization never takes this path.
             blocking['resources'][key]=before
@@ -125,7 +125,10 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
             if 'worker_hostname' in effective:state['worker_hostname']=effective['worker_hostname']
             if kind=='security_exception':state['expires_at']=item['request'][kind]['expires_at']
             state['verified_at']=now.isoformat()
-            state['verified_until']=(now+timedelta(minutes=15)).isoformat()
+            # Resource approvals describe permanent desired state. Do not invent
+            # a short lease dependent on best-effort GitHub cron delivery.
+            # Native worker boot/netns proofs, hash/status checks and explicit
+            # security-exception expiry still block stale or revoked controls.
         except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as exc:
             state['status']='PROVISION_FAILED'
             state['error_type']=type(exc).__name__  # No DSNs/provider error content.

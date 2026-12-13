@@ -15,8 +15,10 @@ Sem PIF, dados reais, branches operacionais alteradas ou serviços públicos.
 | 4 | Marquez/OpenLineage e observabilidade nativa | 3 | grafo conectado, parents, privacidade e falha/recovery do transporte |
 | 5 | Adversariais, A/B/drain/rollback, DR, hardening e documentação | 2–4 | evidências esperadas/observadas, recursos medidos e limitações explícitas |
 
-As fases são commits coerentes, mantendo hooks e assinatura. Não fazer merge de
-PR sem pedido. Preparação/validação e aplicação live são registadas separadamente.
+As fases são commits coerentes, mantendo hooks. Em 13-12 o proprietário autorizou
+commits locais desta missão sem assinatura e delegou os merges necessários até à
+conclusão do goal; a main mantém commits verificados e checks obrigatórios.
+Preparação/validação e aplicação live são registadas separadamente.
 O scope sintético novo está isolado de metadados Airflow/Marquez e de dados reais.
 Não reinstalar Airflow/PostgreSQL funcionais; manter versões até prova de necessidade.
 

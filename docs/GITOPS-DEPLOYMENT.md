@@ -64,6 +64,14 @@ nativa `queue: max`. Eventos de CI de branches que não são promovíveis não
 substituem deployments pendentes; reconciliação e deployment partilham a mesma
 fila e o lock local. Um job já em execução nunca é cancelado para promover outro.
 
+Contratos de recursos representam estado permanente. Uma aprovação inalterada
+não recebe uma validade artificial de quinze minutos dependente da pontualidade
+do cron do GitHub. A reconciliação continua a verificar estado efetivo e drift;
+status, hash, boot do worker e namespace de rede continuam bloqueantes nas tasks.
+Uma exceção de segurança mantém sempre a sua validade explícita e expira mesmo
+sem uma reconciliação. Registos antigos com uma lease explícita continuam a ser
+respeitados pelo gate até serem revalidados pelo gestor.
+
 Os componentes Airflow usam `init: true` do Docker Compose para recolher processos
 filhos órfãos. O diagnóstico de 13-12 encontrou 252 processos zombie no DAG
 processor e 254/256 entradas no cgroup, impedindo os health checks. A correção

@@ -4,12 +4,14 @@ Infraestrutura central de engenharia de dados da estação. Repositório **priva
 exclusivo da configuração, manutenção e deployment Airflow e dos runtimes dbt.
 Nenhum código de negócio dos consumidores vive aqui.
 
-A evolução Data Platform v1 está no [PR #16 em rascunho](https://github.com/PedroMglo/Airflow-Management/pull/16).
+A evolução Data Platform v1 está integrada na main e acompanhada pela milestone
+da plataforma e pelos Projects Engineering e Operations.
 Consultar [o plano e critérios de aceitação](docs/EXECUTION-PLAN.md),
 [contrato v1](contracts/v1/CONTRACT.md), [templates](templates/project/README.md)
 e [evidências](docs/evidence/). Infraestrutura saudável não significa readiness
-concluída: o lifecycle completo de autorizações/deployment e a referência live
-continuam em validação. Não integrar o rascunho como autorização de recursos.
+concluída: a referência live e os testes de promoção/rollback continuam em
+validação. As autorizações dos oito recursos sintéticos foram provisionadas e
+verificadas pelo fluxo Issue → PR → merge → reconciliação.
 
 ## Arquitetura
 
@@ -33,8 +35,9 @@ continuam em validação. Não integrar o rascunho como autorização de recurso
 - Manifestos permanentes `projects/<project_id>.json`, com exatamente oito
   campos administrativos. A configuração técnica GitDagBundle é gerada,
   incluindo SHA imutável. Políticas e autorizações ficam separadas em `policies/`.
-  O fluxo GitOps pós-merge está em implementação; não requer editar JSON técnico
-  do Airflow manualmente.
+  O workflow GitOps pós-merge gera e valida os artefactos, aguarda drain e aplica
+  a promoção; não requer editar JSON técnico do Airflow manualmente. Consultar
+  [deployment e rollback](docs/GITOPS-DEPLOYMENT.md) e as evidências do rollout.
 - Bundle `subdir=airflow`: inclui `dags/`, `scripts/`, `dlt/`, `dbt/`, contratos e requirements. Cada
   worker obtém a versão pedida pelo mecanismo oficial; sem git-sync, rsync ou cópia
   do código consumidor para a imagem/gestor.
@@ -44,7 +47,7 @@ continuam em validação. Não integrar o rascunho como autorização de recurso
 ```mermaid
 flowchart LR
   G[Casa Inteligente · branch airflow · SHA] --> B[GitDagBundle oficial]
-  C[Catálogo central + CI] --> P[Deployment manual validado]
+  C[Manifestos Git + aprovação por PR + CI] --> P[Workflow GitOps · drain · deployment]
   P --> A[API · scheduler · DAG processor]
   B --> A
   B --> W[Celery worker · dlt OSS e dbt isolados]
