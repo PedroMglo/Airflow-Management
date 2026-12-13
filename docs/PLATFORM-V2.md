@@ -32,3 +32,18 @@ não cria uma nova framework, nem migra a lógica de negócio da Casa Inteligent
 Não remover referências legítimas a consumidores em registos de autorização,
 manifestos, perfis aprovados ou evidências históricas. Não alterar dados,
 credenciais, branches operacionais ou deployments reais nesta etapa.
+
+## Segundo incremento: validação dbt independente (#74)
+
+O parsing dbt de um candidato gera um perfil descartável a partir do nome
+literal de profile declarado em dbt_project.yml e do ambiente autorizado. Usa
+o adapter PostgreSQL existente, target lógico correspondente ao ambiente,
+credenciais sintéticas e rede desativada. O perfil é eliminado após o comando
+nativo dbt parse. A validação não monta config/profiles.yml, certificados nem
+secrets reais, nem define variáveis específicas da Casa Inteligente.
+
+Isto não altera o perfil operacional dbt, não provisiona Connections e não
+prova conectividade ou permissões SQL. Perfis/targets reais e compatibilidade
+com macros específicas necessitam dos testes de integração apropriados antes
+de uma promoção. Os testes unitários exercitam perfis genéricos e os argumentos
+do container; a validação com Docker/dbt real pertence à aceitação isolada.

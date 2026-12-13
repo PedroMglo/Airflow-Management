@@ -24,6 +24,7 @@ from reconcile_workflow import prepare_source, reviewed_main
 from resource_requests import ROOT, authority, envelope, fetch_request, gh
 
 from validation.dags.parse import parse
+from validation.dbt_parse import parse as parse_dbt
 from validation.project import check_project
 
 SERVICES=['api','scheduler','dag-processor','worker','triggerer']
@@ -137,14 +138,7 @@ def validate_candidate(plan,image,output):
             ids.add(dag['dag_id'])
         reports.append({'project_id':p['id'],'dag_ids':[d['dag_id'] for d in report['dags']]})
         if 'dbt' in p['components']:
-            subprocess.run(['docker','run','--rm','--network','none','--user','1000:0',
-                '--cap-drop','ALL','--security-opt','no-new-privileges','--read-only',
-                '--tmpfs','/tmp:rw,size=128m','--memory','512m','--cpus','1','--pids-limit','128',
-                '--env','DBT_ENV_SECRET_CASA_PASSWORD=validation-only-not-a-credential',
-                '--volume',str(snapshot/'airflow/dbt')+':/project:ro,z',
-                '--volume',str(ROOT/'config/profiles.yml')+':/profiles/profiles.yml:ro,z',
-                '--entrypoint',p['runtime']+'/bin/dbt',image,'parse','--project-dir','/project',
-                '--profiles-dir','/profiles','--target-path','/tmp/target','--log-path','/tmp/logs'],check=True)
+            parse_dbt(snapshot,p,image)
     result={'status':'PASS','projects':reports,'image':image,'fingerprint':plan['fingerprint']}
     atomic_json(Path(output)/'validation.json',result);atomic_json(cached,result)
     return reports

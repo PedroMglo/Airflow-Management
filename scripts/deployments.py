@@ -44,7 +44,7 @@ def load_manifests(folder=None):
 
 def project_binding(manifest):
     registry=_read_json(ROOT/'policies/project-bindings.json')
-    if registry.get('schema')!=1 or not isinstance(registry.get('projects'),dict):
+    if not isinstance(registry,dict) or registry.get('schema')!=1 or not isinstance(registry.get('projects'),dict):
         raise ValueError('Invalid administrative project registry')
     bindings=registry['projects']
     if manifest['project_id'] not in bindings:
@@ -52,7 +52,7 @@ def project_binding(manifest):
     binding=bindings[manifest['project_id']]
     # A deployment request selects a version, not its own source identity.
     # This check runs before source credentials or Git repositories are resolved.
-    repository=binding.get('repository_slug')
+    repository=binding.get('repository_slug') if isinstance(binding,dict) else None
     if not repository or manifest['repository']!=repository:
         raise ValueError('Manifest repository differs from authorized project source')
     return {**binding, 'id':manifest['project_id'],
