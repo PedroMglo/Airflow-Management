@@ -1,63 +1,70 @@
 # Integrar projetos
 
-1. Usar `templates/consumer/` como esqueleto revisto, substituindo PROJECT pelo
-   ID do projeto e conservando `dlt/.dlt/config.toml`, sources/ e pipelines/.
-   Não copiar o DAG smoke da Casa Inteligente como pipeline de negócio.
-   Criar uma branch órfã `airflow` num worktree independente. Não mudar branches
-   ativas ou copiar código existente. Guardar apenas a raiz `airflow/` com DAGs,
-   scripts, esqueleto dbt, requirements e README; `.gitignore` na raiz. Pastas vazias
-   usam `.gitkeep`. A Casa Inteligente é o exemplo inicial em
-   `PedroMglo/home-infrastructure`, branch `airflow`.
-2. Manter a lógica de negócio exclusivamente no repositório do projeto. Extração,
-   ingestão e indexação futuras devem usar a PIF autorizada; nunca modificar a PIF
-   ou desenvolver contornos no gestor. Esta fase não cria pipelines nem modelos.
-3. Publicar commit assinado da branch e criar uma deploy key SSH só de leitura,
-   distinta por projeto. Referenciar a chave pelo backend de secrets oficial.
-4. Acrescentar ao catálogo um ID único, URL sem credenciais, branch, SHA completo,
-   `subdir=airflow`, git_conn_id, hash SHA-256 de requirements e runtime próprio.
-   Guardar também o SHA anterior via histórico Git. Recusar refs mutáveis e
-   bundles que só incluam `airflow/dags`, pois excluiriam os scripts e dbt.
-5. Preparar um venv/runtime fixado para as dependências do projeto na imagem de
-   workers. Não instalar requirements automaticamente a partir de código Git.
-   Para novos adapters usar os oficiais e testar com a versão dbt escolhida.
-   Acrescentar perfis/identidades próprios com privilégio mínimo; sem secrets no Git.
-6. Validar catálogo, estrutura, hash de requirements, imports DAGs, `dbt parse`
-   e obtenção do commit pelo GitDagBundle real, tanto no processor como no worker.
-   Para projetos com DAGs validar também imports e uma execução técnica isolada.
-   Escrever outputs dbt em diretório gravável específico do run, fora do bundle.
-7. Promover o catálogo em commit revisto; aguardar CI do SHA exato e acionar
-   `Deploy reviewed release` em main. O deployment fixa imagem e bundles; não
-   ativa novas schedules automaticamente. Rever o estado de pausa no Airflow.
-8. Fazer rollback por SHA de release anterior e imagem compatível, conservando
-   versões necessárias a reruns. Não reescrever histórico ou remover commits
-   ainda referenciados. Documentar owner, retenção e recuperação do projeto.
+O procedimento vigente usa o [Data Platform Project Contract v1](contracts/v1/CONTRACT.md),
+os [templates](templates/project/README.md) e o [deployment GitOps](docs/GITOPS-DEPLOYMENT.md).
+A PIF está descontinuada e não integra a arquitetura.
 
-DAGs futuros podem usar `Path(__file__).resolve().parents[1]` como raiz `airflow/`
-se estiverem diretamente em `dags/`. Usar operadores oficiais (por exemplo
-BashOperator com cwd/path explícito para o venv dbt) antes de adicionar frameworks
-ou operadores terceiros. Não incluir pipelines fictícias para preencher a UI.
+1. Criar uma branch dedicada no repositório consumidor, sem alterar branches
+   operacionais. Uma branch órfã `airflow` é a referência, não uma exigência de
+   migração de código existente. Copiar apenas `templates/project/airflow/` e o
+   `.gitignore` adequado; substituir identificadores e preencher `project.yml`.
+   Ativar dlt/dbt apenas quando necessários. DAGs organizam tasks; ingestão fica
+   em dlt/, SQL de negócio em dbt/ e código especializado em scripts/.
+2. Definir `project_id` estável, ownership, ambiente e componentes. DAG IDs
+   seguem `project.domain.operation`, tags e limites do contrato. Usar APIs
+   públicas, TaskFlow e providers oficiais. Parsing sem I/O, secrets ou instalação.
+3. Fixar dependências e hashes num único requirements.lock por ambiente. Propor
+   o Runtime Contract com imagem imutável auditada. Runtimes incompatíveis exigem
+   isolamento aprovado ou drain; venvs não isolam autores não confiáveis.
+4. Declarar recursos individuais em `airflow/contracts/{connections,runtimes,resources,access}/`.
+   Todos os campos presentes, não aplicáveis null, justificações em português.
+   Password é null; credenciais resolvidas pelo Secrets Backend aprovado.
+   Pedido não concede privilégios. Roles/GRANTs PostgreSQL são administração
+   separada, com menor privilégio e testes negativos. Exceções de segurança só
+   existem no manager, temporárias e limitadas ao artefacto/ambiente aprovados.
+5. Publicar o commit na branch autorizada. Pedir deploy key SSH read-only por
+   repositório. Propor um PR no manager com `projects/<project_id>.json`: apenas
+   contract_version, project_id, repository, branch, commit_sha, bundle_path,
+   environment e enabled. O bundle_path é airflow; usar SHA completo imutável.
+   Não editar o JSON técnico GitDagBundle nem copiar código para o manager.
+6. O CI valida contrato, segurança, compatibilidade e DAGs em ambiente isolado.
+   Após merge em main protegida, Actions descobre/reutiliza pedidos de recursos,
+   prepara PRs de autorização e reconcilia apenas o conteúdo aprovado por merge.
+   Issues/PRs aparecem ligados no Project Operations, com hierarquia automática.
+   Aprovações continuam válidas enquanto conteúdo/bindings relevantes coincidirem.
+7. O deployment gera configuração nativa, valida o candidato, aguarda drain e
+   aplica imagem/código associados. Connections e recursos pendentes são visíveis
+   com tags; hooks nativos de política/execução e controlos efetivos bloqueiam
+   tasks. Tags/pausa não são segurança. Sem controlo garantido, não promover código.
+8. Confirmar SHA efetivo, runtime, imports, recursos verificados e execução técnica
+   opt-in. Confirmar paths relativos ao bundle e artefactos por run. Ativar schedule
+   ou alterar pausa apenas conforme a intenção operacional revista do projeto.
+   Rollback propõe o SHA anterior por PR; não reverte dados, schemas ou checkpoints.
 
 ## dlt OSS
 
-O template tem exatamente as raízes dags/, scripts/, dlt/ e dbt/. A convenção
-oficial confirmada com dlt init é `.dlt/config.toml` e secrets.toml local; os
-subdiretórios sources/ e pipelines/ são apenas organização Python do consumidor.
-Não criar `dlt/__init__.py` na raiz que poderia confundir imports da biblioteca.
+A organização é `.dlt/config.toml`, sources/ e pipelines/ dentro de airflow/dlt/.
+A pasta dlt/ não tem `__init__.py` que sombreie a biblioteca. Antes do primeiro
+import, a task define cwd/DLT_PROJECT_DIR para o dlt/ do **bundle da execução**,
+DLT_CONFIG_FOLDER=.dlt e DLT_DATA_DIR para o volume autorizado por projeto/ambiente.
+Não há paths específicos do anfitrião nem scheduler/runner dlt independente.
 
-Cada projeto declara no catálogo dlt_runtime, dlt_state_dir e dlt_pool. Preparar
-venv imutável, volume persistente próprio e pool de um slot; não instalar nada
-no arranque das tasks. No processo da task, antes do primeiro import dlt, definir
-DLT_PROJECT_DIR para o `dlt/` do bundle versionado, DLT_CONFIG_FOLDER=.dlt e
-DLT_DATA_DIR para o volume do projeto. Evitar variáveis globais que apontem para
-uma versão móvel do Git. Credentials só por ambiente ou providers oficiais,
-no processo autorizado; nenhuma identidade de negócio é criada nesta fase.
+Preservar pipeline_name, destino e identidade incremental. Pool single-writer e
+max_active_runs=1 protegem a mesma identidade. dlt carrega raw e os seus metadados
+nativos; dbt transforma raw em staging/intermediate/marts. Chave estável, cursor,
+write disposition e schema contract são definidos pelos formatos/APIs nativos.
+Usar `raise_on_failed_jobs()` e propagar erros. Não apagar pacotes pendentes em
+retries nem criar uma tabela própria de checkpoints. Recuperação do destino é
+verificada em fixtures sintéticas descartáveis; nunca apagar estado real para testar.
 
-Pipeline_name e dataset devem ser estáveis, prefixados pelo projeto. Dlt carrega
-raw e guarda estado/metadata oficiais no destino; dbt transforma raw em staging,
-intermediate e marts. Usar incremental + keys/write_disposition adequados para
-idempotência. Serializar acesso ao mesmo working_dir/pipeline com pool e
-max_active_runs=1; não partilhar estado com dev nem apagar pendências em retries.
+## dbt e lineage
 
-Os testes do gestor usam um PostgreSQL novo, sem rede/portas, com dados sintéticos
-para provar merge incremental, repetição sem duplicação, falha/retry e restauro
-a partir do estado do destino. Não são uma fonte ou integração de negócio.
+Usar source()/ref(), adapter oficial, schemas físicos confirmados e testes/docs
+proporcionais. Airflow inicia o comando; dbt resolve o grafo de modelos. Guardar
+manifest.json, run_results.json, freshness e catalog.json quando produzido em
+artefactos isolados por run. Qualidade falhada deve falhar a task e impedir Assets.
+
+Usar OpenLineage oficial e namespace/nome físico canónico para PostgreSQL. Não
+inventar fontes ou lineage de colunas. Preservar parent run IDs e limitar facets
+sensíveis. A perda do backend não pode repetir dados já carregados; consultar
+[readiness e evidências](docs/READINESS.md) para os mecanismos e limites testados.

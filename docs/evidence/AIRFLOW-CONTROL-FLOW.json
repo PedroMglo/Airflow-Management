@@ -1,0 +1,44 @@
+{
+  "status": "PASS",
+  "method": "official airflow.sdk DAG.test + native tasks states-for-dag-run",
+  "dag_state": "failed",
+  "run_id": "manual__2026-12-13T09:18:33.440140+00:00",
+  "expected": {
+    "choose_route": "success",
+    "take_path": "success",
+    "skip_path": "skipped",
+    "join_paths": "success",
+    "exceed_timeout": "failed",
+    "clean_fixture": "success",
+    "detect_failure": "failed"
+  },
+  "observed": {
+    "exceed_timeout": "failed",
+    "detect_failure": "failed",
+    "skip_path": "skipped",
+    "take_path": "success",
+    "choose_route": "success",
+    "join_paths": "success",
+    "clean_fixture": "success"
+  },
+  "fixture_isolation": {
+    "network": "none",
+    "production_secrets": false,
+    "docker_socket": false,
+    "cap_drop": [
+      "ALL"
+    ],
+    "read_only": true,
+    "memory_mb": 1024,
+    "cpu": 1,
+    "metadata": "disposable SQLite under tmpfs"
+  },
+  "timeout_exception_observed": "airflow.sdk.exceptions.AirflowTaskTimeout",
+  "timeout_seconds": 1,
+  "sleep_seconds": 4,
+  "failed_bootstrap": {
+    "reason": "dependency base has no UID1000 username; CLI refused before executing tests",
+    "corrective_action": "use approved platform image with UID1000 account",
+    "passed_test_repeated": false
+  }
+}
