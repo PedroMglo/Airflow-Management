@@ -10,7 +10,7 @@ from pathlib import Path
 import yaml
 from jsonschema import Draft202012Validator
 from open_authorization_pr import require_current_main, verified_pr
-from reconcile_workflow import bundle_tree, verify_snapshot
+from reconcile_workflow import bundle_tree, scan_bundle, verify_snapshot
 from resource_requests import (
     ROOT,
     authority,
@@ -139,20 +139,7 @@ def validate_candidate(target, checkout, manifest, evidence=None):
     if "contracts" in passed:
         evidence["components"] = value["components"]
     evidence["stage"] = "PRE-06"
-    if subprocess.run(
-        [
-            "gitleaks",
-            "dir",
-            "--no-banner",
-            "--redact",
-            "--config",
-            str(ROOT / ".gitleaks.toml"),
-            str(checkout / "airflow"),
-        ],
-        check=False,
-        capture_output=True,
-        timeout=90,
-    ).returncode:
+    if not scan_bundle(checkout):
         failures.add("SEC-01")
     else:
         proofs["secrets"] = "gitleaks"

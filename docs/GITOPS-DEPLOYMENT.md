@@ -166,11 +166,28 @@ imagens. Guarda a matriz no recibo de sucesso. Só após POST completo e
 retoma é admissível fechar o issue. A referência legada conformance mantém
 a verificação anterior e não obtém estes estados DEV/PRD.
 
-**Estado de implementação** — os produtores de evidência ainda não cobrem
-a disponibilidade de todos os providers, auditoria da imagem final, políticas
-efetivas, isolamento de recursos, incrementalidade dlt, qualidade PRD,
-configuração ativa, admissão e continuidade. A publicação DEV/PRD permanece
-bloqueada. Uma falha anterior à agregação pode terminar apenas no log da etapa.
+Antes de montar o checkout do consumidor, o manager executa uma vez por
+candidato o controlo interno `validate_bundle.py --preflight`, sem rede nem
+credenciais. Confere o SHA-256 do índice na imagem, o carregamento de
+GitDagBundle e os hooks SDK das Connections de todos os projetos ativos
+com a versão e o pacote aprovados. Não abre ligações. Invoca os pontos de
+entrada de política do Airflow com um DAG não registado e uma task de teste.
+A verificação de PRE-07 exige ainda parsing isolado dos DAGs do projeto.
+A cache exige correspondência de imagem, fingerprint, índice e projetos.
+Os comentários de PRE/POST identificam a revisão e o hash dos inputs, agora
+também calculado com o ID da imagem candidata.
+
+Pedido e aplicação executam Gitleaks com o mesmo ficheiro de configuração
+do manager, ignorando supressões declaradas no código do consumidor. Falhas
+detetadas no controlo da imagem, scanner, parsing ou testes unitários
+interrompem o candidato antes da pausa. Quando há um pedido v2 na aplicação,
+o manager guarda a matriz de falha e envia o resultado sem diagnósticos
+brutos para o resumo e o issue. Erros de infraestrutura como timeout ou
+indisponibilidade da API ainda podem impedir o envio.
+
+**Estado de implementação** — ainda faltam a auditoria da imagem final,
+isolamento efetivo de recursos e ambientes, incrementalidade dlt, qualidade
+PRD e continuidade na instalação. A publicação DEV/PRD permanece bloqueada.
 Não editar um recibo para completar a matriz. Executar os ensaios numa
 instância descartável e rever o código que observa cada garantia.
 

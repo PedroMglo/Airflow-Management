@@ -302,3 +302,22 @@ pressuposto de autores de confiança.
 O antigo script validate_api ativava o smoke já retirado. Não tinha chamadores
 no repositório. A prova histórica usa o ensaio de referência documentado em
 OPERATIONS.md. A verificação nova prescinde de credenciais e de DAGs externos.
+
+## Verificação da imagem candidata · #73 e #75
+
+A matriz exigia providers e políticas em PRE-05 e PRE-07, mas não havia
+código a fornecer estes resultados. O novo [controlo da imagem](../scripts/validate_bundle.py)
+é comum aos projetos do candidato. Quatro ensaios em containers sem rede
+usaram Airflow 3.4.1, Git, SDK e provider PostgreSQL reais montados em leitura
+com dois registos sintéticos. O índice com uma Connection e um projeto sem
+Connections produziu o SHA-256 esperado. Alterar a classe do hook e retirar,
+separadamente, a política de task e a de DAG produziram as três recusas
+esperadas. Não houve credenciais nem chamadas à rede. É prova das bibliotecas
+e do código de verificação. A imagem operacional exige ensaio próprio.
+
+Os testes simulados verificam que uma prova vazia, repetida, de outro índice
+ou de um processo falhado não permite avançar. Mudar a imagem obriga a nova
+validação. Uma falha de política não divulga a saída bruta no relatório.
+Gitleaks 8.30.1 em diretório descartável aceitou código limpo e recusou um
+marcador sintético mesmo com comentário de exclusão. Os restantes controlos
+mantêm-se independentes, incluindo a autorização e a conectividade no worker.

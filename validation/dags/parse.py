@@ -45,12 +45,14 @@ PYCODE
 def isolated(project,image,script):
     command=['docker','run','--rm','--network','none','--read-only',
              '--tmpfs','/tmp:rw,size=512m','--cap-drop','ALL','--security-opt','no-new-privileges',
-             '--memory','1g','--cpus','2','--pids-limit','128','--user','1000:0','--entrypoint','bash',
-             '-v',str(Path(project).resolve())+':/candidate:ro,z']
+             '--memory','1g','--cpus','2','--pids-limit','128','--user','1000:0','--entrypoint','bash']
+    if project is not None:
+        command+=['-v',str(Path(project).resolve())+':/candidate:ro,z']
     settings={'AIRFLOW_HOME':'/tmp/airflow','AIRFLOW__DATABASE__SQL_ALCHEMY_CONN':'sqlite:////tmp/validate.db',
               'AIRFLOW__CORE__LOAD_EXAMPLES':'false','AIRFLOW__CORE__DAG_IGNORE_FILE_SYNTAX':'glob',
-              'AIRFLOW__OPENLINEAGE__DISABLED':'true',
-              'AIRFLOW__DAG_PROCESSOR__DAG_BUNDLE_CONFIG_LIST':json.dumps([{'name':'candidate','classpath':'airflow.dag_processing.bundles.local.LocalDagBundle','kwargs':{'path':'/candidate/airflow'}}])}
+              'AIRFLOW__OPENLINEAGE__DISABLED':'true'}
+    if project is not None:
+        settings['AIRFLOW__DAG_PROCESSOR__DAG_BUNDLE_CONFIG_LIST']=json.dumps([{'name':'candidate','classpath':'airflow.dag_processing.bundles.local.LocalDagBundle','kwargs':{'path':'/candidate/airflow'}}])
     for key,value in settings.items():command+=['-e',key+'='+value]
     return subprocess.run(command+[image,'-c',script],capture_output=True,text=True,timeout=90,check=False)
 

@@ -74,6 +74,16 @@ def bundle_tree(cache, commit):
     return tree
 
 
+def scan_bundle(folder):
+    """The manager owns scanner configuration and ignores consumer exclusions."""
+    result = subprocess.run(
+        ["gitleaks", "dir", "--no-banner", "--redact", "--ignore-gitleaks-allow",
+         "--config", str(ROOT / ".gitleaks.toml"), str(Path(folder).resolve() / "airflow")],
+        cwd=ROOT, capture_output=True, check=False, timeout=90,
+    )
+    return result.returncode == 0
+
+
 def verify_snapshot(folder, tree):
     """Match archive output and cached content to the approved Git blobs."""
     root = folder/'airflow'

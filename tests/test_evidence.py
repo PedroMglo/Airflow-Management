@@ -1,10 +1,12 @@
 """Catalogue and gating tests with explicit synthetic evidence, no live publication."""
 
+import hashlib
 import json
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -170,3 +172,164 @@ class EvidenceTests(unittest.TestCase):
             self.assertIn("--read-only", args)
             self.assertNotIn("/var/run/docker.sock", " ".join(args))
             self.assertTrue(run.call_args.kwargs["capture_output"])
+
+    def test_preflight_has_no_mounts_and_scanner_uses_manager_policy(self):
+        from reconcile_workflow import scan_bundle
+
+        from validation.dags.parse import isolated
+
+        with patch("subprocess.run") as run:
+            isolated(None, "img", "probe")
+            cmd = run.call_args.args[0]
+            self.assertNotIn("-v", cmd)
+            self.assertNotIn("--mount", cmd)
+            self.assertEqual(cmd[cmd.index("--network") + 1], "none")
+            for code in (0, 1, 2):
+                run.return_value.returncode = code
+                self.assertEqual(scan_bundle(ROOT / "candidate"), code == 0)
+                cmd = run.call_args.args[0]
+                self.assertIn("--ignore-gitleaks-allow", cmd)
+                self.assertEqual(
+                    cmd[cmd.index("--config") + 1], str(ROOT / ".gitleaks.toml")
+                )
+                self.assertEqual(run.call_args.kwargs["cwd"], ROOT)
+                self.assertTrue(run.call_args.kwargs["capture_output"])
+
+    def test_candidate_checks_precede_source_and_require_exact_index_and_image(self):
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(deploy, "ROOT", directory))
+        probe = self.enterContext(patch("validation.dags.parse.isolated"))
+        parse = self.enterContext(patch.object(deploy, "parse"))
+        scan = self.enterContext(patch.object(deploy, "scan_bundle", return_value=True))
+        project = {
+            "id": "wave",
+            "enabled": True,
+            "environment": "development",
+            "components": ["airflow"],
+        }
+        index = {"schema": 1, "projects": [project]}
+        plan = {
+            "index": index,
+            "snapshots": {"wave": str(directory)},
+            "fingerprint": "plan",
+        }
+        digest = hashlib.sha256(json.dumps(index, sort_keys=True).encode()).hexdigest()
+        receipt = "CANDIDATE_PREFLIGHT " + digest + "\n"
+        for code, output in (
+            (1, receipt),
+            (0, ""),
+            (0, receipt * 2),
+            (0, receipt.replace(digest, "other")),
+        ):
+            probe.return_value = SimpleNamespace(returncode=code, stdout=output)
+            with self.assertRaisesRegex(ValueError, "PRE-05"):
+                deploy.validate_candidate(plan, "image", directory)
+        parse.assert_not_called()
+        scan.assert_not_called()
+        probe.return_value = SimpleNamespace(returncode=0, stdout=receipt)
+        scan.return_value = False
+        with self.assertRaisesRegex(ValueError, "PRE-06"):
+            deploy.validate_candidate(plan, "image", directory)
+        parse.assert_not_called()
+        scan.return_value = True
+        parse.return_value = {"status": "FAIL", "stderr": "private"}
+        with self.assertRaisesRegex(ValueError, "PRE-07") as ctx:
+            deploy.validate_candidate(plan, "image", directory)
+        self.assertNotIn("private", str(ctx.exception))
+        parse.return_value = {"status": "PASS", "dags": [{"dag_id": "wave.test.run"}]}
+        probe.reset_mock()
+        rows = deploy.validate_candidate(plan, "image", directory)
+        self.assertEqual(rows[0]["preflight"], digest)
+        self.assertEqual(deploy.validate_candidate(plan, "image", directory), rows)
+        probe.assert_called_once()
+        deploy.validate_candidate(plan, "other-image", directory)
+        self.assertEqual(probe.call_count, 2)
+        project["environment"] = "production"
+        with self.assertRaisesRegex(ValueError, "PRE-05"):
+            deploy.validate_candidate(plan, "other-image", directory)
+
+    def test_only_matching_candidate_proves_provider_and_policy(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (folder / "validation.json").write_text("{}")
+        project = {"id": "wave", "enabled": True, "environment": "development"}
+        index = {"projects": [project]}
+        proofs = {"lock": "DEPS-01", "runtime": "checked_runtime", "syntax": "AST"}
+        request = {
+            "manifest": self.manifest,
+            "components": self.components,
+            "proofs": proofs,
+        }
+        plan = {
+            "requests": {"wave": request},
+            "index": index,
+            "pending": [],
+            "fingerprint": "plan",
+            "runtime_image": self.inputs["runtime"],
+        }
+        digest = hashlib.sha256(json.dumps(index, sort_keys=True).encode()).hexdigest()
+        for value, wanted in (
+            (None, "NOT_VERIFIED"),
+            ("different", "NOT_VERIFIED"),
+            (digest, "PASS"),
+        ):
+            rows = [
+                {"project_id": "wave", "dag_ids": ["wave.test.run"], "preflight": value}
+            ]
+            with self.assertRaisesRegex(RuntimeError, "Incomplete mandatory"):
+                deploy.rollout_checks(
+                    plan, rows, self.inputs["revision"], folder, image="candidate"
+                )
+            matrix = json.loads((folder / "validation.json").read_text())[
+                "deployment_checks"
+            ]["wave"]
+            checks = {row["id"]: row["status"] for row in matrix["checks"]}
+            self.assertEqual(checks["PRE-05"], wanted)
+            self.assertEqual(checks["PRE-07"], wanted)
+            self.assertNotEqual(checks["PRE-06"], "PASS")
+            self.assertFalse(matrix["pre_ready"])
+
+    def test_failed_probe_publishes_only_scoped_sanitized_evidence(self):
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(deploy, "ROOT", directory))
+        probe = self.enterContext(patch("validation.dags.parse.isolated"))
+        post = self.enterContext(patch.object(requests, "publish_report"))
+        self.enterContext(
+            patch.object(
+                deploy, "authority", return_value={"repository": "team/manager"}
+            )
+        )
+        self.enterContext(
+            patch.dict(
+                deploy.os.environ, {"GITHUB_ACTIONS": "true", "GITHUB_RUN_ID": "12"}
+            )
+        )
+        self.enterContext(patch.object(requests, "summary"))
+        plan = {
+            "index": {"projects": []},
+            "fingerprint": "plan",
+            "runtime_image": self.inputs["runtime"],
+            "requests": {
+                "wave": {
+                    "manifest": self.manifest,
+                    "components": self.components,
+                    "proofs": {},
+                    "issue": 12,
+                }
+            },
+        }
+        probe.return_value = SimpleNamespace(
+            returncode=1, stdout="CANDIDATE_STAGE PRE-07\nprivate", stderr="private"
+        )
+        with self.assertRaisesRegex(ValueError, "PRE-07"):
+            deploy.validate_candidate(
+                plan, "image", directory, revision=self.inputs["revision"]
+            )
+        data = (directory / "validation.json").read_text()
+        self.assertNotIn("private", data)
+        matrix = json.loads(data)["deployment_checks"]["wave"]
+        self.assertEqual(matrix["status"], "FAIL")
+        self.assertEqual(
+            [x["id"] for x in matrix["checks"] if x["status"] == "FAIL"], ["PRE-07"]
+        )
+        post.assert_called_once_with("team/manager", 12, matrix)
+        self.assertFalse((directory / ".local/deployments/validated").exists())

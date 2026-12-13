@@ -21,7 +21,7 @@ from deployments import load_manifests, project_binding
 from generate_release import generate
 from provision_connections import atomic_json
 from reconcile_resources import current_states, reconcile
-from reconcile_workflow import prepare_source, reviewed_main
+from reconcile_workflow import prepare_source, reviewed_main, scan_bundle
 from resource_requests import (
     ROOT,
     authority,
@@ -46,7 +46,7 @@ def command(*args):
 def inputs_digest(index):
     # Approval records affect grants, not executable image contents. Inserting a
     # data-only approval must not rebuild/restart the Airflow platform.
-    files=command('git','-C',str(ROOT),'ls-tree','-r','HEAD','--','Dockerfile','.dockerignore',
+    files=command('git','-C',str(ROOT),'ls-tree','-r','HEAD','--','Dockerfile','.dockerignore','.gitleaks.toml',
         'scripts','compose.yaml','compose.airflow.yaml','infrastructure/airflow','infrastructure/lineage',
         'validation','contracts','templates/project','policies','config','runtime').splitlines()
     files=[f for f in files if '\tpolicies/approvals/' not in f]
@@ -131,42 +131,83 @@ def build(plan,output):
     return image
 
 
-def validate_candidate(plan,image,output):
+def validate_candidate(plan,image,output,*,revision=None):
+    def reject(check,reason,project=None):
+        # Record only fixed check IDs. Consumer logs, exceptions and paths
+        # stay out of public comments, summaries and the validation cache.
+        from deployment_requests import publish_report, summary
+        matrices={}
+        for name,request in plan.get('requests',{}).items():
+            if not revision or (project is not None and project['id']!=name):
+                continue
+            matrix=evidence.report(request['manifest'],request['components'],request['proofs'],
+                revision=revision,run=os.environ.get('GITHUB_RUN_ID'),runtime=plan['runtime_image'],
+                fingerprint=[plan['fingerprint'],image],failures={check})
+            matrices[name]=matrix
+            summary(matrix)
+        atomic_json(Path(output)/'validation.json',{'status':'FAIL','check':check,'image':image,
+            'fingerprint':plan['fingerprint'],'deployment_checks':matrices})
+        if os.environ.get('GITHUB_ACTIONS')=='true':
+            for name,matrix in matrices.items():
+                issue=plan['requests'][name].get('issue')
+                if issue:
+                    publish_report(authority()['repository'],issue,matrix)
+        raise ValueError(check+' '+reason)
+
+
     cached=ROOT/'.local/deployments/validated'/(plan['fingerprint']+'.json')
+    digest=hashlib.sha256(json.dumps(plan['index'],sort_keys=True).encode()).hexdigest()
     if cached.exists():
         value=json.loads(cached.read_text())
-        if value['status']=='PASS' and value['image']==image and value.get('fingerprint')==plan['fingerprint']:
+        expected={p['id'] for p in plan['index']['projects'] if p['enabled']}
+        rows=value.get('projects',[])
+        if (value.get('preflight')==digest and value.get('status')=='PASS' and value.get('image')==image
+                and value.get('fingerprint')==plan['fingerprint'] and isinstance(rows,list)
+                and len(rows)==len(expected) and all(isinstance(r,dict) for r in rows)
+                and {r.get('project_id') for r in rows}==expected
+                and all(r.get('preflight')==digest and r.get('dag_ids') for r in rows)):
             atomic_json(Path(output)/'validation.json',value)
             return value['projects']
     from validation.dags.parse import UNIT, isolated
+    check=isolated(None,image,'python /opt/airflow/management/validate_bundle.py --preflight')
+    receipts=[line for line in check.stdout.splitlines() if line.startswith('CANDIDATE_PREFLIGHT ')]
+    if check.returncode or receipts!=['CANDIDATE_PREFLIGHT '+digest]:
+        stages=[v for v in check.stdout.splitlines() if v.startswith('CANDIDATE_STAGE ')]
+        if check.returncode and stages==['CANDIDATE_STAGE PRE-07']:
+            reject('PRE-07','candidate Airflow policies unavailable')
+        reject('PRE-05','candidate index or SDK provider check failed')
     ids=set();reports=[]
     for p in plan['index']['projects']:
         if not p['enabled']:continue
         snapshot=Path(plan['snapshots'][p['id']])
-        subprocess.run(['gitleaks','dir','--no-banner','--redact',str(snapshot)],check=True)
+        if not scan_bundle(snapshot):
+            reject('PRE-06','bundle secret scan failed',p)
         report=parse(snapshot,image)
-        if report['status']!='PASS':raise ValueError('Official isolated DAG parsing failed: '+json.dumps(report))
+        if report['status']!='PASS' or not report.get('dags'):
+            reject('PRE-07','isolated DAG parsing failed',p)
         for dag in report['dags']:
-            if dag['dag_id'] in ids:raise ValueError('Duplicate DAG ID across bundles: '+dag['dag_id'])
+            if dag['dag_id'] in ids:reject('PRE-07','duplicate DAG ID across bundles',p)
             if not dag['dag_id'].startswith(p['id']+'.'):
-                raise ValueError('DAG belongs to another bundle')
+                reject('PRE-07','DAG belongs to another bundle',p)
             ids.add(dag['dag_id'])
-        row={'project_id':p['id'],'dag_ids':[d['dag_id'] for d in report['dags']]}
+        row={'project_id':p['id'],'preflight':digest,'dag_ids':[d['dag_id'] for d in report['dags']]}
         if p['environment']!='conformance' and any((snapshot/'airflow/tests/unit').rglob('test*.py')):
             if isolated(snapshot,image,UNIT).returncode:
-                raise ValueError('Consumer unit tests failed or no runnable tests found')
+                reject('PRE-10','consumer unit tests failed or no runnable tests found',p)
             row['unit']='isolated unittest'
         reports.append(row)
         if 'dbt' in p['components']:
-            subprocess.run(['docker','run','--rm','--network','none','--user','1000:0',
+            dbt=subprocess.run(['docker','run','--rm','--network','none','--user','1000:0',
                 '--cap-drop','ALL','--security-opt','no-new-privileges','--read-only',
                 '--tmpfs','/tmp:rw,size=128m','--memory','512m','--cpus','1','--pids-limit','128',
                 '--env','DBT_ENV_SECRET_CASA_PASSWORD=validation-only-not-a-credential',
                 '--volume',str(snapshot/'airflow/dbt')+':/project:ro,z',
                 '--volume',str(ROOT/'config/profiles.yml')+':/profiles/profiles.yml:ro,z',
                 '--entrypoint',p['runtime']+'/bin/dbt',image,'parse','--project-dir','/project',
-                '--profiles-dir','/profiles','--target-path','/tmp/target','--log-path','/tmp/logs'],check=True)
-    result={'status':'PASS','projects':reports,'image':image,'fingerprint':plan['fingerprint']}
+                '--profiles-dir','/profiles','--target-path','/tmp/target','--log-path','/tmp/logs'],capture_output=True,timeout=90,check=False)
+            if dbt.returncode:
+                reject('PRE-09','isolated dbt parse failed',p)
+    result={'status':'PASS','preflight':digest,'projects':reports,'image':image,'fingerprint':plan['fingerprint']}
     atomic_json(Path(output)/'validation.json',result);atomic_json(cached,result)
     return reports
 
@@ -270,6 +311,7 @@ def rollout_checks(plan, validation, revision, output, *, observed=None, api=Non
     from deployment_requests import publish_report, summary
     matrices = {}
     post = observed is not None
+    digest=hashlib.sha256(json.dumps(plan['index'],sort_keys=True).encode()).hexdigest()
     for project in plan['index']['projects']:
         if not project['enabled'] or project['environment']=='conformance':
             continue
@@ -277,10 +319,14 @@ def rollout_checks(plan, validation, revision, output, *, observed=None, api=Non
         request = plan['requests'][name]
         proofs = request['proofs'].copy()
         failed = set()
+        if not image:
+            proofs.pop('approval',None)
         rows=[row for row in validation if row['project_id']==name]
         parsed = [row['dag_ids'] for row in rows]
         if len(parsed)==1 and parsed[0]:
             proofs.update(parse='validation.json',secrets='gitleaks',isolation='isolated parse')
+            if image and rows[0].get('preflight')==digest:
+                proofs.update(providers='SDK hooks '+digest,policy='Airflow policies '+digest)
             if rows[0].get('unit')=='isolated unittest':
                 proofs['unit']='validation.json'
             if 'dbt' in request['components']:
@@ -309,7 +355,7 @@ def rollout_checks(plan, validation, revision, output, *, observed=None, api=Non
             proofs.update(image='docker inspect',configuration='airflow.cfg SHA-256',admission='paused inventory')
         matrix=evidence.report(request['manifest'],request['components'],proofs,revision=revision,
                       run=os.environ.get('GITHUB_RUN_ID'),runtime=plan['runtime_image'],
-                      fingerprint=plan['fingerprint'],failures=failed,post=post)
+                      fingerprint=[plan['fingerprint'],image],failures=failed,post=post)
         summary(matrix)
         matrices[name]=matrix
     if matrices:
@@ -378,13 +424,13 @@ def apply(output):
         finish_publication(current,receipt,plan)
         return {'status':'UNCHANGED','fingerprint':plan['fingerprint'],'services_changed':False}
     image=build(plan,output)
-    validation=validate_candidate(plan,image,output)
+    validation=validate_candidate(plan,image,output,revision=revision)
     if reviewed_main()!=revision:raise ValueError('Main changed during preparation; retry a fresh snapshot')
     api=client()
     if active_runs(api):return {'status':'DEFERRED_DRAIN','manager_commit':revision,'services_changed':False}
     # Collect rollback state and evaluate v2 before mutating any DAG or service.
     snapshot=capture(output/'previous')
-    rollout_checks(plan,validation,revision,output,api=api)
+    rollout_checks(plan,validation,revision,output,api=api,image=image)
     if plan.get('requests') and reviewed_main()!=revision:
         raise ValueError('Main changed before drain')
     # Pause only after drain, so existing runs can finish. Recheck for a trigger
