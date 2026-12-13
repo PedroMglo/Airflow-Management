@@ -1,0 +1,20 @@
+name: Platform Maintenance
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    if: github.ref == 'refs/heads/main' && github.ref_protected
+    environment: production
+    runs-on: [airflow-production]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: main
+          persist-credentials: false
+      - run: python3 -I scripts/runner_state.py --attach
+      - name: Read-only health, certificate, capacity and encrypted backup checks
+        run: |
+          "$MANAGER_PYTHON" scripts/platform_observability.py --event maintenance --result-path "$GITHUB_STEP_SUMMARY"

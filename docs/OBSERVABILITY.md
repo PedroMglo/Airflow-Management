@@ -161,3 +161,29 @@ IDs. Para recuperar eventos já emitidos usar o procedimento de reenvio dos
 originais descrito acima. As tarefas de freshness e de qualidade falham de
 propósito uma vez por fonte. O script valida a causa nos artefactos dbt e
 termina com código zero apenas se a matriz completa passar.
+
+## Diagnóstico manual Platform Maintenance
+
+O workflow manual [Platform Maintenance](../.github/workflows/platform-maintenance.yml)
+usa o runner administrativo da instalação existente, em main protegida, com
+permissão de leitura de conteúdo. O modo é sempre de diagnóstico. O Job Summary
+agrega saúde e recursos DEV/conformidade, validade dos certificados .crt locais,
+capacidade livre do filesystem do estado e integridade do ciphertext do último
+backup local. Não imprime nomes de identidades, mensagens de providers, paths
+privados ou credenciais. Não altera recursos, cria issues ou envia SMTP.
+
+- Qualquer resultado diferente de PASS exige revisão e termina o job com erro.
+  WARNING em certificados indica validade restante de até 30 dias. Confirmar
+  a cadeia, o nome e a rotação separadamente. NOT_VERIFIED exige verificar os
+  inputs e a disponibilidade das ferramentas no runner.
+- Uma captura parcial ou um hash divergente impede a confirmação do backup.
+  Rever o recibo privado, confirmar a cópia externa e seguir o
+  [procedimento de recuperação](PLATFORM-RECOVERY.md). Um hash local pode ser
+  alterado por quem controla o disco. Não prova autenticidade ou recuperabilidade.
+- Confirmar o espaço do data root Docker e a ocupação externa separadamente.
+  Não apagar dados para corrigir o alerta. Para testar uma mudança de máquina
+  usar o [plano sem escrita](PORTABILITY.md).
+
+O ciclo automático de incidentes existente continua independente do diagnóstico.
+A leitura de issues percorre páginas até encontrar o incidente da automação ou
+de um administrador. Um marcador publicado por outro utilizador é ignorado.

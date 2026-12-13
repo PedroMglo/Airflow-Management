@@ -187,3 +187,20 @@ skills e os exemplos de hooks entregues, deteta perfis administrativos, comandos
 alterados, escrita indevida no perfil de revisão e ficheiros de autenticação
 colocados na distribuição sintética. A comparação cobre ficheiros e configuração.
 A revisão independente do PR continua pendente.
+
+## Portabilidade e manutenção · #74, #75 e #78
+
+O [ensaio de reconstrução](PORTABILITY.md) transportou uma imagem sintética
+por ID e preparou 12 containers parados após retirar a imagem de teste da cache.
+O teste de configuração dos modelos efetivos é separado. PRD continua bloqueada.
+A configuração do runner usa um diretório administrativo local configurável.
+
+O [diagnóstico de manutenção](OBSERVABILITY.md#diagnóstico-manual-platform-maintenance)
+não altera a instalação. O probe de saúde passou de nove chamadas docker inspect
+para uma, com associação pelo nome mesmo em resposta parcial. Em cinco medições
+alternadas após um aquecimento, com nove nomes sintéticos ausentes, a mediana
+do conjunto passou de 260,5 ms para 23,7 ms. O primeiro ensaio expôs linhas vazias
+do CLI em caso de ausência. O teste de regressão cobre esse formato. A medição
+inclui o custo do cliente local e não mede a latência do workflow ou do host
+operacional. Faltam o ensaio naquele runner, a revisão da capacidade e retenção
+e a prova integral de DR por ambiente.
