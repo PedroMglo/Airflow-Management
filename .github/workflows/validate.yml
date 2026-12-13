@@ -95,7 +95,8 @@ jobs:
           path: .local/connection-source
           ssh-key: ${{ secrets[steps.source.outputs.source_key_secret] }}
           persist-credentials: false
-          sparse-checkout: airflow
+          # Full objects are needed to read immutable historical requests after
+          # checkout removes its source credentials; sparse checkout lazy-fetches.
       - name: Validate authorization data, source and scope only
         env:
           GH_TOKEN: ${{ github.token }}
@@ -157,7 +158,8 @@ jobs:
           path: .local/connection-source
           ssh-key: ${{ secrets[matrix.source_key_secret] }}
           persist-credentials: false
-          sparse-checkout: airflow
+          # Do not partially clone: historical Git blobs must remain readable
+          # without retaining credentials in subsequent administrative steps.
       - name: Discover immutable requests and open verified authorization PRs
         env:
           GH_TOKEN: ${{ github.token }}
