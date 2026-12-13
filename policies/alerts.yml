@@ -1,16 +1,39 @@
 schema: 1
 profiles:
   low:
-    notify_on: [dag_failure, quality_failure, freshness_failure, timeout]
+    notify_on:
+    - dag_failure
+    - quality_failure
+    - freshness_failure
+    - timeout
     retry_notifications: false
-    channel: null
+    channel:
+      connection_id: platform_smtp
+      to:
+      - pedro.lourenco2001@gmail.com
   medium:
-    notify_on: [dag_failure, quality_failure, freshness_failure, timeout, deployment_failure]
+    notify_on:
+    - dag_failure
+    - quality_failure
+    - freshness_failure
+    - timeout
+    - deployment_failure
     retry_notifications: false
-    channel: null
+    channel:
+      connection_id: platform_smtp
+      to:
+      - pedro.lourenco2001@gmail.com
   high:
-    notify_on: [dag_failure, quality_failure, freshness_failure, timeout, deployment_failure, component_unavailable, lineage_failure]
+    notify_on:
+    - dag_failure
+    - quality_failure
+    - freshness_failure
+    - timeout
+    - deployment_failure
+    - component_unavailable
+    - lineage_failure
     retry_notifications: false
-    channel: null
-exception: ALERT-CHANNEL-001
-# Owner explicitly deferred channel selection. No delivery claim until a channel is configured/tested.
+    channel:
+      connection_id: platform_smtp
+      to:
+      - pedro.lourenco2001@gmail.com

@@ -13,4 +13,7 @@ for key, name in {
 }.items():
     if (root / name).exists():
         os.environ[key] = (root / name).read_text().strip()
+if os.sys.argv[1:2] in [['dag-processor'],['scheduler']]:
+    from platform_alerts import configure_smtp
+    configure_smtp()
 os.execv('/entrypoint', ['/entrypoint', *os.sys.argv[1:]])
