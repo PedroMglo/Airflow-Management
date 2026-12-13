@@ -1,0 +1,21 @@
+{
+  "status": "PASS",
+  "dag_state": "failed",
+  "run_id": "manual__2026-12-13T12:00:11.541238+00:00",
+  "tasks": [
+    {
+      "dag_id": "validation.alerts.channel_failure",
+      "logical_date": "2026-12-13T12:00:11.187585+00:00",
+      "task_id": "fail_probe",
+      "state": "failed",
+      "start_date": "2026-12-13T12:00:14.630770+00:00",
+      "end_date": "2026-12-13T12:00:19.714241+00:00"
+    }
+  ],
+  "scope": "Official SMTP notifier fails on closed loopback port; native DAG remains failed. No data tasks or real credentials.",
+  "native_callback_error_observed": "Failed to send notification (sync): [Errno 111] Connection refused",
+  "network": "none",
+  "real_credentials": false,
+  "fixture_database": "disposable SQLite",
+  "policy_scope": "Fixture deliberately uses no production cluster policies; it tests native callback failure semantics only."
+}

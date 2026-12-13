@@ -1,0 +1,83 @@
+{
+  "status": "PASS_WITH_RECEIPT_LIMIT",
+  "channel": "Gmail STARTTLS via official SMTP provider 3.2.2",
+  "initial_channel_delivery": "Owner explicitly confirmed reception of the technical channel email.",
+  "real_dag_failure": {
+    "dag_id": "casa-inteligente.energy.conformance",
+    "run_id": "platform_conformance_20261213T120703561984Z",
+    "commit_sha": "23d4475e4f26db40749e95ad3b33c1c18ed72326",
+    "batch": 2,
+    "scenario": "extract_fail",
+    "expected": "failed",
+    "opt_out": false,
+    "started_at": "2026-12-13T12:07:03.562058+00:00",
+    "status": "PASS",
+    "paused_intent": true,
+    "worker_image": "sha256:a7e426038e386540a062e46ad1143a27d41499aa7238e8277964dd96bb751515",
+    "observed_state": "failed",
+    "observed_bundle": "23d4475e4f26db40749e95ad3b33c1c18ed72326",
+    "tasks": [
+      {
+        "task_id": "prepare.authorize_run",
+        "state": "success",
+        "try_number": 1,
+        "duration": 8.552393
+      },
+      {
+        "task_id": "transformation.run_models",
+        "state": "upstream_failed",
+        "try_number": 0,
+        "duration": 0.0
+      },
+      {
+        "task_id": "validation.test_models",
+        "state": "upstream_failed",
+        "try_number": 0,
+        "duration": 0.0
+      },
+      {
+        "task_id": "validation.check_freshness",
+        "state": "upstream_failed",
+        "try_number": 0,
+        "duration": 0.0
+      },
+      {
+        "task_id": "validation.document_models",
+        "state": "upstream_failed",
+        "try_number": 0,
+        "duration": 0.0
+      },
+      {
+        "task_id": "publish.publish_dataset",
+        "state": "upstream_failed",
+        "try_number": 0,
+        "duration": 0.0
+      },
+      {
+        "task_id": "ingestion.load_readings",
+        "state": "failed",
+        "try_number": 2,
+        "duration": 3.795926
+      }
+    ],
+    "asset_events": 0,
+    "checks": {
+      "expected_state": true,
+      "selected_bundle": true,
+      "publication_follows_success": true,
+      "opt_out_skips_tasks": true,
+      "failed_tasks_not_masked": true
+    },
+    "completed_at": "2026-12-13T12:07:41.338244+00:00"
+  },
+  "native_callback_log": [
+    {
+      "path": "logs/dag_processor/2026-12-13/casa-inteligente/dags/ingestion/energy_conformance.py.log",
+      "message": "{\"timestamp\":\"2026-12-13T12:07:39.890440Z\",\"level\":\"info\",\"event\":\"Executing on_failure dag callback\",\"dag_id\":\"casa-inteligente.energy.conformance\",\"logger\":\"task\",\"filename\":\"processor.py\",\"lineno\":419}"
+    }
+  ],
+  "callback_error_logged": false,
+  "individual_dag_email_inbox_confirmation": "PENDING_OWNER_REPLY",
+  "credential_scope": "Private 0600 file only on control processes; absent from worker mounts/environment/project secrets backend.",
+  "delivery_limits": "Native SMTP callback has no durable resend queue. Manual state changes do not invoke execution callbacks. The original SMTP hook emits no success log; callback completion without logged error is not an inbox delivery receipt."
+}
