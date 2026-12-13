@@ -104,3 +104,47 @@ registo JSON limitado e válido. Compara SHAs imutáveis e exige código herdado
 da main protegida; se necessário pede primeiro a atualização nativa da branch.
 Nunca aprova recursos, deixa reviews ou faz merge. PRs com código ou origem
 externa não são admitidos por este mecanismo.
+
+## Apresentação dos cinco tipos de pedidos
+
+O formato de apresentação **v5** é independente do contrato v1 e do seu hash.
+Issues de Connection, Runtime, Resource, Access e Security Exception mostram
+apenas o contrato YAML, com Unicode legível, sem wrapping introduzido pelo
+emissor. Strings multiline usam blocos literais quando o YAML o permite;
+aspas/escapes continuam a representar exatamente tabs, CRLF e espaços finais.
+Não se reescrevem nem se traduzem as justificações. O schema aceita acentos,
+parágrafos e texto natural dentro dos limites existentes.
+
+`scripts/request_presentation.py` é o renderer comum aos issues e aos contratos
+nos novos PRs de autorização. A cerca Markdown tem mais backticks que qualquer
+sequência do conteúdo, mantendo HTML, menções e comandos como texto literal.
+Os metadados ocultos escapam delimitadores HTML sem modificar os valores JSON.
+UTF-8 e escaping JSON no transporte são independentes dos escapes YAML visíveis.
+
+Os renderers antigos, incluindo v4 e o marcador legado de Connections, ficam
+congelados para verificação exata dos pedidos existentes. O parser v5 mantém
+a comparação integral com o renderer; a validação posterior continua a exigir
+origem Git imutável, repositório/branch autorizados, bindings e fingerprint.
+A apresentação não concede recursos nem altera identidade do aprovador.
+
+Para atualizar os pedidos abertos existentes, usar o checkout Git autorizado
+de cada projeto, sem executar código consumidor:
+
+```sh
+export RESOURCE_SOURCE_REPOSITORY=/checkout/autorizado/do/projeto
+python scripts/migrate_request_presentation.py --project-id PROJETO
+python scripts/migrate_request_presentation.py --project-id PROJETO --write
+```
+
+O primeiro comando inventaria todos os pedidos operacionais abertos e valida
+o projeto selecionado, sem escrever. O segundo valida todo o lote antes da
+primeira escrita, verifica novamente o corpo/estado corrente, faz PATCH apenas
+de `body` e valida uma nova leitura da API. Erros interrompem o processo;
+uma repetição retoma o lote sem duplicar issues. Outros projetos no inventário
+precisam do seu próprio checkout e execução. A descoberta normal também migra
+pedidos abertos com hash idêntico, preservando a sua proveniência original.
+
+Uma migração visual conserva contrato, SHA de origem, path, bindings, hash e
+aprovações. Não cria/substitui/fecha pedidos nem altera labels, milestone,
+comentários ou hierarquia. Contratos divergentes são recusados; alterações
+semânticas continuam a exigir o lifecycle de autorização existente.
