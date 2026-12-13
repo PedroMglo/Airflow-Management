@@ -1,0 +1,60 @@
+{
+  "started_at": "2026-12-13T07:15:19.533863+00:00",
+  "status": "PASS",
+  "method": "native pg_dump custom archive and pg_restore to new network-none ephemeral PostgreSQL databases",
+  "fixture": "airflow-dr-fixture-20261213T0714",
+  "production_data_changed": false,
+  "checks": [
+    {
+      "database": "airflow_metadata",
+      "native_restore": "PASS",
+      "restored_counts": {
+        "alembic_versions": 1,
+        "dag_runs": 3
+      },
+      "source_counts": {
+        "alembic_versions": 1,
+        "dag_runs": 3
+      },
+      "counts_match": true
+    },
+    {
+      "database": "marquez_metadata",
+      "native_restore": "PASS",
+      "restored_counts": {
+        "namespaces": 3,
+        "jobs": 2
+      },
+      "source_counts": {
+        "namespaces": 3,
+        "jobs": 2
+      },
+      "counts_match": true
+    }
+  ],
+  "limitations": [
+    "local internal backups; offsite disk-loss recovery not demonstrated",
+    "restore omits original owners and grants; role isolation verified separately",
+    "consumer data/checkpoints not yet included in this metadata restore test"
+  ],
+  "completed_at": "2026-12-13T07:15:20.578026+00:00",
+  "archives": [
+    {
+      "database": "airflow_metadata",
+      "bytes": 498459,
+      "sha256": "f866cedf1c9584ec28e919f47d2efaf3b91291250124685fd8331d9785d9556d",
+      "archive_entries": 522,
+      "native_archive_readable": true,
+      "restored": true
+    },
+    {
+      "database": "marquez_metadata",
+      "bytes": 234359,
+      "sha256": "6ada6d0c7f1a83819070adf6ba75bc79b452fe5f29fbd3359f67cfe721952cd8",
+      "archive_entries": 207,
+      "native_archive_readable": true,
+      "restored": true
+    }
+  ],
+  "fixture_stopped": true
+}

@@ -24,7 +24,7 @@ DAG='casa-inteligente.energy.conformance'
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--batch',type=int,choices=[1,2,3],default=1)
-    parser.add_argument('--scenario',choices=['normal','late','duplicate','extract_fail','quality_fail'],default='normal')
+    parser.add_argument('--scenario',choices=['normal','late','duplicate','extract_fail','quality_fail','quality_recover'],default='normal')
     parser.add_argument('--expected',choices=['success','failed'],default='success')
     args=parser.parse_args()
     project=get_project('casa-inteligente')

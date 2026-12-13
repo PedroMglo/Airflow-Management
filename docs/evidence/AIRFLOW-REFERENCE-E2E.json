@@ -1,0 +1,361 @@
+{
+  "status": "PASS",
+  "runs": [
+    {
+      "dag_id": "casa-inteligente.energy.conformance",
+      "run_id": "platform_conformance_20261213T072047255470Z",
+      "commit_sha": "4c7172d8f95309192e8f7cbb94fdd2a0933cec0d",
+      "batch": 1,
+      "scenario": "normal",
+      "expected": "success",
+      "started_at": "2026-12-13T07:20:47.255510+00:00",
+      "status": "PASS",
+      "paused_intent": true,
+      "worker_image": "sha256:d4b963e722ac476a8ed57cbc81cae2b4e115c70d20582ac6838005df92261862",
+      "observed_state": "success",
+      "observed_bundle": "4c7172d8f95309192e8f7cbb94fdd2a0933cec0d",
+      "tasks": [
+        {
+          "task_id": "prepare.authorize_run",
+          "state": "success",
+          "try_number": 1,
+          "duration": 7.564329
+        },
+        {
+          "task_id": "ingestion.load_readings",
+          "state": "success",
+          "try_number": 1,
+          "duration": 4.793642
+        },
+        {
+          "task_id": "transformation.run_models",
+          "state": "success",
+          "try_number": 1,
+          "duration": 11.839715
+        },
+        {
+          "task_id": "validation.test_models",
+          "state": "success",
+          "try_number": 1,
+          "duration": 10.795382
+        },
+        {
+          "task_id": "validation.check_freshness",
+          "state": "success",
+          "try_number": 1,
+          "duration": 7.598182
+        },
+        {
+          "task_id": "validation.document_models",
+          "state": "success",
+          "try_number": 1,
+          "duration": 7.784611
+        },
+        {
+          "task_id": "publish.publish_dataset",
+          "state": "success",
+          "try_number": 1,
+          "duration": 2.554487
+        }
+      ],
+      "asset_events": 1,
+      "checks": {
+        "expected_state": true,
+        "selected_bundle": true,
+        "publication_follows_success": true,
+        "failed_tasks_not_masked": true
+      },
+      "completed_at": "2026-12-13T07:21:45.917477+00:00",
+      "reconciliation": {
+        "expected": {
+          "raw_rows": 6,
+          "raw_keys": 6,
+          "staging_rows": 6,
+          "intermediate_rows": 6,
+          "mart_readings": 6,
+          "mart_energy": 2.1
+        },
+        "observed": {
+          "raw_rows": 6,
+          "raw_keys": 6,
+          "staging_rows": 6,
+          "intermediate_rows": 6,
+          "mart_readings": 6,
+          "mart_energy": 2.1
+        },
+        "status": "PASS"
+      },
+      "native_artifacts": {
+        "artifacts": {
+          "dlt/load_info.json": true,
+          "dbt/run/manifest.json": true,
+          "dbt/run/run_results.json": true,
+          "dbt/test/run_results.json": true,
+          "dbt/freshness/sources.json": true,
+          "dbt/docs/catalog.json": true
+        },
+        "dlt": {
+          "pipeline_name": "casa_inteligente_synthetic_energy",
+          "load_ids": [
+            "1797146461.1302197"
+          ],
+          "rows": {
+            "energy_readings": 6,
+            "_dlt_pipeline_state": 1
+          },
+          "dataset": "raw",
+          "batch": 1,
+          "scenario": "normal"
+        },
+        "dbt_invocation_id": "2a01a0ad-19db-487f-8ee4-9b28d78d21f0",
+        "dbt_test_results": {
+          "pass": 15,
+          "fail": 0,
+          "error": 0,
+          "skipped": 0
+        }
+      }
+    },
+    {
+      "dag_id": "casa-inteligente.energy.conformance",
+      "run_id": "platform_conformance_20261213T072232182561Z",
+      "commit_sha": "4c7172d8f95309192e8f7cbb94fdd2a0933cec0d",
+      "batch": 2,
+      "scenario": "normal",
+      "expected": "success",
+      "started_at": "2026-12-13T07:22:32.182610+00:00",
+      "status": "PASS",
+      "paused_intent": true,
+      "worker_image": "sha256:d4b963e722ac476a8ed57cbc81cae2b4e115c70d20582ac6838005df92261862",
+      "observed_state": "success",
+      "observed_bundle": "4c7172d8f95309192e8f7cbb94fdd2a0933cec0d",
+      "tasks": [
+        {
+          "task_id": "prepare.authorize_run",
+          "state": "success",
+          "try_number": 1,
+          "duration": 2.264563
+        },
+        {
+          "task_id": "ingestion.load_readings",
+          "state": "success",
+          "try_number": 1,
+          "duration": 3.993298
+        },
+        {
+          "task_id": "transformation.run_models",
+          "state": "success",
+          "try_number": 1,
+          "duration": 10.281628
+        },
+        {
+          "task_id": "validation.test_models",
+          "state": "success",
+          "try_number": 1,
+          "duration": 10.239644
+        },
+        {
+          "task_id": "validation.check_freshness",
+          "state": "success",
+          "try_number": 1,
+          "duration": 7.649819
+        },
+        {
+          "task_id": "validation.document_models",
+          "state": "success",
+          "try_number": 1,
+          "duration": 7.805657
+        },
+        {
+          "task_id": "publish.publish_dataset",
+          "state": "success",
+          "try_number": 1,
+          "duration": 2.18388
+        }
+      ],
+      "asset_events": 1,
+      "checks": {
+        "expected_state": true,
+        "selected_bundle": true,
+        "publication_follows_success": true,
+        "failed_tasks_not_masked": true
+      },
+      "completed_at": "2026-12-13T07:23:24.270399+00:00",
+      "reconciliation": {
+        "expected": {
+          "raw_rows": 10,
+          "raw_keys": 10,
+          "staging_rows": 10,
+          "intermediate_rows": 10,
+          "mart_readings": 10,
+          "mart_energy": 5.5
+        },
+        "observed": {
+          "raw_rows": 10,
+          "raw_keys": 10,
+          "staging_rows": 10,
+          "intermediate_rows": 10,
+          "mart_readings": 10,
+          "mart_energy": 5.5
+        },
+        "status": "PASS"
+      }
+    },
+    {
+      "dag_id": "casa-inteligente.energy.conformance",
+      "run_id": "platform_conformance_20261213T072555856070Z",
+      "commit_sha": "4c7172d8f95309192e8f7cbb94fdd2a0933cec0d",
+      "batch": 2,
+      "scenario": "normal",
+      "expected": "success",
+      "started_at": "2026-12-13T07:25:55.856117+00:00",
+      "status": "PASS",
+      "paused_intent": true,
+      "worker_image": "sha256:d4b963e722ac476a8ed57cbc81cae2b4e115c70d20582ac6838005df92261862",
+      "observed_state": "success",
+      "observed_bundle": "4c7172d8f95309192e8f7cbb94fdd2a0933cec0d",
+      "tasks": [
+        {
+          "task_id": "prepare.authorize_run",
+          "state": "success",
+          "try_number": 1,
+          "duration": 2.240324
+        },
+        {
+          "task_id": "ingestion.load_readings",
+          "state": "success",
+          "try_number": 1,
+          "duration": 3.604192
+        },
+        {
+          "task_id": "transformation.run_models",
+          "state": "success",
+          "try_number": 1,
+          "duration": 9.640365
+        },
+        {
+          "task_id": "validation.test_models",
+          "state": "success",
+          "try_number": 1,
+          "duration": 9.812478
+        },
+        {
+          "task_id": "validation.check_freshness",
+          "state": "success",
+          "try_number": 1,
+          "duration": 7.589148
+        },
+        {
+          "task_id": "validation.document_models",
+          "state": "success",
+          "try_number": 1,
+          "duration": 7.774009
+        },
+        {
+          "task_id": "publish.publish_dataset",
+          "state": "success",
+          "try_number": 1,
+          "duration": 2.213539
+        }
+      ],
+      "asset_events": 1,
+      "checks": {
+        "expected_state": true,
+        "selected_bundle": true,
+        "publication_follows_success": true,
+        "failed_tasks_not_masked": true,
+        "no_reextraction_on_same_window": true
+      },
+      "completed_at": "2026-12-13T07:26:47.903306+00:00",
+      "reconciliation": {
+        "expected": {
+          "raw_rows": 10,
+          "raw_keys": 10,
+          "mart_readings": 10,
+          "mart_energy": 5.5
+        },
+        "observed": {
+          "raw_rows": 10,
+          "raw_keys": 10,
+          "mart_readings": 10,
+          "mart_energy": 5.5
+        },
+        "status": "PASS"
+      },
+      "native_dlt": {
+        "pipeline_name": "casa_inteligente_synthetic_energy",
+        "load_ids": [],
+        "rows": {},
+        "dataset": "raw",
+        "batch": 2,
+        "scenario": "normal"
+      }
+    },
+    {
+      "dag_id": "casa-inteligente.energy.conformance",
+      "run_id": "platform_conformance_20261213T072846695540Z",
+      "commit_sha": "4c7172d8f95309192e8f7cbb94fdd2a0933cec0d",
+      "batch": 2,
+      "scenario": "quality_fail",
+      "expected": "failed",
+      "started_at": "2026-12-13T07:28:46.695591+00:00",
+      "status": "PASS",
+      "paused_intent": true,
+      "worker_image": "sha256:d4b963e722ac476a8ed57cbc81cae2b4e115c70d20582ac6838005df92261862",
+      "observed_state": "failed",
+      "observed_bundle": "4c7172d8f95309192e8f7cbb94fdd2a0933cec0d",
+      "tasks": [
+        {
+          "task_id": "prepare.authorize_run",
+          "state": "success",
+          "try_number": 1,
+          "duration": 2.170493
+        },
+        {
+          "task_id": "ingestion.load_readings",
+          "state": "success",
+          "try_number": 1,
+          "duration": 3.765954
+        },
+        {
+          "task_id": "transformation.run_models",
+          "state": "success",
+          "try_number": 1,
+          "duration": 9.162383
+        },
+        {
+          "task_id": "validation.check_freshness",
+          "state": "upstream_failed",
+          "try_number": 0,
+          "duration": 0.0
+        },
+        {
+          "task_id": "validation.document_models",
+          "state": "upstream_failed",
+          "try_number": 0,
+          "duration": 0.0
+        },
+        {
+          "task_id": "publish.publish_dataset",
+          "state": "upstream_failed",
+          "try_number": 0,
+          "duration": 0.0
+        },
+        {
+          "task_id": "validation.test_models",
+          "state": "failed",
+          "try_number": 2,
+          "duration": 8.401906
+        }
+      ],
+      "asset_events": 0,
+      "checks": {
+        "expected_state": true,
+        "selected_bundle": true,
+        "publication_follows_success": true,
+        "failed_tasks_not_masked": true
+      },
+      "completed_at": "2026-12-13T07:29:38.737224+00:00"
+    }
+  ]
+}

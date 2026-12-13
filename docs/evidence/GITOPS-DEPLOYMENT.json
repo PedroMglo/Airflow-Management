@@ -1,0 +1,21 @@
+{
+  "status": "PASS",
+  "manager_commit": "078707dd6c94d93b1d0ce67246d02f5263e1f2f2",
+  "image": "sha256:d4b963e722ac476a8ed57cbc81cae2b4e115c70d20582ac6838005df92261862",
+  "runtime_image": "sha256:584a16df1f39f334e99e58db7b2924f79ba09f71ad87fe3ad00bc3a63dbe2fd0",
+  "observed_versions": {
+    "casa-inteligente.energy.conformance": "4c7172d8f95309192e8f7cbb94fdd2a0933cec0d"
+  },
+  "paused_intent": {
+    "casa-inteligente.energy.conformance": true
+  },
+  "fingerprint": "5ca8f689096fd423cbbfb4637a247ea8567990d95af45773510348b9c228cc04",
+  "native_workflow": "https://github.com/PedroMglo/Airflow-Management/actions/runs/49080430660",
+  "checks": {
+    "selected_commit_visible_api_and_worker": true,
+    "all_eight_resources_verified": true,
+    "previous_pause_preserved": true,
+    "dependency_base_reused": true,
+    "only_five_airflow_services_recreated": true
+  }
+}
