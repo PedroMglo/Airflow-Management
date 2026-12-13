@@ -64,3 +64,5 @@ def dag_policy(dag):
     project = next(p for p in approvals['projects'] if dag.dag_id.startswith(p['id']+'.'))
     from resource_gate import apply_gate, read_states
     apply_gate(dag, project, read_states())
+    from platform_alerts import apply_failure_notifier
+    apply_failure_notifier(dag,project)
