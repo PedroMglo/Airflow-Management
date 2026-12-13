@@ -32,6 +32,9 @@ def worker():
 def hold():
     if get_project('casa-inteligente')['environment']!='conformance':
         raise RuntimeError('Only the synthetic conformance project is permitted')
+    dag=client()('/api/v2/dags/casa-inteligente.energy.conformance')
+    if any(t['name'].endswith(':pending') for t in dag['tags']):
+        raise RuntimeError('Reconcile resources before starting the bounded drain test')
     FOLDER.mkdir(mode=0o700,parents=True,exist_ok=True)
     if any(FOLDER.iterdir()):raise RuntimeError('Preserve the previous drain evidence; do not repeat it')
     with (ROOT/'.local/deploy.lock').open('a') as lock:
