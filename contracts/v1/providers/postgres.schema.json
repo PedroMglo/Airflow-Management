@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Official Postgres provider supported secure subset",
+  "type": "object",
+  "properties": {
+    "connection": {
+      "properties": {
+        "conn_type": {
+          "const": "postgres"
+        },
+        "host": {
+          "type": "string",
+          "minLength": 1
+        },
+        "port": {
+          "type": "integer"
+        },
+        "schema": {
+          "type": "string",
+          "minLength": 1
+        },
+        "extra": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sslmode"
+          ],
+          "properties": {
+            "sslmode": {
+              "const": "verify-full"
+            },
+            "sslrootcert": {
+              "type": "string",
+              "pattern": "^/run/project-secrets/[a-zA-Z0-9_.-]+$"
+            },
+            "sslcert": {
+              "type": "string",
+              "pattern": "^/run/project-secrets/[a-zA-Z0-9_.-]+$"
+            },
+            "sslkey": {
+              "type": "string",
+              "pattern": "^/run/project-secrets/[a-zA-Z0-9_.-]+$"
+            },
+            "sslcrl": {
+              "type": "string",
+              "pattern": "^/run/project-secrets/[a-zA-Z0-9_.-]+$"
+            },
+            "application_name": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_.-]+$",
+              "maxLength": 63
+            },
+            "connect_timeout": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10
+            },
+            "keepalives_idle": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3600
+            },
+            "client_encoding": {
+              "enum": [
+                "UTF8",
+                "utf8"
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

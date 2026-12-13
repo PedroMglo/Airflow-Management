@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/PedroMglo/Airflow-Management/contracts/v1/deployment.schema.json",
+  "title": "Permanent GitOps Deployment Manifest v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract_version",
+    "project_id",
+    "repository",
+    "branch",
+    "commit_sha",
+    "bundle_path",
+    "environment",
+    "enabled"
+  ],
+  "properties": {
+    "contract_version": {
+      "const": 1
+    },
+    "project_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]+$"
+    },
+    "repository": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+    },
+    "branch": {
+      "type": "string",
+      "const": "airflow"
+    },
+    "commit_sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$",
+      "not": {
+        "const": "0000000000000000000000000000000000000000"
+      }
+    },
+    "bundle_path": {
+      "const": "airflow"
+    },
+    "environment": {
+      "enum": [
+        "development",
+        "conformance",
+        "production"
+      ]
+    },
+    "enabled": {
+      "type": "boolean"
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "contract_version": 1,
+  "project_id": null,
+  "repository": null,
+  "branch": null,
+  "commit_sha": null,
+  "bundle_path": "airflow",
+  "environment": null,
+  "enabled": false
+}

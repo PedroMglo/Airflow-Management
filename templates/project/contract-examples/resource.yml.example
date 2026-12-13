@@ -1,0 +1,13 @@
+contract_version: 1
+resource:
+  id: null
+  cpu: null
+  memory_mb: null
+  gpu_count: null
+  pool: null
+  pool_slots: null
+  max_concurrent_tasks: null
+request:
+  project_id: null
+  required_by: null
+  justification: null

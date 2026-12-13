@@ -1,0 +1,1 @@
+# Pin dependencies only for active components. Compile a single hashed requirements.lock.

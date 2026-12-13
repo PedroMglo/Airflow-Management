@@ -1,0 +1,19 @@
+contract_version: '1.0'
+project_id: example
+name: Example project
+description: Deterministic synthetic energy readings validating the platform; no operational
+  home data.
+ownership:
+  owner: CHANGE_ME
+  repository: OWNER/REPOSITORY
+components:
+- airflow
+environment: development
+criticality: low
+resources:
+  runtime: example-py312-v1
+  connections: []
+  pools:
+  - example_tasks
+  state_mib: 0
+  artifact_retention_days: 14
