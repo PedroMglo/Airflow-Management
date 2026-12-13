@@ -8,6 +8,7 @@ capacity; no tasks are cleared and no data/checkpoints are rolled back.
 import argparse
 import fcntl
 import json
+import os
 import subprocess
 import sys
 import time
@@ -20,7 +21,8 @@ from airflow_api import client
 from deployments import get_project
 from gitops_deploy import active_runs, apply
 
-FOLDER=ROOT/'.local/version-drain'
+FOLDER=ROOT/'.local'/os.environ.get('VERSION_DRAIN_CASE','version-drain')
+if FOLDER.parent!=ROOT/'.local':raise ValueError('Test evidence must stay inside the project')
 POOL='/api/v2/pools/casa_inteligente_tasks'
 
 
@@ -64,9 +66,9 @@ def hold():
             client()(POOL,previous,'PATCH')
             report['pool_restored']=True
             (FOLDER/'hold.json').write_text(json.dumps(report,indent=2)+'\n')
-    if child.wait(timeout=180):raise RuntimeError('Held execution did not meet its expected skipped-state checks')
-    report['worker_after_a']=worker();report['completed_at']=datetime.now(UTC).isoformat()
-    (FOLDER/'hold.json').write_text(json.dumps(report,indent=2)+'\n')
+        if child.wait(timeout=180):raise RuntimeError('Held execution did not meet its expected skipped-state checks')
+        report['worker_after_a']=worker();report['completed_at']=datetime.now(UTC).isoformat()
+        (FOLDER/'hold.json').write_text(json.dumps(report,indent=2)+'\n')
     print(json.dumps(report,indent=2))
 
 
