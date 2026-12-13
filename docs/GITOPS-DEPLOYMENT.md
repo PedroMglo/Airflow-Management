@@ -59,6 +59,11 @@ exata que passou o CI e cria um commit verificado, integrado por PR com os check
 obrigatórios; não se altera a configuração global de assinaturas.
 Esta delegação não amplia exceções de segurança nem o âmbito para dados reais.
 
+A concorrência privilegiada é definida ao nível dos jobs elegíveis, com a fila
+nativa `queue: max`. Eventos de CI de branches que não são promovíveis não
+substituem deployments pendentes; reconciliação e deployment partilham a mesma
+fila e o lock local. Um job já em execução nunca é cancelado para promover outro.
+
 Os componentes Airflow usam `init: true` do Docker Compose para recolher processos
 filhos órfãos. O diagnóstico de 13-12 encontrou 252 processos zombie no DAG
 processor e 254/256 entradas no cgroup, impedindo os health checks. A correção
