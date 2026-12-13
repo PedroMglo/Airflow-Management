@@ -93,13 +93,32 @@ partilhado, uma imagem incompatível ou um recurso pendente pode adiar todo
 o rollout. A política de assinatura e revisão mantém-se. Uma autorização
 histórica de integração não constitui autorização para novos merges.
 
-O recibo corrente passa por `RESUMING` antes de restaurar as pausas.
+O manager guarda o recibo anterior em `previous/receipt.json` e escreve
+`APPLYING` com as pausas originais antes de alterar o primeiro DAG. Uma falha
+de aplicação sem runs ativos tenta restaurar serviços e configuração e deixa
+`ROLLED_BACK_PAUSED`. Com runs ativos ou API inacessível preserva `APPLYING`
+para recuperação assistida. O recibo passa por `RESUMING` antes de reabrir
+apenas DAGs ainda presentes. Estes três estados impedem uma repetição automática
+de substituir o snapshot. Comparar o recibo anterior e o candidato com a imagem,
+os mounts e o inventário vivos antes de decidir qual pode retomar. Reconciliar
+os recursos da versão escolhida e confirmar novamente a ausência de runs.
+A recuperação desta janela exige intervenção administrativa.
 Interrupção neste ponto exige verificar a imagem, as versões observadas,
 as autorizações, os runs e o campo `paused_intent` antes de concluir a retoma
 administrativa. Não reativar DAGs desativados nem remover o recibo para forçar
 nova tentativa. Falhas de notificação pós-commit não revertem os serviços.
-A verificação de `UNCHANGED` compara as versões reportadas pela API paginada.
-Não substitui inspeção do worker ou verificação de drift de rede e de secrets.
+Para `UNCHANGED` o manager exige o inventário paginado do Airflow, sem erros de
+importação, a imagem e saúde dos cinco serviços, o SHA-256 do airflow.cfg
+montado em cada um e os registos de recursos atuais no boot e namespace do
+worker. Divergência com o mesmo fingerprint interrompe a operação. O controlo
+não volta a testar cada endpoint, secret ou regra de rede.
+
+Os registos históricos sem prefixo em `policies/approvals/` mantêm o âmbito
+conformance. Novos pedidos DEV e PRD usam os prefixos `dev/` e `prd/` no
+registo, branch e marcador de PR. O hash técnico mantém-se. O âmbito tem
+de coincidir no pedido, registo e manifesto. Uma migração de conformance
+exige novos pedidos. Não copiar registos antigos. O executor ativo continua
+limitado a DEV/conformance.
 
 A concorrência privilegiada é definida ao nível dos jobs elegíveis, com a fila
 nativa `queue: max`. Eventos de CI de branches que não são promovíveis não

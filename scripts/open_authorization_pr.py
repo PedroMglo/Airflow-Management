@@ -9,7 +9,8 @@ import os
 import subprocess
 from pathlib import Path
 
-from approval_registry import approved_decision, proposal, record_path
+from approval_registry import approved_decision, proposal, record_path, scope
+from approval_registry import marker as authorization_marker
 from request_presentation import yaml_block
 from resource_requests import authority, decode_issue, gh, pages, project, risk_notes
 
@@ -45,7 +46,7 @@ def open_pr(issue_number,*,dry_run=False,decision='approve'):
     legacy=json.loads(migrated.read_text()).get('approvals',{}).get(item['request_sha256']) if migrated.exists() else None
     if item['kind']=='security_exception' and legacy and legacy.get('migration_only') and decision=='approve':
         return {'status':'MIGRATED_AUTHORIZATION_PENDING_VERIFICATION','issue':issue_number}
-    marker='<!-- resource-authorization '+item['project_id']+':'+item['kind']+':'+item['id']+':'+item['request_sha256']+':'+decision+' -->'
+    marker=authorization_marker(item,decision)
     existing=approved_decision(item)
     if existing and existing['decision']==decision:
         closed=close_redundant_prs(repo,marker) if not dry_run and os.environ.get('GITHUB_ACTIONS')=='true' else []
@@ -53,7 +54,7 @@ def open_pr(issue_number,*,dry_run=False,decision='approve'):
     if existing and existing['decision']=='reject' and decision=='approve':
         return {'status':'REJECTED','pull_request':existing.get('pull_request')}
     record=proposal(item,issue_number,project(item['project_id'])['environment'],decision)
-    path=record_path(item)
+    path=record_path(record)
     for pr in pages(f'repos/{repo}/pulls?state=open'):
         if marker in (pr.get('body') or ''):
             return {'status':'EXISTING_PR','number':pr['number'],'url':pr['html_url']}
@@ -70,7 +71,7 @@ def open_pr(issue_number,*,dry_run=False,decision='approve'):
     if dry_run:return {'path':path,'record':record,'body':body}
     if os.environ.get('GITHUB_ACTIONS')!='true':
         raise ValueError('Automatic authorization PRs must use the scoped GitHub Actions App token; use --dry-run locally')
-    branch='resource-authorization/'+item['project_id']+'/'+item['kind']+'/'+decision+'/'+item['request_sha256'][:12]
+    branch='resource-authorization/'+scope(record)+item['project_id']+'/'+item['kind']+'/'+decision+'/'+item['request_sha256'][:12]
     title=decision.title()+' '+item['kind']+' / '+item['id']
     return verified_pr(repo,branch,path,record,title,body,mode='authorization')
 

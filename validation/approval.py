@@ -17,11 +17,11 @@ def validate_record(value,filename,item=None):
     schema=json.loads((ROOT/'contracts/v1/approval.schema.json').read_text())
     errors=['Schema rule '+str(error.validator) for error in Draft202012Validator(schema).iter_errors(value)]
     if errors:return errors
-    expected={'project_id':value['project_id'],'kind':value['kind'],'id':value['id'],'request_sha256':value['request_sha256']}
-    if record_path(expected)!=filename:errors.append('Authorization path does not match project/type/id/hash')
+    if record_path(value)!=filename:errors.append('Authorization path does not match project/type/id/hash')
     p=project(value['project_id'])
     if p['environment']!=value['environment']:errors.append('Authorization environment differs from permanent deployment manifest')
     if item is not None:
+        if item.get('environment','conformance')!=value['environment']:errors.append('Issue environment mismatch')
         for field in ['project_id','kind','id','request_sha256']:
             if item.get(field)!=value[field]:errors.append('Immutable request mismatch: '+field)
         if value['source']!={'repository':item['repository'],'branch':item['branch'],'commit_sha':item['commit'],'path':item['path']}:
@@ -31,7 +31,7 @@ def validate_record(value,filename,item=None):
 
 def check(base,head):
     command=['git','-C',str(ROOT)]
-    paths=subprocess.check_output([*command,'diff','--name-only',base,head],text=True).splitlines()
+    paths=subprocess.check_output([*command,'diff','--no-renames','--name-only',base,head],text=True).splitlines()
     if not paths or any(not name.startswith('policies/approvals/') or not name.endswith('.json') for name in paths):
         raise ValueError('Fast authorization PRs must change only authorization JSON records')
     reports=[]

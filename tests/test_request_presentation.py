@@ -162,7 +162,7 @@ class PresentationTests(unittest.TestCase):
         self.enterContext(patch('migrate_request_presentation.gh',side_effect=gh))
 
     def issue(self,number,item,**updates):
-        return {'number':number,'body':body(item),'state':'open','title':'original',
+        return {'number':number,'user':{'login':'github-actions[bot]'},'body':body(item),'state':'open','title':'original',
                 'labels':['operations'],'milestone':{'number':1},'comments':3,'assignees':['owner'],**updates}
 
     def test_migration_dry_run_apply_and_repeat_preserve_every_other_field(self):
@@ -210,7 +210,7 @@ class PresentationTests(unittest.TestCase):
         path=item['path']
         def source(p,args):return 'b'*40 if args[0]=='rev-list' else path
         def output(args,**kwargs):return 'c'*40 if 'rev-parse' in args else ''
-        with patch('resource_requests.source',side_effect=source),\
+        with patch('resource_requests.issue_inventory',return_value=[issue]),patch('resource_requests.source',side_effect=source),\
              patch('resource_requests.subprocess.check_output',side_effect=output),\
              patch('resource_requests.find_issue',return_value=issue),\
              patch('resource_requests.gh',return_value=issue) as api:

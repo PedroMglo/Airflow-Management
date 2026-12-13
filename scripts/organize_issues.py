@@ -17,7 +17,15 @@ from github_projects import (
     project_items,
     set_issue_fields,
 )
-from resource_requests import LEGACY_MARKER, MARKER, gh, marker_item, normalized, pages
+from resource_requests import (
+    LEGACY_MARKER,
+    MARKER,
+    gh,
+    managed_issue,
+    marker_item,
+    normalized,
+    pages,
+)
 
 ROOT=Path(__file__).resolve().parents[1]
 CONFIG=ROOT/'policies/issue-organization.json'
@@ -50,6 +58,8 @@ def classify(issue,config,known):
     if str(issue['number']) in config['engineering']['issues']:
         return {'lane':'engineering','area':config['engineering']['issues'][str(issue['number'])]}
     raw=issue.get('body') or ''
+    if raw.startswith((PARENT_MARKER,MARKER,LEGACY_MARKER)) and not managed_issue(issue):
+        return {'lane':'engineering','area':'General'}
     if raw.startswith(PARENT_MARKER):
         value=json.loads(raw[len(PARENT_MARKER):raw.index(' -->')])
         return {'lane':'operations','project_id':value['project_id'],'parent':True,'category':'consumer'}
@@ -57,7 +67,7 @@ def classify(issue,config,known):
         item=normalized(marker_item(issue))
         if item['request']['request']['project_id']!=item['project_id']:raise ValueError('Issue project scope mismatch')
         category=config['operations']['categories'].get(item['kind'])
-        if category:return {'lane':'operations','project_id':item['project_id'],'category':category,'parent':False}
+        if category:return {'lane':'operations','environment':item.get('environment','conformance'),'project_id':item['project_id'],'category':category,'parent':False}
     # An explicit project label routes general consumer operations too. This is
     # presentation only: it never registers a project or authorizes resources.
     labels={v['name'] for v in issue.get('labels',[])}
@@ -77,10 +87,11 @@ def parent_state(children):
 def classify_pr(pr,config):
     if deployment:=deployment_classification(pr):return deployment
     raw=pr.get('body') or ''
-    match=re.match(r'^<!-- resource-authorization ([a-z][a-z0-9_-]{2,47}):(connection|runtime|resource|access|security_exception):([a-z0-9_-]+):([0-9a-f]{64}):(approve|reject) -->',raw)
-    if match:
-        return {'lane':'operations','project_id':match[1],
-            'category':config['operations']['categories'][match[2]],'request':True,'parent':False}
+    match=re.match(r'^<!-- resource-authorization (?:(dev|prd)/)?([a-z][a-z0-9_-]{2,47}):(connection|runtime|resource|access|security_exception):([a-z0-9_-]+):([0-9a-f]{64}):(approve|reject) -->',raw)
+    if match and pr.get('user',{}).get('login')=='github-actions[bot]':
+        return {'lane':'operations','project_id':match[2],
+            'environment':{'dev':'development','prd':'production',None:'conformance'}[match[1]],
+            'category':config['operations']['categories'][match[3]],'request':True,'parent':False}
     return {'lane':'engineering','area':'General'}
 
 

@@ -91,8 +91,11 @@ jobs:
           import os,subprocess,re
           base=os.environ['BASE'];head=os.environ['HEAD']
           if not all(re.fullmatch('[0-9a-f]{40}',v) for v in [base,head]):raise SystemExit('Immutable revisions required')
-          paths=subprocess.check_output(['git','diff','--name-only',base,head],text=True).splitlines()
-          if not paths or not all(re.fullmatch(r'policies/approvals/[a-z0-9_-]+/(?:connection|runtime|resource|access|security_exception)/[a-z0-9_-]+/[0-9a-f]{64}\.json',v) for v in paths):raise SystemExit('Authorization data only')
+          paths=subprocess.check_output(['git','diff','--no-renames','--name-only',base,head],text=True).splitlines()
+          if not paths or not all(re.fullmatch(r'policies/approvals/(?:(?:dev|prd)/)?[a-z0-9_-]+/(?:connection|runtime|resource|access|security_exception)/[a-z0-9_-]+/[0-9a-f]{64}\.json',v) for v in paths):raise SystemExit('Authorization data only')
+          for path in paths:
+              entry=subprocess.check_output(['git','ls-tree','-l',head,'--',path],text=True).split('\t',1)[0].split()
+              if len(entry)!=4 or entry[0]!='100644' or int(entry[3])>32768:raise SystemExit('Bounded regular authorization blobs only')
           PYCODE
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:

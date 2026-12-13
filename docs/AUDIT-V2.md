@@ -204,3 +204,23 @@ do CLI em caso de ausência. O teste de regressão cobre esse formato. A mediç�
 inclui o custo do cliente local e não mede a latência do workflow ou do host
 operacional. Faltam o ensaio naquele runner, a revisão da capacidade e retenção
 e a prova integral de DR por ambiente.
+
+## Autorizações e interrupção durante rollout · #73, #75, #76, #78 e #101
+
+Os 20 registos administrativos existentes passaram no validador de schema,
+caminho e ambiente sem alteração de conteúdo. O teste sintético mantém o mesmo
+hash em três âmbitos, impede reutilização e rejeita marcadores de terceiros.
+A publicação de N recursos passou de até 2N pesquisas completas de issues a
+um inventário paginado por projeto. A via curta de CI preserva a origem de
+renames e confere modo e tamanho antes de usar a identidade de leitura.
+Os dois jobs que recorriam ao keyring passam a runners alojados. Verificar os
+escopos reais das APIs e preparar a [identidade de Projects](ISSUE-ORGANIZATION.md)
+antes da integração. Não foi instalada nenhuma credencial.
+
+Para o snapshot de cinco serviços, a descoberta e inspeção passam de dez
+chamadas Docker a duas. A confirmação de uma versão inalterada ganhou
+verificações de saúde, imagem, configuração, inventário e recursos. O custo
+adicional não foi medido no runner. Testes com Git real temporário e APIs de
+Docker, Airflow e GitHub simuladas. Interrupção, drift e rollback são cobertos
+em [test_rollout.py](../tests/test_rollout.py). O novo comportamento não
+comprova a recuperação de #101.

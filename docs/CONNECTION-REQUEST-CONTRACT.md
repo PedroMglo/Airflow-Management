@@ -163,7 +163,9 @@ Os jobs administrativos de origem usam fetch completo e não executam o código.
 
 O GitHub também pode exigir autorização para executar CI de PRs criados pelo
 bot. O job `managed-authorization-ci` usa exclusivamente código de main e a
-credencial já autorizada no keyring local, sem a exportar. Só autoriza esse CI
+identidade temporária do job em ubuntu-latest. Se a API recusar a atualização
+da branch ou o CI, encaminhar para o administrador. Não existe fallback para
+o keyring. Só autoriza esse CI
 quando o PR pertence ao bot do manager, ao mesmo repositório, e altera um único
 registo JSON limitado e válido. Compara SHAs imutáveis e exige código herdado
 da main protegida; se necessário pede primeiro a atualização nativa da branch.

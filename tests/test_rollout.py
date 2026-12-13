@@ -139,18 +139,122 @@ class RolloutTests(unittest.TestCase):
                 ],
             }
 
-        receipt = {
-            "status": "PASS",
-            "runtime_image": "img",
-            "fingerprint": "f",
-            "observed_versions": {"100": "B"},
-        }
-        self.assertTrue(deploy.matches_receipt(receipt, receipt, api))
+        self.assertEqual(len(deploy.list_dags(api)), 101)
         self.assertEqual(len(calls), 2)
-        receipt["observed_versions"]["100"] = "A"
-        self.assertFalse(deploy.matches_receipt(receipt, receipt, api))
         with self.assertRaises(RuntimeError):
             deploy.list_dags(lambda path: {"total_entries": 2, "dags": []})
+
+    def test_same_fingerprint_requires_live_proof(self):
+        plan = {
+            "index": {"projects": [self.project]},
+            "fingerprint": "f",
+            "runtime_image": "img",
+        }
+        receipt = {
+            "status": "PASS",
+            "image": "platform",
+            "runtime_image": "img",
+            "fingerprint": "f",
+            "projects": [self.project],
+            "observed_versions": {"alpha.job": self.project["commit"]},
+        }
+        dag = {
+            "dag_id": "alpha.job",
+            "bundle_version": self.project["commit"],
+            "is_paused": False,
+        }
+
+        def api(path):
+            if "importErrors" in path:
+                return {"total_entries": 0}
+            return {"total_entries": 1, "dags": [dag]}
+
+        with patch.object(deploy, "verify_live") as live:
+            self.assertTrue(deploy.matches_receipt(receipt, plan, api, ROOT))
+            live.assert_called_once_with("platform", ROOT, [self.project])
+            with self.assertRaises(RuntimeError):
+                deploy.verify_inventory(
+                    api, receipt["observed_versions"], [self.project], paused=True
+                )
+            for key, value in [
+                ("bundle_version", "wrong"),
+                ("has_import_errors", True),
+                ("is_stale", True),
+            ]:
+                with patch.dict(dag, {key: value}), self.assertRaises(RuntimeError):
+                    deploy.matches_receipt(receipt, plan, api, ROOT)
+            live.side_effect = RuntimeError("drift")
+            with self.assertRaisesRegex(RuntimeError, "drift"):
+                deploy.matches_receipt(receipt, plan, api, ROOT)
+
+    def test_live_configuration_image_and_resource_drift(self):
+        import hashlib
+
+        req = {"kind": "runtime", "id": "approved", "request_sha256": "a"}
+        self.project["resource_requirements"] = [req]
+        identity = {"worker_boot_id": "boot", "network_namespace": "ns"}
+        grant = identity | {"request_sha256": "a", "status": "VERIFIED"}
+        with tempfile.TemporaryDirectory() as temp, ExitStack() as stack:
+            output = Path(temp)
+            (output / "airflow.cfg").write_bytes(b"fixture")
+            services = {
+                name: {"Id": name, "Image": "image"} for name in deploy.SERVICES
+            }
+            stack.enter_context(
+                patch.object(deploy, "live_services", return_value=services)
+            )
+            stack.enter_context(
+                patch.object(
+                    deploy,
+                    "current_states",
+                    return_value={"resources": {"alpha:runtime:approved": grant}},
+                )
+            )
+            worker = stack.enter_context(
+                patch("resource_provisioning.worker_identity", return_value=identity)
+            )
+            command = stack.enter_context(
+                patch.object(
+                    deploy,
+                    "command",
+                    return_value=hashlib.sha256(b"fixture").hexdigest(),
+                )
+            )
+
+            def check():
+                deploy.verify_live("image", output, [self.project])
+
+            check()
+            for data, change in [
+                (services["scheduler"], {"Image": "wrong"}),
+                (grant, {"worker_boot_id": "old"}),
+                (grant, {"expires_at": "2000-01-01T00:00:00Z"}),
+                (grant, {"status": "REVOKED"}),
+            ]:
+                with patch.dict(data, change), self.assertRaises(RuntimeError):
+                    check()
+            worker.side_effect = [identity, identity | {"network_namespace": "new"}]
+            with self.assertRaisesRegex(RuntimeError, "Worker changed"):
+                check()
+            command.return_value = "different"
+            with self.assertRaisesRegex(RuntimeError, "configuration"):
+                check()
+
+    def test_incomplete_receipt_stops_before_new_snapshot(self):
+        with (
+            tempfile.TemporaryDirectory() as temp,
+            patch.object(deploy, "ROOT", Path(temp)),
+            patch.object(deploy, "command", return_value=""),
+            patch.object(deploy, "reviewed_main"),
+            patch.object(deploy, "prepare") as prepare,
+        ):
+            folder = Path(temp) / ".local/deployments"
+            folder.mkdir(parents=True)
+            for status in ("APPLYING", "ROLLED_BACK_PAUSED", "RESUMING"):
+                (folder / "current.json").write_text(json.dumps({"status": status}))
+                with self.assertRaisesRegex(RuntimeError, "Incomplete deployment"):
+                    deploy.apply(folder / "new")
+            prepare.assert_not_called()
 
     def test_failed_rollout_vs_post_commit_failure(self):
         for failure in ("worker", "resume", "notification"):
@@ -171,7 +275,9 @@ class RolloutTests(unittest.TestCase):
                 current.write_text('{"status":"PASS","fingerprint":"old"}')
                 plan = {
                     # Existing conformance lane exercises rollback independently of the v2 gate.
-                    "index": {"projects": [self.project | {"environment": "conformance"}]},
+                    "index": {
+                        "projects": [self.project | {"environment": "conformance"}]
+                    },
                     "fingerprint": "new",
                     "runtime_image": "img",
                     "snapshots": {"alpha": str(root / "source")},
@@ -185,6 +291,7 @@ class RolloutTests(unittest.TestCase):
                     "validate_candidate": [
                         {"project_id": "alpha", "dag_ids": ["alpha.job.run"]}
                     ],
+                    "verify_live": None,
                     "capture": output / "previous/compose.json",
                     "reconcile": {"resources": {}},
                     "command": "",
@@ -203,15 +310,17 @@ class RolloutTests(unittest.TestCase):
                     '[{"Config":{"Image":"redis@sha256:abc"}}]',
                 ]
 
-                def api(path, *args):
+                def api(path, *args, mocks=mocks):
                     if "dagRuns" in path:
+                        return {"total_entries": 0}
+                    if "importErrors" in path:
                         return {"total_entries": 0}
                     return {
                         "total_entries": 1,
                         "dags": [
                             {
                                 "dag_id": "alpha.job.run",
-                                "is_paused": False,
+                                "is_paused": mocks["compose"].call_count > 1,
                                 "bundle_version": "b" * 40,
                             }
                         ],
@@ -235,6 +344,16 @@ class RolloutTests(unittest.TestCase):
                     mocks["gh"].side_effect = RuntimeError("notification")
                 with self.assertRaisesRegex(RuntimeError, failure):
                     deploy.apply(output)
+                if failure == "worker":
+                    self.assertEqual(
+                        json.loads(current.read_text())["status"], "ROLLED_BACK_PAUSED"
+                    )
+                    self.assertEqual(
+                        json.loads((output / "previous/receipt.json").read_text())[
+                            "status"
+                        ],
+                        "PASS",
+                    )
                 if failure == "resume":
                     self.assertEqual(
                         json.loads(current.read_text())["status"], "RESUMING"

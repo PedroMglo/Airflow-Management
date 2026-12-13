@@ -1,5 +1,9 @@
 """Native GitHub Projects API helpers used only by the issue-organization workflow."""
-from resource_requests import gh
+from functools import partial
+
+from resource_requests import gh as github_request
+
+gh = partial(github_request, credential="PROJECTS_TOKEN")
 
 
 def graphql(query,variables=None):

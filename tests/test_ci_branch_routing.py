@@ -31,3 +31,10 @@ class BranchRoutingTests(unittest.TestCase):
             env['GITHUB_REF']='refs/heads/main'
             main=json.loads(subprocess.check_output(command,cwd=root,env=env,text=True))
             self.assertTrue(main['approvals_only'])
+
+            # Preserve the source path of a move into the registry.
+            git("mv","executable.py","policies/approvals/moved.json")
+            git("commit","-m","move")
+            renamed=json.loads(subprocess.check_output(command,cwd=root,env=env,text=True))
+            self.assertFalse(renamed["approvals_only"])
+            self.assertIn("executable.py",renamed["paths"])

@@ -20,13 +20,13 @@ CONFIG=json.loads((ROOT/'policies/issue-organization.json').read_text())
 
 
 def issue(**values):
-    return {'number':99,'body':'Trabalho novo','labels':[],'state':'open',**values}
+    return {'user':{'login':'github-actions[bot]'},'number':99,'body':'Trabalho novo','labels':[],'state':'open',**values}
 
 
 class IssueOrganizationTests(unittest.TestCase):
     def test_authorization_pull_requests_route_to_same_consumer_and_category(self):
         marker='<!-- resource-authorization example:connection:example_raw:'+('a'*64)+':approve -->'
-        value=classify_pr({'body':marker},CONFIG)
+        value=classify_pr({'user':{'login':'github-actions[bot]'},'body':marker},CONFIG)
         self.assertEqual(value['project_id'],'example')
         self.assertEqual(value['category'],'connections')
         self.assertEqual(status_for({'state':'open'},value,[]),'Awaiting approval')
@@ -63,3 +63,28 @@ class IssueOrganizationTests(unittest.TestCase):
         self.assertLessEqual(len(project_label('a'*70)),50)
         self.assertEqual(project_label('a'*70),project_label('a'*70))
         self.assertNotEqual(project_label('a'*70),project_label('a'*69+'b'))
+
+    def test_reserved_markers_do_not_assign_external_authors_to_operations(self):
+        value=issue(user={"login":"visitor"},body=PARENT_MARKER+"not metadata")
+        self.assertEqual(classify(value,CONFIG,{})["lane"],"engineering")
+        marker="<!-- resource-authorization dev/example:access:example_state:"+("b"*64)+":approve -->"
+        self.assertEqual(classify_pr(value|{"body":marker},CONFIG)["lane"],"engineering")
+        self.assertEqual(classify_pr(issue(body=marker),CONFIG)["environment"],"development")
+
+    def test_automation_cannot_fall_back_to_keyring_or_ordinary_token(self):
+        import os
+        from unittest.mock import patch
+
+        import github_projects
+        import resource_requests
+        with patch.dict(os.environ,{"GITHUB_ACTIONS":"true"},clear=True),patch("resource_requests.subprocess.run") as cli:
+            with self.assertRaises(RuntimeError):
+                resource_requests.gh("GET","user")
+            os.environ["GH_TOKEN"]="fixture"
+            with self.assertRaises(RuntimeError):
+                github_projects.graphql("query{viewer{login}}")
+            cli.assert_not_called()
+        for name in ("resource-requests","issue-organization"):
+            workflow=(ROOT/".github/workflows"/(name+".yml")).read_text()
+            self.assertNotIn("airflow-production",workflow)
+            self.assertNotIn("unset GH_TOKEN",workflow)

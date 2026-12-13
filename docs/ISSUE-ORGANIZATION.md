@@ -11,9 +11,15 @@ O manager usa dois GitHub Projects privados nativos, ligados ao repositório:
 `policies/issue-organization.json` contém apenas regras administrativas. O script
 `scripts/organize_issues.py` utiliza as APIs REST/GraphQL oficiais. Não altera
 contratos, permissões, aprovação, deployment ou credenciais dos consumidores.
-O GITHUB_TOKEN não tem acesso a Projects de utilizador. O job administrativo usa
-`gh` com a credencial já autorizada no keyring local, incluindo o scope project;
-nunca copia o token para o Git, secrets de Actions, artefactos ou logs.
+O job corre em ubuntu-latest e usa GITHUB_TOKEN com escrita de issues e
+leitura de PRs. Para Projects pessoais exige uma identidade dedicada com
+acesso aos Projects e ao repositório, fornecida como PROJECTS_TOKEN apenas no
+environment issue-organization, restrito à main protegida. Confirmar suporte,
+escopo mínimo, titularidade e rotação antes de integrar. Não exportar a
+credencial pessoal do runner. Na ausência da identidade, o workflow mantém
+a hierarquia e assinala falha explícita na sincronização de Projects.
+Os pedidos DEV e PRD e os seus PRs levam o campo Environment. Registos
+anteriores permanecem em conformance.
 
 A área Engineering mantém #70 sob #1 e agrupa #73–#78 e #104 sob #70. As relações
 de dependência nativas definem bloqueios. O manager classifica pedidos e PRs
@@ -30,8 +36,7 @@ serializadas. Não exige triagem administrativa manual.
 
 Só é executado código administrativo de main. O runner não faz checkout de
 consumidores ou PRs nem interpreta comandos/código dos issues. O conteúdo é
-tratado como dados. Este runner é privilegiado e destina-se exclusivamente aos
-operadores de confiança da plataforma.
+tratado como dados. O job não usa Docker, a instalação local ou o keyring do operador.
 
 A classificação automática de um pedido canónico usa o project_id e tipo do
 contrato. A classificação pode apresentar um consumidor ainda não autorizado;
