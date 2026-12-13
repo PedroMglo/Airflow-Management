@@ -1,0 +1,17 @@
+{
+  "started_at": "2026-12-13T05:18:09.017868+00:00",
+  "status": "PASS",
+  "method": "real Docker worker restart and direct invocation of official pre_execute guard",
+  "consumer_tasks_executed": false,
+  "checks": {
+    "baseline_admitted": true,
+    "same_container": true,
+    "same_image": true,
+    "durable_mounts_preserved": true,
+    "boot_identity_changed": true,
+    "stale_authorization_blocked": true,
+    "native_reconciliation_restored_admission": true,
+    "worker_healthy_after_recovery": true
+  },
+  "completed_at": "2026-12-13T05:22:02.961093+00:00"
+}

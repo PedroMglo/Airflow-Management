@@ -1,0 +1,195 @@
+{
+  "recorded_at": "2026-12-13T05:18:44.370119+00:00",
+  "project_id": "casa-inteligente",
+  "environment": "conformance",
+  "status": "PASS",
+  "checks": [
+    {
+      "resource": "casa-inteligente:connection:casa_inteligente_test_dbt",
+      "kind": "connection",
+      "status": "VERIFIED",
+      "request_sha256": "fdc8aad763611f73c68f2078d722cddaa450aed2afe2cfc3039bb7f801b1979c",
+      "issue_number": 6,
+      "issue_state": "closed",
+      "closed_by": "github-actions[bot]",
+      "authorization_pr": 23,
+      "authorization_source": "protected-main-authorization-pr",
+      "effective": {
+        "backend": "airflow.secrets.local_filesystem.LocalFilesystemBackend",
+        "connectivity": "PASS",
+        "worker_hostname": "44123112493b"
+      },
+      "verified_at": "2026-12-13T05:14:06.387099+00:00"
+    },
+    {
+      "resource": "casa-inteligente:connection:casa_inteligente_test_raw",
+      "kind": "connection",
+      "status": "VERIFIED",
+      "request_sha256": "85e0af24e10c2d0081006334282e5b77db101545cc7068429f7fb73132358087",
+      "issue_number": 7,
+      "issue_state": "closed",
+      "closed_by": "github-actions[bot]",
+      "authorization_pr": 24,
+      "authorization_source": "protected-main-authorization-pr",
+      "effective": {
+        "backend": "airflow.secrets.local_filesystem.LocalFilesystemBackend",
+        "connectivity": "PASS",
+        "worker_hostname": "44123112493b"
+      },
+      "verified_at": "2026-12-13T05:14:06.387099+00:00"
+    },
+    {
+      "resource": "casa-inteligente:runtime:casa-inteligente-py312-v1",
+      "kind": "runtime",
+      "status": "VERIFIED",
+      "request_sha256": "c37c05c19ac0cb917a70e5da3b3b1bccdbe4ea043dc7e981e4bbc02a5c877aad",
+      "issue_number": 30,
+      "issue_state": "closed",
+      "closed_by": "github-actions[bot]",
+      "authorization_pr": 36,
+      "authorization_source": "protected-main-authorization-pr",
+      "effective": {
+        "image": "sha256:584a16df1f39f334e99e58db7b2924f79ba09f71ad87fe3ad00bc3a63dbe2fd0",
+        "platform_image": "sha256:8d62b8021d679e4d560af89657f069b2c4c3500a819493db31f19190179a7e37",
+        "worker_hostname": "44123112493b",
+        "scope": "shared"
+      },
+      "verified_at": "2026-12-13T05:14:06.387099+00:00"
+    },
+    {
+      "resource": "casa-inteligente:resource:casa_inteligente_dlt",
+      "kind": "resource",
+      "status": "VERIFIED",
+      "request_sha256": "b9d7b048a2d74f7b0285431339e7614ca8a64e2f8f75cfe44acd7544230c884c",
+      "issue_number": 28,
+      "issue_state": "closed",
+      "closed_by": "github-actions[bot]",
+      "authorization_pr": 34,
+      "authorization_source": "protected-main-authorization-pr",
+      "effective": {
+        "configuration": {
+          "id": "casa_inteligente_dlt",
+          "cpu": null,
+          "memory_mb": null,
+          "gpu_count": null,
+          "pool": "casa_inteligente_dlt",
+          "pool_slots": 1,
+          "max_concurrent_tasks": 1
+        },
+        "scope": "shared",
+        "worker_hostname": "44123112493b"
+      },
+      "verified_at": "2026-12-13T05:14:06.387099+00:00"
+    },
+    {
+      "resource": "casa-inteligente:resource:casa_inteligente_worker",
+      "kind": "resource",
+      "status": "VERIFIED",
+      "request_sha256": "d29639a6283d8d24c274c71811f2864879e19e3d4cbb3b069a3a7937dcce2528",
+      "issue_number": 29,
+      "issue_state": "closed",
+      "closed_by": "github-actions[bot]",
+      "authorization_pr": 35,
+      "authorization_source": "protected-main-authorization-pr",
+      "effective": {
+        "configuration": {
+          "id": "casa_inteligente_worker",
+          "cpu": 2,
+          "memory_mb": 2048,
+          "gpu_count": 0,
+          "pool": "casa_inteligente_tasks",
+          "pool_slots": 1,
+          "max_concurrent_tasks": 2
+        },
+        "scope": "shared",
+        "worker_hostname": "44123112493b"
+      },
+      "verified_at": "2026-12-13T05:14:06.387099+00:00"
+    },
+    {
+      "resource": "casa-inteligente:access:casa_inteligente_artifacts",
+      "kind": "access",
+      "status": "VERIFIED",
+      "request_sha256": "168b45826060f3595d48ea990cc158dea4f8779370e6299c94bc2e9979dd7b57",
+      "issue_number": 26,
+      "issue_state": "closed",
+      "closed_by": "github-actions[bot]",
+      "authorization_pr": 32,
+      "authorization_source": "protected-main-authorization-pr",
+      "effective": {
+        "configuration": {
+          "id": "casa_inteligente_artifacts",
+          "type": "volume",
+          "host": null,
+          "port": null,
+          "protocol": null,
+          "volume": "airflow-management_casa-artifacts",
+          "mount_path": "/opt/airflow/artifacts/casa-inteligente",
+          "mode": "rw"
+        },
+        "scope": "shared",
+        "worker_hostname": "44123112493b"
+      },
+      "verified_at": "2026-12-13T05:14:06.387099+00:00"
+    },
+    {
+      "resource": "casa-inteligente:access:casa_inteligente_state",
+      "kind": "access",
+      "status": "VERIFIED",
+      "request_sha256": "2d0bfde36479154199349e1240f626526c7c89a637100c44a1121a995eb5b5a2",
+      "issue_number": 27,
+      "issue_state": "closed",
+      "closed_by": "github-actions[bot]",
+      "authorization_pr": 33,
+      "authorization_source": "protected-main-authorization-pr",
+      "effective": {
+        "configuration": {
+          "id": "casa_inteligente_state",
+          "type": "volume",
+          "host": null,
+          "port": null,
+          "protocol": null,
+          "volume": "airflow-management_casa-dlt-state",
+          "mount_path": "/opt/airflow/project-state/casa-inteligente",
+          "mode": "rw"
+        },
+        "scope": "shared",
+        "worker_hostname": "44123112493b"
+      },
+      "verified_at": "2026-12-13T05:14:06.387099+00:00"
+    },
+    {
+      "resource": "casa-inteligente:security_exception:dlt_orjson_conformance_001",
+      "kind": "security_exception",
+      "status": "VERIFIED",
+      "request_sha256": "56cc3219b180a5f3298baaf28ac4cd3a1ba44571c31a286e68e54cc9924f6b45",
+      "issue_number": 31,
+      "issue_state": "closed",
+      "closed_by": "github-actions[bot]",
+      "authorization_pr": null,
+      "authorization_source": "Explicit owner answer: Aprovar s\u00f3 conformidade at\u00e9 20-12-2026, com simplejson",
+      "effective": {
+        "artifact": "pkg:pypi/orjson@3.13.0",
+        "environment": "conformance",
+        "runtime": {
+          "image": "sha256:584a16df1f39f334e99e58db7b2924f79ba09f71ad87fe3ad00bc3a63dbe2fd0",
+          "dependencies_sha256": "c4d85196b0f912a7e7a148616e918f95d94f4549e153b30b053cff0c6661d486"
+        },
+        "mitigation": "DLT_USE_JSON=simplejson; orjson must not be imported by dlt workload"
+      },
+      "verified_at": "2026-12-13T05:14:06.387099+00:00"
+    }
+  ],
+  "manager_commit": "04b94e1e5f94e545bf74093b21d9b7a43205b4c2",
+  "native_reconciliation_run": "https://github.com/PedroMglo/Airflow-Management/actions/runs/49069995498",
+  "dag": {
+    "is_paused": true,
+    "pending_tags": []
+  },
+  "limits": [
+    "Successful lifecycle for the selected synthetic reference only; revocation/expiry/adversarial acceptance remain separate.",
+    "Security exception reuses the explicit owner authorization, limited to synthetic conformance/simplejson until 2026-12-20.",
+    "Pool update required the native pool identity field; HTTP 422 preserved pending state before correction.",
+    "No consumer data pipeline or business workflow was executed by this test."
+  ]
+}
