@@ -10,8 +10,11 @@ class ContractDumper(yaml.SafeDumper):
 
 
 def string_scalar(dumper,value):
+    # YAML normalizes a literal NEL to space/LF. Double quotes make PyYAML
+    # escape it as \N while leaving ordinary Portuguese Unicode readable.
+    style='"' if '\x85' in value else ('|' if '\n' in value else None)
     return dumper.represent_scalar('tag:yaml.org,2002:str',value,
-                                   style='|' if '\n' in value else None)
+                                   style=style)
 
 
 ContractDumper.add_representer(str,string_scalar)

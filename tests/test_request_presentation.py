@@ -108,6 +108,19 @@ class PresentationTests(unittest.TestCase):
         for key in ['kind','id','bindings']:legacy.pop(key)
         self.assertEqual(decode_issue({'body':body(legacy)}),normalized(legacy))
 
+    def test_unicode_line_separators_preserve_exact_values_in_all_types(self):
+        for kind in KINDS:
+            for separator in ['\x85','\u2028','\u2029']:
+                for suffix in ['', '\nOutro parágrafo.\n']:
+                    with self.subTest(kind=kind,separator=repr(separator),suffix=suffix):
+                        item=self.item(kind,text='Primeiro'+separator+'segundo com ação.'+suffix)
+                        raw=body(item)
+                        if separator=='\x85':
+                            self.assertIn(r'\N',raw)
+                            self.assertNotIn('\x85',raw)
+                        self.assertEqual(decode_issue({'body':raw}),item)
+                        self.assertEqual(load(read_yaml_block(yaml_block(item['request']))),item['request'])
+
     def test_source_bindings_and_fingerprint_tampering_stays_rejected(self):
         for kind in KINDS:
             item=self.item(kind)

@@ -39,13 +39,13 @@ Binding de dependências preservado:
 
 `tests/test_request_presentation.py` cobre a justificação original de #12,
 round-trip YAML/JSON, Unicode, aspas, barras, null, múltiplos parágrafos, texto
-longo, CRLF/tabs/espaços, os cinco tipos e os formatos antigos. Verifica
+longo, CRLF/tabs/espaços, separadores Unicode NEL/LS/PS, os cinco tipos e os formatos antigos. Verifica
 hash/bindings, aprovação inalterada apenas para conteúdo idêntico, rejeição de
 tampering e de origem divergente, cercas Markdown/HTML/menções maliciosas,
 dry-run, migração idempotente, preservação de metadados, edição concorrente,
 bloqueio de secrets e o renderer partilhado dos PRs sem efeitos operacionais.
 
-Validação local: 50 testes passaram; Ruff passou. Preflight real: os nove
+Validação local: 51 testes passaram; Ruff passou. Preflight real: os nove
 pedidos #8, #9, #10, #11, #12, #17, #18, #19 e #22 foram aceites pela validação
 de origem, bindings e hash antes e depois da representação proposta. Não havia
 comentários nesses nove issues. Os corpos e metadados anteriores e a hierarquia

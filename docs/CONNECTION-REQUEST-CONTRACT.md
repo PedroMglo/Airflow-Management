@@ -112,6 +112,7 @@ Issues de Connection, Runtime, Resource, Access e Security Exception mostram
 apenas o contrato YAML, com Unicode legível, sem wrapping introduzido pelo
 emissor. Strings multiline usam blocos literais quando o YAML o permite;
 aspas/escapes continuam a representar exatamente tabs, CRLF e espaços finais.
+U+0085 (NEL) exige double quotes e `\N`, evitando a normalização YAML para espaço/LF.
 Não se reescrevem nem se traduzem as justificações. O schema aceita acentos,
 parágrafos e texto natural dentro dos limites existentes.
 
