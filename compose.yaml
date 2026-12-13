@@ -3,6 +3,7 @@ include:
   - path: infrastructure/lineage/compose.yaml
     project_directory: .
 x-airflow: &airflow
+  init: true
   image: ${AIRFLOW_RUNTIME_IMAGE:?Set immutable runtime image in .local/release.env}
   user: "1000:0"
   entrypoint: [python, /opt/airflow/management/entrypoint.py]

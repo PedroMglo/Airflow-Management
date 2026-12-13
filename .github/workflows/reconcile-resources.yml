@@ -11,9 +11,6 @@ permissions:
   issues: write
   pull-requests: read
   actions: write
-concurrency:
-  group: airflow-production
-  cancel-in-progress: false
 jobs:
   reconcile:
     if: >-
@@ -22,6 +19,10 @@ jobs:
        (github.event.workflow_run.head_branch == 'main' &&
         github.event.workflow_run.event == 'push' &&
         github.event.workflow_run.conclusion == 'success'))
+    concurrency:
+      group: airflow-production
+      cancel-in-progress: false
+      queue: max
     runs-on: [airflow-production]
     timeout-minutes: 10
     steps:
