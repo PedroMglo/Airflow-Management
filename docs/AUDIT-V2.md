@@ -13,7 +13,7 @@ A instalação e os dados operacionais ficaram fora do ensaio.
 | #74 e #21 | Git, PostgresHook, volumes, certificados e testes ligados à referência | Bootstrap Git lê o catálogo. SDK resolve o hook oficial e requer correspondência com política e schema. PostgreSQL continua o único tipo autorizado. Compose, rede, paths de venv, perfil operacional, backups e testes de aceitação precisam de migração. |
 | #75 | Branch única, inventário limitado a 100 DAGs, fallback sem contrato de runtime e risco de rollback depois de reabrir execução | Descoberta por leitura, JSON de oito campos, PR interno, gates por imagem, lock, ambiente, hash e exceção, paginação e transição RESUMING. Ainda existe um único grupo Celery e drain global. Nenhuma ativação PRD. |
 | #76 | Estrutura copiada em listas, um hash satisfazia várias linhas, apenas DAGs analisados | A árvore do template serve geração, atualização e validação. Cache conferida com blobs Git. CLI e workflows partilham a implementação. A escrita remota foi simulada. |
-| #77 | Evidência v1 de qualidade, Asset e lineage de datasets, incompleta para colunas | Guias de arquitetura, dicionário e recuperação por produto. Requer ensaio de lineage, alertas, outage e SCD com dois consumidores reais de teste. |
+| #77 | Evidência v1 de qualidade, Asset e lineage de datasets, incompleta para colunas | Guias de arquitetura, dicionário e recuperação por produto. Dois DAGs sintéticos validados com snapshots e lineage dbt local. Faltam provas de ponta a ponta por ambiente. |
 | #78 | Reconciliação relia o inventário por recurso e podia substituir grants antes de validar o candidato | Uma leitura paginada por projeto. Manter a versão efetiva do worker enquanto a nova aguarda rollout. DR bare metal, custódia da chave e capacidade continuam por testar. |
 
 O PR #85 permanece separado. O CI 49103726066 de `faaad848` passou. Uma simulação Git sem
@@ -23,8 +23,12 @@ origem do #85, bem como o fluxo de pedidos, os checks e os diretórios por
 ambiente desta branch. Revalidar também o perfil dbt candidato. A branch `platform/dev-production-isolation` em `a750701`
 define perfis e cliente de API para instâncias. Não confundir configuração com
 prova de instalação. O PR operacional #84 e os registos de concessão permaneceram
-intactos. O run de deployment 49117948429 da base indica falha, sem log do job
-disponível na consulta. A causa de #101 não ficou demonstrada.
+intactos. O [job 151085712868](https://github.com/PedroMglo/Airflow-Management/actions/runs/49115818238/job/151085712868)
+falhou por falta de Gitleaks. Depois de #102 a instalação do scanner passou.
+A anotação do [job 151092442889](https://github.com/PedroMglo/Airflow-Management/actions/runs/49117948429/job/151092442889)
+regista perda de comunicação do runner durante a aplicação. O passo de alerta
+ficou sem conclusão. A causa da desconexão e a recuperação de #101 continuam
+por verificar. Confirmar saúde, recibo e SHA efetivo antes de retomar.
 
 ### Fronteiras
 
@@ -137,3 +141,49 @@ Os registos [de rede](evidence/NETWORK-CONTROLS.json),
 [de recuperação](evidence/CONNECTION-RECOVERY.json) pertencem à instalação v1.
 A nova imagem requer revisão e implantação antes da verificação operacional.
 Mantêm-se os limites de confiança do grupo Celery e do backend partilhado.
+
+## Produtos sintéticos e qualidade · #77
+
+[Ensaio em container descartável](OBSERVABILITY.md#reproduzir-o-ensaio-sintético)
+com `DAG.test()`, dois DAGs serializados pelo Airflow 3.4.1, duas bases e
+identidades PostgreSQL 18.7, dlt 1.33.0 e dbt Core 1.12.8. A primeira origem
+lê CSV e a segunda JSON Lines. Cada uma tem estado, schema raw, modelos dbt
+e Asset próprios. A segunda execução confirmou a recusa de CONNECT cruzado
+nas duas direções e os namespaces de jobs fixture-alpha e fixture-beta.
+A autenticação local trust foi usada só no socket descartável. O teste
+mede permissões das roles e não demonstra isolamento contra código hostil.
+Os resultados por origem foram iguais.
+
+| Cenário | Cursor dlt | Chaves raw | Resultado do DAG | Eventos do Asset acumulados |
+|---|---:|---:|---|---:|
+| Origem antiga | 2 | 2 | Falha de freshness | 0 |
+| Valor fora do contrato | 3 | 3 | Falha de accepted_values | 0 |
+| Correção e nova coluna raw | 4 | 3 | Sucesso | 1 |
+| Repetição | 4 | 3 | Sucesso | 2 |
+| Mudança de atributo | 5 | 3 | Sucesso | 3 |
+| Backfill do intervalo [0, 1) | 5 | 4 | Sucesso | 4 |
+
+O SDK leu os eventos por inlet e confirmou as fases publicadas por ordem.
+Uma repetição manteve os dados estáveis, mas emitiu novo evento. A snapshot
+SCD2 terminou com cinco versões, quatro atuais e a versão anterior fechada.
+O primeiro ensaio de dbt recusou o valor por omissão de on_schema_change
+num incremental com contrato ativo. A fixture corrigida explicita fail.
+O primeiro DagRun exigiu ainda a serialização prévia dos DAGs, e a inspeção
+do cursor foi corrigida para ler a chave da pipeline em cada origem.
+
+O cliente oficial de OpenLineage para dbt produziu 14 eventos por origem,
+com seis ocorrências da facet de colunas em outputs por origem. O teste lê
+os eventos do ficheiro e exige inputs e outputs no mart. Estes totais não
+medem cobertura nem representam colunas únicas. A evidência de
+[reenvio após falha do Marquez](evidence/LINEAGE-OUTAGE.json) e de
+[alertas](evidence/SMTP-ALERTS.json) é histórica da v1. Falta observar estes
+dois DAGs no Celery e o percurso completo Airflow/dlt/dbt no Marquez em
+ambientes separados. O ensaio não alimenta os gates de promoção.
+
+## Distribuição de perfis · #104
+
+Quatro combinações de componentes verificadas. A suite compara os perfis, as
+skills e os exemplos de hooks entregues, deteta perfis administrativos, comandos
+alterados, escrita indevida no perfil de revisão e ficheiros de autenticação
+colocados na distribuição sintética. A comparação cobre ficheiros e configuração.
+A revisão independente do PR continua pendente.

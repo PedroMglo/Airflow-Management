@@ -99,3 +99,65 @@ um gate, aumentar Pools de pendência ou marcar tasks de dados como sucesso para
 contornar uma falha. Um trigger manual pode ficar queued, mas não recebe
 autorização para executar. Código arbitrário de autores não confiáveis continua
 fora do modelo de confiança desta instalação.
+
+## Diagnóstico de publicação de produtos
+
+1. Conferir a origem e o intervalo do run. Para dlt, comparar o cursor, os IDs
+   dos loads e as chaves naturais antes de qualquer reprocessamento. Um load
+   concluído pode ter avançado o cursor mesmo quando uma verificação dbt posterior
+   falhou. Manter o estado do pipeline. Reprocessar um intervalo histórico com
+   `initial_value` e `end_value` explícitos e validar o intervalo semiaberto,
+   a chave de merge e o cursor persistido. Serializar escritas no mesmo estado.
+2. Quando a origem exige freshness, executar `dbt source freshness` antes de
+   `dbt build`. Conferir `sources.json` e `run_results.json` da mesma execução.
+   Um erro em qualquer etapa deve impedir o outlet. Ajustar o limite ao SLA e
+   à semântica do timestamp. Um backfill antigo não atesta freshness atual.
+3. Na versão ensaiada do dbt Core (1.12.8), modelos incrementais com contrato
+   ativo exigem `on_schema_change: fail` ou `append_new_columns`. Escolher
+   `fail` até rever o impacto. Testar alterações aditivas em raw separadamente
+   do contrato exposto. Verificar granularidade, unique_key, unicidade, nulidade
+   e relações. Para dimensões SCD2, comparar a versão anterior fechada e a única
+   versão corrente por chave. Não reescrever histórico por omissão.
+4. Publicar o Asset numa task dependente do sucesso de todas as verificações.
+   Confirmar os eventos produzidos e o respetivo run no Airflow. Repetir uma
+   carga idempotente pode emitir outro evento. Os consumidores devem reconhecer
+   a chave lógica da partição e a versão do produto. Manter dados fora de XCom.
+
+### Reproduzir o ensaio sintético
+
+O ensaio é opcional e separado do CI unitário. Usar um container descartável
+sem rede externa, utilizador não root registado, sem capabilities, raiz em
+leitura, /tmp em tmpfs e sem ficheiros, credenciais ou volumes da instalação.
+Não usar um AIRFLOW_HOME existente. Reservar 2 CPU e 2 GiB para reproduzir
+a amostra. Disponibilizar Python 3.12 com Airflow 3.4.1 e os binários do
+PostgreSQL 18 no PATH. Montar só os dois ficheiros de teste
+[product_acceptance.py](../tests/product_acceptance.py) e
+[product_ingest.py](../tests/product_ingest.py) juntos em /fixture/dags.
+
+Disponibilizar as bibliotecas em diretórios separados de site-packages para
+o mesmo Python. Usar o runtime auditado dbt Core 1.12.8 com dbt-postgres 1.11.0
+e openlineage-dbt 1.55.0, e dlt 1.33.0 com PostgreSQL. Rever o bloqueio de
+dependências e o prazo da exceção de conformidade antes de repetir. O processo
+dlt exige simplejson e verifica a ausência de orjson nos módulos carregados.
+
+Dentro desta fixture com metadados SQLite novos, executar
+
+```sh
+set -eu
+export HOME=/tmp AIRFLOW_HOME=/tmp/fixture-airflow
+export AIRFLOW__CORE__DAGS_FOLDER=/fixture/dags AIRFLOW__CORE__LOAD_EXAMPLES=False
+export DISPOSABLE_PRODUCTS=true DLT_LIB=/dltlibs DBT_LIB=/dbtlibs
+export AIRFLOW__OPENLINEAGE__DISABLED=True
+cd /tmp
+python -m airflow db migrate
+python -m airflow dags reserialize
+python /fixture/dags/product_acceptance.py
+```
+
+O teste usa o FileTransport do cliente dbt. O listener Airflow fica desligado
+neste ensaio restrito aos artefactos dbt. `dbt-ol send-events` gera eventos a
+partir dos artefactos locais sem repetir a carga. Este comando pode gerar novos
+IDs. Para recuperar eventos já emitidos usar o procedimento de reenvio dos
+originais descrito acima. As tarefas de freshness e de qualidade falham de
+propósito uma vez por fonte. O script valida a causa nos artefactos dbt e
+termina com código zero apenas se a matriz completa passar.
