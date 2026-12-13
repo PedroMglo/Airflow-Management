@@ -20,11 +20,11 @@ RUN if ! getent passwd 1000 >/dev/null; then \
 USER 1000:0
 RUN mkdir -p /opt/airflow/runtime-locks \
  && cp /tmp/airflow.lock /tmp/dbt.lock /tmp/dlt.lock /opt/airflow/runtime-locks/
-COPY --chown=airflow:root scripts /opt/airflow/management
-COPY --chown=airflow:root projects /opt/airflow/projects
-COPY --chown=airflow:root policies /opt/airflow/policies
-COPY --chown=airflow:root infrastructure/airflow /opt/airflow/config
-COPY --from=manager_configuration --chown=airflow:root project-index.json /opt/airflow/config/approved.json
-COPY --chown=airflow:root validation /opt/airflow/validation
-COPY --chown=airflow:root contracts /opt/airflow/contracts
+COPY --chown=1000:0 scripts /opt/airflow/management
+COPY --chown=1000:0 projects /opt/airflow/projects
+COPY --chown=1000:0 policies /opt/airflow/policies
+COPY --chown=1000:0 infrastructure/airflow /opt/airflow/config
+COPY --from=manager_configuration --chown=1000:0 project-index.json /opt/airflow/config/approved.json
+COPY --chown=1000:0 validation /opt/airflow/validation
+COPY --chown=1000:0 contracts /opt/airflow/contracts
 ENV PYTHONPATH=/opt/airflow/config:/opt/airflow
