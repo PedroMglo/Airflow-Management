@@ -37,7 +37,8 @@ def inputs_digest(index):
     # Approval records affect grants, not executable image contents. Inserting a
     # data-only approval must not rebuild/restart the Airflow platform.
     files=command('git','-C',str(ROOT),'ls-tree','-r','HEAD','--','Dockerfile','.dockerignore',
-        'scripts','infrastructure/airflow','validation','contracts','policies','config','runtime').splitlines()
+        'scripts','compose.yaml','infrastructure/airflow','infrastructure/lineage',
+        'validation','contracts','policies','config','runtime').splitlines()
     files=[f for f in files if '\tpolicies/approvals/' not in f]
     return hashlib.sha256(json.dumps({'files':files,'projects':index},sort_keys=True).encode()).hexdigest()
 

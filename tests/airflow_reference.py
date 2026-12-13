@@ -26,6 +26,7 @@ def main():
     parser.add_argument('--batch',type=int,choices=[1,2,3],default=1)
     parser.add_argument('--scenario',choices=['normal','late','duplicate','extract_fail','quality_fail','quality_recover'],default='normal')
     parser.add_argument('--expected',choices=['success','failed'],default='success')
+    parser.add_argument('--opt-out',action='store_true',help='Test native skipped states without data execution')
     args=parser.parse_args()
     project=get_project('casa-inteligente')
     if project['environment']!='conformance' or not project['enabled']:
@@ -40,7 +41,7 @@ def main():
     run_id='platform_conformance_'+datetime.now(UTC).strftime('%Y%m%dT%H%M%S%fZ')
     base='/api/v2/dags/'+DAG+'/dagRuns/'+run_id
     report={'dag_id':DAG,'run_id':run_id,'commit_sha':project['commit'],
-        'batch':args.batch,'scenario':args.scenario,'expected':args.expected,
+        'batch':args.batch,'scenario':args.scenario,'expected':args.expected,'opt_out':args.opt_out,
         'started_at':datetime.now(UTC).isoformat(),'status':'RUNNING',
         'paused_intent':dag['is_paused']}
     path=ROOT/'.local/reference-runs'/(run_id+'.json')
@@ -52,7 +53,7 @@ def main():
     try:
         api('/api/v2/dags/'+DAG,{'is_paused':False},'PATCH')
         api('/api/v2/dags/'+DAG+'/dagRuns',{'dag_run_id':run_id,'logical_date':None,
-            'conf':{'execute_conformance':True,'batch':args.batch,'scenario':args.scenario}},'POST')
+            'conf':{'execute_conformance':not args.opt_out,'batch':args.batch,'scenario':args.scenario}},'POST')
         deadline=time.monotonic()+960
         while time.monotonic()<deadline:
             api=client();run=api(base)
@@ -68,7 +69,8 @@ def main():
             '&source_run_id='+quote(run_id,safe='')+'&limit=100')['total_entries']
         report['checks']={'expected_state':run['state']==args.expected,
             'selected_bundle':run['bundle_version']==project['commit'],
-            'publication_follows_success':report['asset_events']==(1 if args.expected=='success' else 0),
+            'publication_follows_success':report['asset_events']==(1 if args.expected=='success' and not args.opt_out else 0),
+            'opt_out_skips_tasks':not args.opt_out or all(t['state']=='skipped' for t in tasks),
             'failed_tasks_not_masked':args.expected!='failed' or any(t['state']=='failed' for t in tasks)}
         report['status']='PASS' if all(report['checks'].values()) else 'FAIL'
     finally:

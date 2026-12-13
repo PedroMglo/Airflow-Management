@@ -30,6 +30,7 @@ def capture(folder):
             'logging':{'driver':host['LogConfig']['Type'],'options':host['LogConfig']['Config']},
             'volumes':[],'networks':{}}
         if host.get('Tmpfs'):value['tmpfs']=[k+':'+v for k,v in host['Tmpfs'].items()]
+        if host.get('DnsOptions'):value['dns_opt']=host['DnsOptions']
         if host.get('CapAdd'):value['cap_add']=host['CapAdd']
         if cfg.get('Healthcheck'):
             check=cfg['Healthcheck']

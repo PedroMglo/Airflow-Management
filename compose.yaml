@@ -4,6 +4,7 @@ include:
     project_directory: .
 x-airflow: &airflow
   init: true
+  dns_opt: ['timeout:1', 'attempts:1']
   image: ${AIRFLOW_RUNTIME_IMAGE:?Set immutable runtime image in .local/release.env}
   user: "1000:0"
   entrypoint: [python, /opt/airflow/management/entrypoint.py]
