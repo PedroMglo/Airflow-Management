@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 import os
+import subprocess
 from pathlib import Path
 
 from catalog import render
@@ -43,9 +44,17 @@ def generate(sources,output):
             declarations[key]=item
         p['resource_requirements']=[{'kind':v['kind'],'id':v['id'],'request_sha256':v['request_sha256'],
             'required_by':v['request']['request']['required_by']} for v in declarations.values()]
+        # Retain approved resource provenance with each immutable code/runtime
+        # export, so a newer desired deployment cannot replace an active run's
+        # resource identities while it drains.
+        p['resource_envelopes']=list(declarations.values())
         runtimes={v['id']:{'image':v['request']['runtime']['image'],**v['bindings']} for v in declarations.values() if v['kind']=='runtime'}
         for extra in discover_security(p['id'],runtimes):
             p['resource_requirements'].append({'kind':extra['kind'],'id':extra['id'],'request_sha256':extra['request_sha256'],'required_by':extra['contract']['request']['required_by']})
+            policy_commit=subprocess.check_output(['git','-C',str(ROOT),'log','--first-parent','-1','--format=%H',
+                'origin/main','--','policies/resource-authority.json','policies/runtime-images.json',extra['path']],text=True).strip()
+            value=fetch_request(p,policy_commit,extra['path'])
+            p['resource_envelopes'].append(envelope(p,policy_commit,extra['path'],value))
         p['allowed_connections']=sorted(v['id'] for v in declarations.values() if v['kind']=='connection')
         p['allowed_pools']=sorted({v['request']['resource']['pool'] for v in declarations.values() if v['kind']=='resource'} or p['allowed_pools'])
         lock=git_file(p,p['commit'],'airflow/requirements.lock')

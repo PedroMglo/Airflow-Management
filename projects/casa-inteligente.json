@@ -3,7 +3,7 @@
   "project_id": "casa-inteligente",
   "repository": "PedroMglo/home-infrastructure",
   "branch": "airflow",
-  "commit_sha": "4b5c27304fafd74237c21a5949922ddc54c40549",
+  "commit_sha": "4c7172d8f95309192e8f7cbb94fdd2a0933cec0d",
   "bundle_path": "airflow",
   "environment": "conformance",
   "enabled": true

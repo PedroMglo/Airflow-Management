@@ -1,0 +1,252 @@
+"""Reconcile reviewed GitOps manifests using native Git, Docker and Airflow APIs.
+
+One deployment command, not a scheduler or execution framework. All rollouts
+drain first. Project dependencies are inherited from an audited immutable image.
+"""
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
+from airflow_api import client
+from approval_registry import approved_decision
+from deployment_snapshot import capture
+from deployments import load_manifests, project_binding
+from generate_release import generate
+from provision_connections import atomic_json
+from reconcile_resources import reconcile
+from reconcile_workflow import prepare_source, reviewed_main
+from resource_requests import ROOT, authority, envelope, fetch_request, gh
+
+from validation.dags.parse import parse
+from validation.project import check_project
+
+SERVICES=['api','scheduler','dag-processor','worker','triggerer']
+
+
+def command(*args):
+    return subprocess.check_output(list(args),text=True,stderr=subprocess.PIPE).strip()
+
+
+def inputs_digest(index):
+    # Approval records affect grants, not executable image contents. Inserting a
+    # data-only approval must not rebuild/restart the Airflow platform.
+    files=command('git','-C',str(ROOT),'ls-tree','-r','HEAD','--','Dockerfile','.dockerignore',
+        'scripts','infrastructure/airflow','validation','contracts','policies','config','runtime').splitlines()
+    files=[f for f in files if '\tpolicies/approvals/' not in f]
+    return hashlib.sha256(json.dumps({'files':files,'projects':index},sort_keys=True).encode()).hexdigest()
+
+
+def prepare(output):
+    output=Path(output);sources={};snapshots={}
+    for manifest in load_manifests():
+        p=project_binding(manifest)
+        if not p['enabled']:continue
+        snapshots[p['id']]=prepare_source(p)
+        sources[p['id']]=str(snapshots[p['id']].parent/'repository.git')
+    index=generate(sources,output)
+    pending=[];images=set()
+    legacy=json.loads((ROOT/'policies/legacy-approvals.json').read_text())['approvals']
+    audits=json.loads((ROOT/'policies/runtime-images.json').read_text())['images']
+    for p in index['projects']:
+        if not p['enabled']:continue
+        os.environ['RESOURCE_SOURCE_REPOSITORY']=sources[p['id']]
+        failures=[r for r in check_project(snapshots[p['id']],p) if r['status']=='FAIL']
+        if failures:raise ValueError('Project compliance failed: '+json.dumps(failures))
+        for requirement in p['resource_requirements']:
+            kind=requirement['kind'];identity=requirement['id'];digest=requirement['request_sha256']
+            folder={'connection':'connections','runtime':'runtimes','resource':'resources','access':'access'}.get(kind)
+            if folder:
+                path='airflow/contracts/'+folder+'/'+identity+'.yml';commit=p['commit']
+            else:
+                path='policies/security-exceptions/'+identity+'.yml'
+                commit=command('git','-C',str(ROOT),'rev-parse','origin/main')
+            value=fetch_request(p,commit,path)
+            item=envelope(p,commit,path,value)
+            if item['request_sha256']!=digest:raise ValueError('Immutable resource binding changed')
+            grant=approved_decision(item)
+            if kind=='security_exception' and legacy.get(digest,{}).get('migration_only'):
+                grant=legacy[digest]
+            if not grant or grant['decision']!='approve':pending.append(p['id']+':'+kind+':'+identity)
+            if kind=='runtime':
+                image=value['runtime']['image'];images.add(image)
+                audit=audits.get(image,{})
+                if audit.get('dependencies_sha256')!=p['requirements_lock_sha256']:
+                    raise ValueError('Runtime dependency audit does not match the project lock')
+                if p['environment']=='production' and not audit.get('production_allowed'):
+                    raise ValueError('Runtime is not approved for production')
+    if not images:
+        config=authority()
+        images={config['execution_profiles'][config['project_profiles'][p['id']]]['runtime_image'] for p in index['projects']}
+    if len(images)!=1:raise ValueError('This execution group requires one compatible audited dependency image')
+    return {'index':index,'snapshots':{k:str(v) for k,v in snapshots.items()},
+        'runtime_image':images.pop(),'pending':pending,'fingerprint':inputs_digest(index)}
+
+
+def build(plan,output):
+    output=Path(output)
+    base=plan['runtime_image']
+    cached=ROOT/'.local/deployments/prepared'/(plan['fingerprint']+'.json')
+    if cached.exists():
+        value=json.loads(cached.read_text())
+        if value['runtime_image']==base:
+            found=subprocess.run(['docker','image','inspect',value['image']],capture_output=True,check=False)
+            if found.returncode==0:return value['image']
+    alias='airflow-management:approved-runtime-'+base.split(':')[1][:16]
+    command('docker','image','tag',base,alias)
+    if command('docker','image','inspect',alias,'--format','{{.Id}}')!=base:
+        raise ValueError('Dependency image alias differs from the audited immutable image')
+    dependency_context=Path(next(iter(plan['snapshots'].values())))/'airflow' if plan['snapshots'] else ROOT/'runtime'
+    subprocess.run(['docker','build','--pull=false','--network=none','--target','platform',
+        '--build-arg','PLATFORM_RUNTIME_IMAGE='+alias,
+        '--build-context','manager_configuration='+str(output),
+        '--build-context','project_dependencies='+str(dependency_context),
+        '--iidfile',str(output/'image.id'),str(ROOT)],check=True)
+    image=(output/'image.id').read_text().strip()
+    def layers(ref):return json.loads(command('docker','image','inspect',ref))[0]['RootFS']['Layers']
+    expected=layers(base)
+    if layers(image)[:len(expected)]!=expected:raise ValueError('Built image does not inherit the approved runtime')
+    atomic_json(cached,{'image':image,'runtime_image':base,'fingerprint':plan['fingerprint']})
+    return image
+
+
+def active_runs(api):
+    return any(api('/api/v2/dags/~/dagRuns?state='+s+'&limit=1')['total_entries'] for s in ['queued','running'])
+
+
+def validate_candidate(plan,image,output):
+    cached=ROOT/'.local/deployments/validated'/(plan['fingerprint']+'.json')
+    if cached.exists():
+        value=json.loads(cached.read_text())
+        if value['status']=='PASS' and value['image']==image:return value['projects']
+    ids=set();reports=[]
+    for p in plan['index']['projects']:
+        if not p['enabled']:continue
+        snapshot=Path(plan['snapshots'][p['id']])
+        subprocess.run(['gitleaks','dir','--no-banner','--redact',str(snapshot)],check=True)
+        report=parse(snapshot,image)
+        if report['status']!='PASS':raise ValueError('Official isolated DAG parsing failed: '+json.dumps(report))
+        for dag in report['dags']:
+            if dag['dag_id'] in ids:raise ValueError('Duplicate DAG ID across bundles: '+dag['dag_id'])
+            ids.add(dag['dag_id'])
+        reports.append({'project_id':p['id'],'dag_ids':[d['dag_id'] for d in report['dags']]})
+        if 'dbt' in p['components']:
+            subprocess.run(['docker','run','--rm','--network','none','--user','1000:0',
+                '--cap-drop','ALL','--security-opt','no-new-privileges','--read-only',
+                '--tmpfs','/tmp:rw,size=128m','--memory','512m','--cpus','1','--pids-limit','128',
+                '--env','DBT_ENV_SECRET_CASA_PASSWORD=validation-only-not-a-credential',
+                '--volume',str(snapshot/'airflow/dbt')+':/project:ro,z',
+                '--volume',str(ROOT/'config/profiles.yml')+':/profiles/profiles.yml:ro,z',
+                '--entrypoint',p['runtime']+'/bin/dbt',image,'parse','--project-dir','/project',
+                '--profiles-dir','/profiles','--target-path','/tmp/target','--log-path','/tmp/logs'],check=True)
+    result={'status':'PASS','projects':reports,'image':image,'fingerprint':plan['fingerprint']}
+    atomic_json(Path(output)/'validation.json',result);atomic_json(cached,result)
+    return reports
+
+
+def compose(env,*args,model=None):
+    model=model or ROOT/'compose.yaml'
+    subprocess.run(['docker','compose','--project-directory',str(ROOT),'--env-file',str(env),
+        '-f',str(model),*args],check=True)
+
+
+def restore_pauses(values):
+    api=client()
+    for dag_id,paused in values.items():api('/api/v2/dags/'+dag_id,{'is_paused':paused},'PATCH')
+
+
+def apply(output):
+    output=Path(output);revision=reviewed_main()
+    if command('git','-C',str(ROOT),'status','--porcelain'):
+        raise ValueError('Deployment requires an unmodified reviewed administrative tree')
+    api=client()
+    if active_runs(api):return {'status':'DEFERRED_DRAIN','manager_commit':revision,'services_changed':False}
+    plan=prepare(output)
+    if plan['pending']:return {'status':'PENDING_APPROVAL','resources':plan['pending'],'services_changed':False}
+    current=ROOT/'.local/deployments/current.json'
+    if current.exists() and json.loads(current.read_text())['fingerprint']==plan['fingerprint']:
+        return {'status':'UNCHANGED','fingerprint':plan['fingerprint'],'services_changed':False}
+    image=build(plan,output)
+    validation=validate_candidate(plan,image,output)
+    if reviewed_main()!=revision:raise ValueError('Main changed during preparation; retry a fresh snapshot')
+    api=client()
+    if active_runs(api):return {'status':'DEFERRED_DRAIN','manager_commit':revision,'services_changed':False}
+    # Pause only after drain, so existing runs can finish. Recheck for a trigger
+    # racing this transition before changing any service or resource.
+    dags=api('/api/v2/dags?limit=100')['dags']
+    intended={d['dag_id']:d['is_paused'] for d in dags if any(d['dag_id'].startswith(p['id']+'.') for p in plan['index']['projects'])}
+    for dag_id in intended:api('/api/v2/dags/'+dag_id,{'is_paused':True},'PATCH')
+    if active_runs(api):
+        restore_pauses(intended)
+        return {'status':'DEFERRED_DRAIN','services_changed':False}
+    try:
+        snapshot=capture(output/'previous')
+        # This pinned ancillary image is unchanged by an Airflow deployment.
+        redis=json.loads(command('docker','inspect','airflow-management-redis-1'))[0]['Config']['Image']
+        if '@sha256:' not in redis:raise ValueError('Pinned Redis digest required')
+        env=output/'release.env';env.write_text('AIRFLOW_RUNTIME_IMAGE='+image+'\nREDIS_IMAGE='+redis+'\n')
+        compose(env,'config','--quiet')
+        destination=ROOT/'.local/generated/airflow.cfg'
+        shutil.copy2(output/'airflow.cfg',destination)
+    except Exception:
+        restore_pauses(intended);raise
+    try:
+        compose(env,'up','-d','--no-deps','--force-recreate','--wait','--wait-timeout','180',*SERVICES)
+        # Inspect actual versioned exports on workers; dbt logic was validated
+        # above in isolation, not repeated in each live component.
+        compose(env,'exec','-T','worker','python','/opt/airflow/management/validate_bundle.py','--resources-only')
+        expected={d:p['commit'] for p in plan['index']['projects'] for r in validation if r['project_id']==p['id'] for d in r['dag_ids']}
+        deadline=time.monotonic()+120
+        while time.monotonic()<deadline:
+            observed={d['dag_id']:d.get('bundle_version') for d in client()('/api/v2/dags?limit=100')['dags']}
+            if all(observed.get(k)==v for k,v in expected.items()):break
+            time.sleep(3)
+        else:raise RuntimeError('Native Airflow API did not expose the selected bundle versions')
+        if active_runs(client()):raise RuntimeError('DagRun created during maintenance; rollback before resuming')
+        states={}
+        for p in plan['index']['projects']:
+            if p['enabled']:states=reconcile(p['id'],p['commit'],plan['snapshots'][p['id']])
+        if any(s['status']!='VERIFIED' for s in states.get('resources',{}).values()):
+            raise RuntimeError('Effective resource verification is pending; keep the deployment paused')
+        final_pauses={d:paused or any(not p['enabled'] and d.startswith(p['id']+'.') for p in plan['index']['projects']) for d,paused in intended.items()}
+        restore_pauses(final_pauses)
+        receipt={'status':'PASS','fingerprint':plan['fingerprint'],'manager_commit':revision,
+            'image':image,'runtime_image':plan['runtime_image'],'projects':plan['index']['projects'],
+            'observed_versions':expected,'previous_snapshot':str(snapshot),'paused_intent':intended}
+        atomic_json(output/'receipt.json',receipt);atomic_json(current,receipt)
+        shutil.copy2(env,ROOT/'.local/release.env')
+        gh('POST',f"repos/{authority()['repository']}/actions/workflows/issue-organization.yml/dispatches",{'ref':'main'})
+        return {k:receipt[k] for k in ['status','manager_commit','image','runtime_image','observed_versions']}
+    except Exception:
+        shutil.copy2(output/'previous/airflow.cfg',destination)
+        compose(env,'up','-d','--no-deps','--force-recreate','--wait','--wait-timeout','180',*SERVICES,model=snapshot)
+        # Retain paused state on a failed rollout. Restoring infrastructure is
+        # distinct from authorizing different code/resources or undoing data.
+        atomic_json(output/'failure.json',{'status':'ROLLED_BACK_PAUSED','manager_commit':revision,'fingerprint':plan['fingerprint']})
+        raise
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--plan',action='store_true')
+    parser.add_argument('--build',action='store_true')
+    parser.add_argument('--apply',action='store_true')
+    parser.add_argument('--output',default=str(ROOT/'.local/generated/deployment-candidate'))
+    args=parser.parse_args()
+    if args.apply:
+        with (ROOT/'.local/deploy.lock').open('a') as lock:
+            fcntl.flock(lock,fcntl.LOCK_EX)
+            result=apply(args.output)
+        print(json.dumps(result,indent=2));raise SystemExit(0)
+    plan=prepare(args.output)
+    if args.build:
+        if plan['pending']:raise ValueError('Required administrative approvals pending')
+        plan['image']=build(plan,args.output)
+        plan['validation']=validate_candidate(plan,plan['image'],args.output)
+    atomic_json(Path(args.output)/'plan.json',plan)
+    print(json.dumps({k:v for k,v in plan.items() if k not in ['index','snapshots']},indent=2))

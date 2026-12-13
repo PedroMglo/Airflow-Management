@@ -1,0 +1,58 @@
+# Deployment declarativo
+
+`projects/<project_id>.json` é a fonte administrativa permanente com os oito
+campos do schema v1. O commit do consumidor deve pertencer à branch registada.
+O JSON técnico do GitDagBundle e o índice dos recursos são gerados, não editados.
+
+Após CI e merge na main protegida, o workflow `deploy.yml` usa exclusivamente
+código administrativo revisto. Lê objetos Git, verifica contratos e decisões
+imutáveis, associa o lock à imagem auditada e prepara uma imagem da plataforma
+sobre esse runtime. Não reinstala dependências funcionais. Código e parsing do
+consumidor são validados num container sem rede, secrets, capabilities, escrita
+no host ou Docker socket. Parsing oficial Airflow e dbt usam as ferramentas
+nativas. DAG IDs duplicados entre bundles bloqueiam a promoção.
+
+Os resultados aprovados ficam associados ao fingerprint dos inputs e à imagem
+imutável em `.local/deployments/validated/`. Inputs idênticos reutilizam os
+resultados. Aprovações, expiração e disponibilidade de recursos são reconciliadas
+novamente; um cache de testes nunca concede uma autorização.
+
+Uma promoção verifica pela API pública que não existem DagRuns queued/running.
+Havendo execuções, devolve DEFERRED_DRAIN e mantém os serviços. Só depois de drain
+pausa os DAGs, revalida o estado e recria os cinco componentes Airflow. PostgreSQL,
+Redis, Marquez e volumes existentes permanecem ativos. O worker verifica os
+exports versionados do GitDagBundle; a API confirma o SHA realmente publicado.
+As credenciais e os controlos efetivos são novamente verificados para o novo
+worker antes de restaurar a pausa operacional anterior. Projetos desativados
+permanecem pausados. Nenhum recurso ou dado é eliminado.
+
+O snapshot de recuperação é construído da configuração efetivamente observada
+no Docker, incluindo readonly rootfs, tmpfs, limites, redes e volumes externos.
+Pode conter informação privada do ambiente: fica local, com acesso 0600, sem
+upload para Actions, Git ou logs. Um rollout falhado restaura a configuração
+anterior e deixa os DAGs pausados para revisão. Não faz rollback de dados,
+schemas ou checkpoints. O rollback administrativo normal é um PR que repõe
+o commit aprovado no manifesto; snapshots são recuperação técnica, não uma
+segunda fonte de verdade. Não executar os antigos scripts manuais sobre uma
+base ativa; `gitops_deploy.py` é o único comando de promoção.
+
+Runtimes incompatíveis não são promovidos em simultâneo neste grupo Celery.
+Durante drain, um worker que já contém envelopes de recursos conserva a
+verificação dos recursos da sua execução efetiva, ligados às aprovações originais.
+Não trocar ou retirar identidades/credenciais em utilização; mudanças de
+capacidade, revogação e desativação devem respeitar o procedimento de manutenção.
+Revogações e expiração continuam a bloquear novos acessos e tasks. Um manifest
+não confere acesso, e estes controlos não são uma sandbox para autores arbitrários.
+
+Para integrar outro projeto: preencher o template, publicar os contratos, propor
+o manifesto e registar administrativamente a identidade read-only de origem e o
+perfil de execução. Novos providers/runtimes precisam de suporte e auditoria
+explícitos. O grupo atual exige uma imagem de dependências compatível; não
+instalar packages nas tasks para contornar incompatibilidades. Segredos em falta
+mantêm o pedido pendente.
+
+Em 13-12-2026 o proprietário autorizou os commits locais desta missão sem
+assinatura e delegou a integração dos PRs necessários até à conclusão do goal.
+Usa-se uma opção por commit, preservando hooks e configuração global. A main
+mantém a proteção e os commits verificados através do squash nativo do GitHub.
+Esta delegação não amplia exceções de segurança nem o âmbito para dados reais.
