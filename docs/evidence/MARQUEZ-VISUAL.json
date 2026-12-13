@@ -1,0 +1,19 @@
+{
+  "status": "PASS",
+  "application": "Marquez Web 0.50.0",
+  "method": "Observed native Brave window through owner-authorized pet-desktop screenshots",
+  "url": "http://127.0.0.1:18730",
+  "namespace": "postgres://postgres:5432",
+  "dataset_count_observed": 4,
+  "connected_path_rendered": [
+    "synthetic energy_readings",
+    "raw.energy_readings",
+    "staging.stg_energy_readings",
+    "intermediate.int_energy_intervals",
+    "marts.energy_daily"
+  ],
+  "failed_runs_visible": true,
+  "screenshots_private_not_versioned": true,
+  "private_graph_screenshot_sha256": "742798bab948e647abe1db9464466e1507349c55c1e7133e5ebbfcf4055c8633",
+  "column_lineage_raw_claimed": false
+}

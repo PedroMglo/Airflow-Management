@@ -1,6 +1,6 @@
 # Airflow-Management
 
-Infraestrutura central de engenharia de dados da estação. Repositório **privado**
+Infraestrutura central de engenharia de dados da estação. Repositório **público por decisão do proprietário em 13-12-2026**
 exclusivo da configuração, manutenção e deployment Airflow e dos runtimes dlt/dbt.
 Nenhum código de negócio dos consumidores vive aqui.
 
@@ -63,7 +63,10 @@ Compose é uma instalação de **nó único**, sem alta disponibilidade. Partilh
 modelo de confiança habitual do Airflow: autores de DAGs são operadores de
 confiança. Venvs isolam dependências; não são uma fronteira de segurança entre
 tenants hostis. Para tenants de confiança distinta usar deployments separados.
-O runner privado administrativo tem autoridade Docker do operador e executa apenas
+Os PRs de contribuidores externos exigem sempre aprovação nativa antes de
+executar workflows. Essa aprovação não transforma código em sandbox; não aprovar
+workflows externos que usem o runner administrativo. O consumidor mantém-se privado.
+O runner administrativo tem autoridade Docker do operador e executa apenas
 código revisto do gestor em main; PRs validam em runners GitHub-hosted.
 
 ## Primeira instalação e operação
