@@ -5,9 +5,13 @@ from urllib.request import Request, urlopen
 
 ROOT=Path(__file__).resolve().parents[1]
 
+from platform_environment import environment, state_root
 
-def client(base_url='http://127.0.0.1:18880'):
-    password=(ROOT/'.local/secrets/admin-password').read_text().strip()
+
+def client(base_url=None,*,target_environment=None):
+    selected=environment(target_environment)
+    base_url=base_url or selected['api_url']
+    password=(state_root(selected['id'])/'secrets/admin-password').read_text().strip()
     request=Request(base_url+'/auth/token',data=json.dumps({'username':'admin','password':password}).encode(),
                     headers={'Content-Type':'application/json'})
     with urlopen(request,timeout=10) as response:

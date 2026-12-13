@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "environments": {
+    "dev": {
+      "compose_project": "airflow-management",
+      "compose_file": "compose.yaml",
+      "api_url": "http://127.0.0.1:18880",
+      "github_environment": "development",
+      "manifest_directory": "projects/dev",
+      "manifest_environments": ["development", "conformance"],
+      "worker_cpu": 2,
+      "worker_memory_mb": 2048,
+      "worker_concurrency": 2
+    },
+    "prd": {
+      "compose_project": "airflow-management-production",
+      "compose_file": "compose.production.yaml",
+      "api_url": "http://127.0.0.1:19880",
+      "github_environment": "production",
+      "manifest_directory": "projects/prd",
+      "manifest_environments": ["production"],
+      "worker_cpu": 4,
+      "worker_memory_mb": 4096,
+      "worker_concurrency": 4
+    }
+  }
+}
