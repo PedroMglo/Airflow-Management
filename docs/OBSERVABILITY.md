@@ -25,7 +25,8 @@ um SmtpNotifier de falha terminal do DAG, sincronizando o indicador público do 
 quando a Cluster Policy é aplicada depois da construção do DAG. Não notifica cada
 retry. A credencial fica no ficheiro privado 0600 platform-smtp.json e no backend
 de environment oficial dos processos de controlo, sem mount/env no worker. O
-notifier usa timeout 10 s e zero retries de transporte. Nunca repetir uma ingestão
+notifier usa timeout 10 s e zero retries de transporte. A [verificação de privacidade](evidence/SMTP-PRIVACY.json)
+confirmou zero ocorrências da nova credencial no Git, logs e lineage. Nunca repetir uma ingestão
 concluída para reenviar um alerta.
 
 Os workflows existentes reconciliam health checks/recursos e falhas de deployment

@@ -19,6 +19,18 @@ def sha(path):
     return h.hexdigest()
 
 
+def verify_payload(source,files):
+    for name,value in files.items():
+        path=source/name
+        if not path.resolve().is_relative_to(source.resolve()) or sha(path)!=value['sha256']:
+            raise RuntimeError('Restored file hash mismatch')
+
+
+def verify_resume_archive(previous,archive):
+    if previous.get('archive_sha256')!=sha(archive):
+        raise ValueError('Resume archive differs from the authenticated capture')
+
+
 def main():
     os.umask(0o077)
     archive=Path(sys.argv[1]).resolve()
@@ -27,6 +39,7 @@ def main():
     if resume:
         if not resume.is_relative_to((ROOT/'.local/recovery-tests').resolve()):raise ValueError('Resume only a private project recovery capture')
         previous=json.loads((resume/'report.json').read_text())
+        verify_resume_archive(previous,archive)
         if not any(c['name']=='all encrypted payload hashes' and c['status']=='PASS' for c in previous['checks']):raise ValueError('Authenticated payload is required')
         folder=resume
         (folder/'report.json').rename(folder/('report-before-'+datetime.now(UTC).strftime('%Y%m%dT%H%M%S')+'.json'))
@@ -41,15 +54,10 @@ def main():
         if result.returncode:raise RuntimeError('Archive integrity/decryption failed')
         with tarfile.open(plain) as bundle:bundle.extractall(folder,filter='data')
     source=folder/'platform';manifest=json.loads((source/'manifest.json').read_text())
-    checks=[]
-    if resume:
-        checks.extend(c for c in previous['checks'] if c['name']=='all encrypted payload hashes')
-    else:
-        for name,value in manifest['files'].items():
-            path=source/name
-            if not path.resolve().is_relative_to(source.resolve()) or sha(path)!=value['sha256']:
-                raise RuntimeError('Restored file hash mismatch')
-        checks.append({'name':'all encrypted payload hashes','status':'PASS','files':len(manifest['files'])})
+    # Revalidate recovered bytes also on resume: an earlier PASS report is not
+    # authority to skip file integrity or bind a different archive to old data.
+    verify_payload(source,manifest['files'])
+    checks=[{'name':'all encrypted payload hashes','status':'PASS','files':len(manifest['files'])}]
     fixture='airflow-full-recovery-'+datetime.now(UTC).strftime('%Y%m%dT%H%M%S')
     image=manifest['images']['pmglo-postgresql']
     report={'status':'RUNNING','archive_sha256':sha(archive),'fixture':fixture,'checks':checks,

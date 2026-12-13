@@ -1,0 +1,10 @@
+{
+  "status": "PASS",
+  "method": "Two new isolated unit cases; no repeated live restore",
+  "checks": [
+    "A different archive cannot reuse a previous extraction report",
+    "Modified recovered checkpoint bytes fail their authenticated manifest hash"
+  ],
+  "capture_policy": "Every capture starts fresh; incomplete captures retained without cross-time reuse",
+  "role_preflight": "Readonly native PostgreSQL query confirmed all four actual roles match the bounded capture policy."
+}

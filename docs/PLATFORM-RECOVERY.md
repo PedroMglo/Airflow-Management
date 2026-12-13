@@ -25,11 +25,12 @@ armazenamento privado do projeto.
    UUID/mount. Criar pasta 0700, ciphertext 0600, copiar sem sobrescrever arquivos
    existentes e comparar SHA256 completo. Sem mount validado, abortar, sem fallback.
 
-Capturas incompletas são preservadas. Um argumento posicional com o path privado
-permite retomar uma captura explícita apenas com o mesmo fingerprint de deployment;
-não reutilizar dumps de outro ponto no tempo. Logs ativos são uma captura best effort,
-identificada no recibo. A consistência coordenada limita-se aos workloads geridos
-pelo manager; não representa snapshot transacional de outros escritores externos.
+Capturas incompletas são preservadas para revisão. A captura seguinte começa numa
+pasta nova, sem reutilizar dumps de outro instante nem misturar checkpoints mais
+recentes. O resume utilizado durante o diagnóstico inicial foi removido do comando
+de captura. Logs ativos são uma captura best effort, identificada no recibo. A
+consistência coordenada limita-se aos workloads geridos pelo manager; não representa
+snapshot transacional de outros escritores externos.
 
 ## Restauro de ensaio
 
@@ -48,7 +49,8 @@ três bases, owners/ACLs e dados; testa SCRAM, permissões negativas, metadados,
 certificados e checkpoint oficial dlt. A fixture é parada no finally. Nunca apontar
 este teste para um servidor ativo. Os ficheiros privados desencriptados ficam no
 projeto para revisão; não são publicados. `--resume PATH` reaproveita somente uma
-extração previamente autenticada, preservando o relatório de falha anterior.
+extração previamente autenticada do mesmo arquivo, revalidando todos os hashes e
+preservando o relatório de falha anterior.
 
 O ensaio [PLATFORM-RECOVERY.json](evidence/PLATFORM-RECOVERY.json) recuperou 11 chaves,
 6.800 kWh e cursor 131, incluindo owners/GRANTs e credenciais. Foram corrigidos dois
