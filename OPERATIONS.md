@@ -174,7 +174,9 @@ Idempotência exige cursor e chave/disposição adequados, não apenas retries.
 Backup consistente inclui estado/pacotes locais e PostgreSQL. Um revert de código
 não recua dados ou checkpoints. Nunca usar drop/full_refresh/reset como rollback.
 
-O DAG `casa_inteligente_deployment_smoke` é manual e valida só configuração,
-acesso ao bundle, attach do estado local dlt e parse do dbt; não carrega dados.
-Os testes incrementais vivem exclusivamente em tests/dlt_postgres_smoke.py do
-gestor e usam um PostgreSQL sintético sem rede, totalmente separado do central.
+O DAG vigente é `casa-inteligente.energy.conformance`, manual, pausado e opt-in
+(`execute_conformance=true`). O antigo smoke foi substituído; usar
+`tests/airflow_reference.py` para a verificação técnica pela API nativa. A referência
+executa exclusivamente dados sintéticos e mantém os artefactos por run. Consultar
+[as evidências reais](docs/evidence/AIRFLOW-REFERENCE-E2E.json) e
+[o relatório de readiness](docs/READINESS.md).
