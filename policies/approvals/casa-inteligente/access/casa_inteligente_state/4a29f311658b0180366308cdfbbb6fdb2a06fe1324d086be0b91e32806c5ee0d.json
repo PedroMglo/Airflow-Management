@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "conformance",
+  "id": "casa_inteligente_state",
+  "issue_number": 48,
+  "kind": "access",
+  "project_id": "casa-inteligente",
+  "request_sha256": "4a29f311658b0180366308cdfbbb6fdb2a06fe1324d086be0b91e32806c5ee0d",
+  "source": {
+    "branch": "airflow",
+    "commit_sha": "fa5a03d992630d7f75443b52abe998e26cd4db14",
+    "path": "airflow/contracts/access/casa_inteligente_state.yml",
+    "repository": "PedroMglo/home-infrastructure"
+  }
+}
