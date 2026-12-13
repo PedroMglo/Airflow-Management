@@ -22,15 +22,26 @@ serviços existentes. Consultar a governação de armazenamento em sysworkspace.
 5. Criar `.local/runtime.env` com `AIRFLOW_HOME=/opt/airflow`,
    `AIRFLOW_CONFIG=/opt/airflow/airflow.cfg`, `DBT_SEND_ANONYMOUS_USAGE_STATS=false`
    e `AIRFLOW__API__BASE_URL=https://NOME_TAILNET:18443`.
-6. `python3 scripts/catalog.py --render .local/generated/airflow.cfg`;
-   `docker build --tag airflow-management:bootstrap --iidfile .local/image.id .`.
+6. Reservar este passo à **primeira instalação**, com o SHA consumidor já
+   validado e os contratos autorizados. Gerar o índice completo com
+   `python3 scripts/generate_release.py --source casa-inteligente=/checkout/revisto --output .local/generated/release`.
+   O checkout deve conter o commit fixado no manifesto e o histórico da branch
+   autorizada. BuildKit necessita dos contextos nomeados:
+   `docker build --build-context project_dependencies=/checkout/revisto/airflow --build-context manager_configuration=.local/generated/release --tag airflow-management:bootstrap --iidfile .local/image.id .`.
+   Na instalação existente, usar o workflow GitOps, que reutiliza a imagem
+   auditada e prepara automaticamente estes contextos; não refazer o bootstrap.
    Criar `.local/release.env` com `AIRFLOW_RUNTIME_IMAGE=sha256:...` do iidfile
    e `REDIS_IMAGE=redis@sha256:...` do digest da imagem oficial 7.2-bookworm.
 7. `docker compose --env-file .local/release.env config --quiet`;
    `docker compose --env-file .local/release.env run --rm --no-deps volume-init`;
    `docker compose --env-file .local/release.env run --rm --no-deps init`.
    Migra só a base Airflow nova e cria o administrador FAB; não imprime password.
-8. `docker compose --env-file .local/release.env up -d --wait --wait-timeout 240`.
+8. Só numa instalação nova, preparar também as identidades/CA/secrets Marquez e
+   do workload de conformidade seguindo `infrastructure/postgres/provision.py`
+   e a baseline. Confirmar os nomes/destinos antes de qualquer criação; estes
+   procedimentos não são um restauro automático. Nunca os executar cegamente
+   contra identidades ou dados existentes.
+   `docker compose --env-file .local/release.env up -d --wait --wait-timeout 240`.
    Executar `validate_bundle.py` por `compose exec -T` no DAG processor e worker.
    Validar import errors, Celery ping e saúde do scheduler/triggerer/API.
 9. Tailscale Serve e serviço do runner são integração do anfitrião; fontes,
@@ -50,21 +61,29 @@ se necessário. Não mudar owner/SELinux do PGDATA nem de recursos partilhados.
 compilação, scan de secrets, construção da imagem e verificação dos ambientes.
 O repositório é privado; limitar writers a operadores de confiança.
 
-`deploy.yml` só permite `workflow_dispatch` em main, usa label exclusiva
-`airflow-production`, environment production e concorrência sem cancelamento.
-O runner oficial 2.339.0 fica em `.local/runner`, registo limitado ao gestor,
-sem labels genéricas, tokens/estado privados, nunca executa testes de PR.
-Não reutilizar este runner noutros projetos. O runtime do runner é do projeto;
-a unidade de arranque da conta é do sysworkspace.
+`deploy.yml` é iniciado automaticamente após CI bem-sucedido de um merge na
+main, pelo agendamento nativo ou por workflow_dispatch. Usa a label exclusiva
+`airflow-production`, environment production e uma fila nativa partilhada com a
+reconciliação de recursos. Nunca cancela um rollout em execução. O runner oficial
+2.339.0 fica em `.local/runner`, registo limitado ao gestor; código de PRs corre
+nos runners GitHub-hosted e em containers de validação sem secrets/rede/socket.
+A unidade de arranque da conta pertence ao sysworkspace.
 
-`cd.sh` exige checkout limpo, main remoto exatamente igual ao SHA pedido e CI
-bem-sucedida para esse SHA. Faz fast-forward, constrói imagem identificada pelo
-commit e fixa o image ID; `deploy.sh` recusa DagRuns queued/running, valida o
-catálogo, recria apenas este stack e testa bundles+dbt nos dois serviços.
-Uma falha repõe a configuração/imagem anterior. Recibos em `.local/receipts/`
-conservam imagem, catálogo e configuração; não contêm credenciais.
-A fase atual tem apenas o DAG manual técnico, sem schedule. Antes de promover projetos com schedules ativos,
-pausar/drainar os DAGs pelo API/UI oficial; o guard continua a recusar runs ativos.
+A fonte administrativa é `projects/<project_id>.json`, proposta por PR. Depois do
+merge, `gitops_deploy.py` lê objetos imutáveis, valida a associação ao runtime e
+as aprovações, gera a configuração GitDagBundle e aguarda todos os DagRuns
+queued/running. Só depois prepara o snapshot privado da configuração observada
+no Docker e recria os cinco componentes Airflow. Revalida SHA, recursos e
+identidade do worker antes de restaurar a pausa operacional. PostgreSQL, Redis,
+Marquez e volumes existentes não são recriados pelo deployment de um projeto.
+
+Para pedir uma reconciliação: `scripts/deploy.sh` ou
+`gh workflow run deploy.yml --repo PedroMglo/Airflow-Management --ref main`.
+O comando é assíncrono: confirmar o resultado no workflow e no recibo
+`.local/deployments/current.json`. Este é um comprovativo derivado; Git continua
+a ser a fonte de verdade. Snapshots de recuperação podem conter configuração
+privada e permanecem locais 0600. `cd.sh` e o antigo rollback por cópia de recibos
+estão desativados; não existe uma segunda rota de aplicação manual de config.
 
 Atualizações do Airflow/metadata exigem manutenção planeada: backup fresco,
 restauro isolado validado, análise de migrações e dependências, nova imagem,

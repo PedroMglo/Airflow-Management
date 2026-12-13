@@ -1,5 +1,5 @@
 {
-  "status": "DRAIN_PASS_ROLLBACK_PENDING",
+  "status": "PASS",
   "drain": {
     "status": "PASS",
     "case": "native input-independent drain guard with an active opt-out run",
@@ -34,5 +34,108 @@
   },
   "source_a": "4c7172d8f95309192e8f7cbb94fdd2a0933cec0d",
   "source_b": "23d4475e4f26db40749e95ad3b33c1c18ed72326",
-  "runtime_image": "sha256:584a16df1f39f334e99e58db7b2924f79ba09f71ad87fe3ad00bc3a63dbe2fd0"
+  "runtime_image": "sha256:584a16df1f39f334e99e58db7b2924f79ba09f71ad87fe3ad00bc3a63dbe2fd0",
+  "checkpoint_before_rollback": {
+    "method": "official dlt.pipeline().state",
+    "pipeline_name": "casa_inteligente_synthetic_energy",
+    "state_version": 4,
+    "incremental_last_values": [
+      131
+    ]
+  },
+  "rollback": {
+    "status": "PASS",
+    "workflow_run": 49088954538,
+    "manager_commit": "bef7e9e4bb361646f7830160e5a1fc1127cab699",
+    "source_commit": "4c7172d8f95309192e8f7cbb94fdd2a0933cec0d",
+    "worker_image": "sha256:f2abf3f297e044a9ee4d23593ae6a13aa97d4c47baa3d6d3157c989fc9338a3b",
+    "runtime_image": "sha256:584a16df1f39f334e99e58db7b2924f79ba09f71ad87fe3ad00bc3a63dbe2fd0",
+    "checkpoint_after_rollback": {
+      "method": "official dlt.pipeline().state",
+      "pipeline_name": "casa_inteligente_synthetic_energy",
+      "state_version": 4,
+      "incremental_last_values": [
+        131
+      ]
+    },
+    "raw_rows": 11,
+    "raw_distinct_keys": 11,
+    "mart_reading_count": 11,
+    "mart_energy_kwh": "6.800",
+    "dns_options": [
+      "timeout:1",
+      "attempts:1"
+    ],
+    "native_init": true,
+    "paused_intent_preserved": true,
+    "post_rollback_execution": {
+      "dag_id": "casa-inteligente.energy.conformance",
+      "run_id": "platform_conformance_20261213T085835286862Z",
+      "commit_sha": "4c7172d8f95309192e8f7cbb94fdd2a0933cec0d",
+      "batch": 2,
+      "scenario": "normal",
+      "expected": "success",
+      "opt_out": false,
+      "started_at": "2026-12-13T08:58:35.286907+00:00",
+      "status": "PASS",
+      "paused_intent": true,
+      "worker_image": "sha256:f2abf3f297e044a9ee4d23593ae6a13aa97d4c47baa3d6d3157c989fc9338a3b",
+      "observed_state": "success",
+      "observed_bundle": "4c7172d8f95309192e8f7cbb94fdd2a0933cec0d",
+      "tasks": [
+        {
+          "task_id": "prepare.authorize_run",
+          "state": "success",
+          "try_number": 1,
+          "duration": 8.53888
+        },
+        {
+          "task_id": "ingestion.load_readings",
+          "state": "success",
+          "try_number": 1,
+          "duration": 3.897311
+        },
+        {
+          "task_id": "transformation.run_models",
+          "state": "success",
+          "try_number": 1,
+          "duration": 10.553256
+        },
+        {
+          "task_id": "validation.test_models",
+          "state": "success",
+          "try_number": 1,
+          "duration": 10.348099
+        },
+        {
+          "task_id": "validation.check_freshness",
+          "state": "success",
+          "try_number": 1,
+          "duration": 7.883758
+        },
+        {
+          "task_id": "validation.document_models",
+          "state": "success",
+          "try_number": 1,
+          "duration": 7.961475
+        },
+        {
+          "task_id": "publish.publish_dataset",
+          "state": "success",
+          "try_number": 1,
+          "duration": 2.197513
+        }
+      ],
+      "asset_events": 1,
+      "checks": {
+        "expected_state": true,
+        "selected_bundle": true,
+        "publication_follows_success": true,
+        "opt_out_skips_tasks": true,
+        "failed_tasks_not_masked": true
+      },
+      "completed_at": "2026-12-13T08:59:34.031883+00:00"
+    },
+    "data_rollback_performed": false
+  }
 }

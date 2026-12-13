@@ -50,6 +50,30 @@ def expire_and_revoke(states,now):
     return states
 
 
+def reconcile_issue(item,state):
+    """Keep the existing request open while an approved control is unavailable."""
+    number=state.get('issue')
+    if not number:return
+    status=state['status']
+    unavailable={'PENDING_CREDENTIALS','PENDING_CONNECTIVITY','PENDING_WORKER_BACKEND',
+        'PENDING_NETWORK_POLICY','PROVISION_FAILED','DRIFT','EXPIRED','REVOKED'}
+    if status!='VERIFIED' and status not in unavailable:return
+    path=f"repos/{authority()['repository']}/issues/{number}"
+    issue=gh('GET',path)
+    if status=='VERIFIED' and issue['state']!='closed':
+        receipt={'status':'VERIFIED','request_sha256':item['request_sha256'],
+            'authorization_pr':state['approval'].get('pull_request'),'effective':state['effective'],
+            'network':state.get('network'),'verified_at':state['verified_at']}
+        gh('POST',path+'/comments',{'body':'Verificação nativa do recurso: PASS\n```json\n'+json.dumps(receipt,sort_keys=True,indent=2)+'\n```'})
+        gh('PATCH',path,{'state':'closed','state_reason':'completed'})
+    elif status in unavailable and issue['state']=='closed':
+        gh('PATCH',path,{'state':'open'})
+        gh('POST',path+'/comments',{'body':
+            'Reconciliação: recurso indisponível (`'+status+'`). O pedido foi reaberto; '
+            'a aprovação existente mantém o seu âmbito e hash. A execução fica bloqueada '
+            'até à validação bem-sucedida. Não foram publicadas credenciais.'})
+
+
 def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None):
     p=effective_project or project(project_id)
     if commit!=p['commit']:raise ValueError('Only the desired immutable deployment commit may be reconciled')
@@ -156,17 +180,7 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
         kind=item['kind']
         snapshot={'schema':1,'resources':{k:v for k,v in states['resources'].items() if v['kind']==kind}}
         atomic_json(folder/(kind+'.json'),snapshot)
-        issue_number=state.get('issue')
-        if state['status']=='VERIFIED' and issue_number:
-            issue=gh('GET',f"repos/{authority()['repository']}/issues/{issue_number}")
-            if issue['state']!='closed':
-                receipt={'status':'VERIFIED','request_sha256':item['request_sha256'],
-                    'authorization_pr':state['approval'].get('pull_request'),'effective':state['effective'],
-                    'network':state.get('network'),'verified_at':state['verified_at']}
-                gh('POST',f"repos/{authority()['repository']}/issues/{issue_number}/comments",{'body':'Native resource verification PASS\n```json\n'+json.dumps(receipt,sort_keys=True,indent=2)+'\n```'})
-                gh('PATCH',f"repos/{authority()['repository']}/issues/{issue_number}",{'state':'closed','state_reason':'completed'})
-        elif state['status']=='PROVISION_FAILED' and previous.get(key,{}).get('status')=='VERIFIED' and issue_number:
-            gh('PATCH',f"repos/{authority()['repository']}/issues/{issue_number}",{'state':'open'})
+        reconcile_issue(item,state)
     return states
 
 
