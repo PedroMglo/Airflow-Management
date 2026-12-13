@@ -13,6 +13,13 @@ COPY --from=project_dependencies requirements.lock /tmp/dlt.lock
 RUN /opt/airflow/runtimes/casa-inteligente-dlt/bin/pip install --no-cache-dir --require-hashes -r /tmp/dlt.lock \
  && /opt/airflow/runtimes/casa-inteligente-dlt/bin/pip check
 FROM ${PLATFORM_RUNTIME_IMAGE} AS platform
+USER root
+RUN if ! getent passwd 1000 >/dev/null; then \
+      useradd --uid 1000 --gid 0 --home-dir /home/airflow --no-create-home --shell /bin/bash airflow_runtime; \
+    fi
+USER 1000:0
+RUN mkdir -p /opt/airflow/runtime-locks \
+ && cp /tmp/airflow.lock /tmp/dbt.lock /tmp/dlt.lock /opt/airflow/runtime-locks/
 COPY --chown=airflow:root scripts /opt/airflow/management
 COPY --chown=airflow:root projects /opt/airflow/projects
 COPY --chown=airflow:root policies /opt/airflow/policies

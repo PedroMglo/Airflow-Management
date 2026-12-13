@@ -6,6 +6,7 @@ No shell evaluation, plugins, consumer code, host mounts or privileged workloads
 import json
 import socket
 import subprocess
+from pathlib import Path
 
 from airflow_api import client
 from network_policy import apply as apply_network
@@ -50,7 +51,10 @@ def provision_runtime(item):
     if actual['RootFS']['Layers'][:len(base_layers)]!=base_layers:
         return 'DRIFT',{'reason':'Worker does not inherit the approved immutable dependency image'}
     for path,expected in attestation['locks'].items():
-        observed=docker('exec',worker['Id'],'sha256sum',path).split()[0]
+        if path not in ['/tmp/airflow.lock','/tmp/dbt.lock','/tmp/dlt.lock']:
+            return 'PENDING_AUDIT',{'reason':'Unrecognized runtime lock attestation'}
+        installed='/opt/airflow/runtime-locks/'+Path(path).name
+        observed=docker('exec',worker['Id'],'sha256sum',installed).split()[0]
         if observed!=expected:return 'DRIFT',{'reason':'Installed dependency lock differs from attestation'}
     return 'VERIFIED',{'image':value['image'],'platform_image':worker['Image'],
         'worker_hostname':worker['Config']['Hostname'],'scope':profile['scope']}

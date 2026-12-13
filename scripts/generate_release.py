@@ -9,10 +9,10 @@ import json
 import os
 from pathlib import Path
 
+from catalog import render
 from deployments import load_manifests, project_binding
 from resource_requests import envelope, fetch_request, git_file, source
 
-from catalog import render
 from validation.governance import discover_security, fingerprint
 
 ROOT=Path(__file__).resolve().parents[1]
