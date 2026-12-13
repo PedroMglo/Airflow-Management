@@ -1,0 +1,59 @@
+"""Run official Airflow CLI parsing inside a bounded, credential-free container."""
+import argparse
+import json
+import subprocess
+from pathlib import Path
+
+CHECK = r'''
+set -e
+if ! airflow db migrate >/tmp/migration.log 2>&1; then cat /tmp/migration.log >&2; exit 1; fi
+set +e
+airflow dags list --local -B candidate --output json > /tmp/dags.json
+first=$?
+airflow dags list-import-errors --local -B candidate --output json > /tmp/import-errors.json
+second=$?
+set -e
+python - "$first" "$second" <<'PYCODE'
+import json,sys
+from pathlib import Path
+try:
+    dags=json.loads(Path('/tmp/dags.json').read_text())
+    errors=json.loads(Path('/tmp/import-errors.json').read_text())
+except (ValueError,OSError) as exc:
+    print(json.dumps({'status':'FAIL','reason':str(exc)}));raise SystemExit(1)
+status='PASS' if dags and not errors and sys.argv[1:] == ['0','0'] else 'FAIL'
+print(json.dumps({'status':status,'dags':dags,'import_errors':errors}))
+raise SystemExit(status=='FAIL')
+PYCODE
+'''
+
+
+def parse(project,image):
+    command=['docker','run','--rm','--network','none','--read-only',
+             '--tmpfs','/tmp:rw,size=512m','--cap-drop','ALL','--security-opt','no-new-privileges',
+             '--memory','1g','--cpus','2','--pids-limit','128','--user','50000:0','--entrypoint','bash',
+             '-v',str(Path(project).resolve())+':/candidate:ro,z']
+    settings={'AIRFLOW_HOME':'/tmp/airflow','AIRFLOW__DATABASE__SQL_ALCHEMY_CONN':'sqlite:////tmp/validate.db',
+              'AIRFLOW__CORE__LOAD_EXAMPLES':'false','AIRFLOW__CORE__DAG_IGNORE_FILE_SYNTAX':'glob',
+              'AIRFLOW__OPENLINEAGE__DISABLED':'true',
+              'AIRFLOW__DAG_PROCESSOR__DAG_BUNDLE_CONFIG_LIST':json.dumps([{'name':'candidate','classpath':'airflow.dag_processing.bundles.local.LocalDagBundle','kwargs':{'path':'/candidate/airflow'}}])}
+    for key,value in settings.items():command+=['-e',key+'='+value]
+    result=subprocess.run(command+[image,'-c',CHECK],capture_output=True,text=True,timeout=90,check=False)
+    lines=result.stdout.splitlines()
+    report=next((json.loads(x) for x in reversed(lines) if x.startswith('{"status"')),None)
+    if report is None:report={'status':'FAIL','reason':'No official parser report','stderr':result.stderr[-3000:]}
+    if result.returncode:report['status']='FAIL'
+    return report
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser()
+    parser.add_argument('project')
+    parser.add_argument('--image',required=True)
+    parser.add_argument('--report')
+    args=parser.parse_args()
+    report=parse(args.project,args.image)
+    text=json.dumps(report,indent=2)+'\n'
+    if args.report:Path(args.report).write_text(text)
+    print(text)
+    raise SystemExit(report['status']=='FAIL')

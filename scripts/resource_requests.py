@@ -1,0 +1,382 @@
+"""One fixed GitHub Issues approval lifecycle for five resource contract types.
+
+Data-only source discovery. No consumer imports, command evaluation or service.
+"""
+import argparse
+import html
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+from urllib.request import Request, urlopen
+
+import yaml
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT))
+from validation.connections import canonical
+from validation.governance import (
+    FOLDERS,
+    bindings,
+    fingerprint,
+    identity,
+    load,
+    validate,
+)
+
+MARKER='<!-- airflow-resource-v1 '
+LEGACY_MARKER='<!-- airflow-connection-v1 '
+END=' -->'
+
+def gh(method, endpoint, payload=None):
+    token = os.environ.get('GH_TOKEN')
+    if token:
+        request = Request('https://api.github.com/'+endpoint,
+                          data=json.dumps(payload).encode() if payload is not None else None,
+                          method=method, headers={'Authorization':'Bearer '+token,
+                          'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',
+                          'Content-Type':'application/json'})
+        with urlopen(request,timeout=30) as response:
+            raw=response.read()
+        return json.loads(raw) if raw else None
+    command = ['gh', 'api', '--method', method, endpoint]
+    if payload is not None:
+        command += ['--input', '-']
+    result = subprocess.run(command, input=json.dumps(payload) if payload is not None else None,
+                            text=True, capture_output=True, check=False)
+    if result.returncode:
+        # Never include bodies or API error content which may reflect secrets.
+        raise RuntimeError('GitHub API request failed: '+method+' '+endpoint.split('?')[0])
+    return json.loads(result.stdout) if result.stdout.strip() else None
+
+
+def authority():
+    return json.loads((ROOT/'policies/resource-authority.json').read_text())
+
+
+def project(project_id):
+    from deployments import get_project
+    return get_project(project_id)
+
+
+
+def source(p, arguments):
+    """Read immutable Git objects; no consumer code, hooks or provider plugins run."""
+    root = os.environ.get('RESOURCE_SOURCE_REPOSITORY') or os.environ.get('CONNECTION_SOURCE_REPOSITORY')
+    if not root:
+        raise ValueError('CONNECTION_SOURCE_REPOSITORY must identify the authorized Git checkout')
+    def run(args):
+        return subprocess.run(['git','-C',root,*args],text=True,capture_output=True,check=True).stdout
+    url = run(['remote','get-url','origin']).strip()
+    allowed = ['git@github.com:'+p['repository_slug']+'.git',
+               'https://github.com/'+p['repository_slug']+'.git',
+               'https://github.com/'+p['repository_slug']]
+    if url not in allowed:
+        raise ValueError('Source checkout remote differs from authorized repository')
+    return run(arguments)
+
+
+def pages(endpoint):
+    page = 1
+    while True:
+        values = gh('GET', endpoint+('&' if '?' in endpoint else '?')+f'per_page=100&page={page}')
+        yield from values
+        if len(values) < 100:
+            break
+        page += 1
+
+
+def legacy_body(item):
+    # All request fields are required to be non-sensitive; passwords are always null.
+    value = item['request']
+    return (LEGACY_MARKER+canonical(item)+END+'\n\n'
+            f"Connection request: `{value['connection']['conn_id']}`\n\n"
+            f"Project: `{item['project_id']}`\nRepository: `{item['repository']}`\n"
+            f"Branch: `{item['branch']}`\nCommit: `{item['commit']}`\n"
+            f"Path: `{item['path']}`\nRequest SHA256: `{item['request_sha256']}`\n\n"
+            'Dependent DAGs: '+', '.join('`'+d+'`' for d in value['request']['required_by'])+'\n\n'
+            '```yaml\n'+yaml.safe_dump(value, sort_keys=True)+'```\n\n'
+            'An authorized repository administrator must comment exactly:\n\n'
+            f"`/approve {item['request_sha256']}`\n\n"
+            'Approval authorizes only this immutable request content, not project code or DB privileges. '
+            'Changes require a new request. Missing credentials or failed connectivity remain pending.\n')
+
+
+
+def kind_for_path(path):
+    if re.fullmatch(r'airflow/connections/[a-z][a-z0-9_]+\.yml',path):return 'connection'
+    for folder,kind in FOLDERS.items():
+        if re.fullmatch(r'airflow/contracts/'+folder+r'/[a-z][a-z0-9_-]+\.yml',path):return kind
+    if re.fullmatch(r'policies/security-exceptions/[a-z][a-z0-9_-]+\.yml',path):return 'security_exception'
+    raise ValueError('Unrecognized contract path')
+
+
+def git_file(p,commit,path):
+    if not re.fullmatch('[0-9a-f]{40}',commit):raise ValueError('Full immutable source commit required')
+    metadata=source(p,['ls-tree','-l',commit,'--',path]).split('\t',1)[0].split()
+    if len(metadata)!=4 or metadata[0]!='100644' or int(metadata[3])>1048576:
+        raise ValueError('Expected regular immutable source file <=1MiB')
+    return source(p,['show',commit+':'+path]).encode()
+
+
+def manager_file(commit,path):
+    if not re.fullmatch('[0-9a-f]{40}',commit):raise ValueError('Immutable manager commit required')
+    allowed=['policies/resource-authority.json','policies/runtime-images.json']
+    if path not in allowed and not re.fullmatch(r'policies/security-exceptions/[a-z][a-z0-9_-]+\.yml',path):
+        raise ValueError('Unauthorized administrative source path')
+    command=['git','-C',str(ROOT)]
+    if subprocess.run([*command,'merge-base','--is-ancestor',commit,'origin/main'],capture_output=True,check=False).returncode:
+        raise ValueError('Security requests must come from published manager main')
+    metadata=subprocess.check_output([*command,'ls-tree','-l',commit,'--',path],text=True).split('\t',1)[0].split()
+    if len(metadata)!=4 or metadata[0]!='100644' or int(metadata[3])>1048576:
+        raise ValueError('Expected regular immutable manager file')
+    return subprocess.check_output([*command,'show',commit+':'+path])
+
+
+def security_bindings(p,commit,value):
+    config=json.loads(manager_file(commit,'policies/resource-authority.json'))
+    profile=config['execution_profiles'][config['project_profiles'][p['id']]]
+    if value['security_exception']['runtime_id']!=p['runtime_id']:
+        raise ValueError('Exception runtime differs from administrative project binding')
+    image=profile['runtime_image']
+    audited=json.loads(manager_file(commit,'policies/runtime-images.json'))['images'][image]
+    return bindings('security_exception',value,None,{p['runtime_id']:{'image':image,'dependencies_sha256':audited['dependencies_sha256']}})
+
+
+def fetch_request(p,commit,path):
+    kind=kind_for_path(path)
+    content=manager_file(commit,path) if kind=='security_exception' else git_file(p,commit,path)
+    if len(content)>32768:raise ValueError('Contract exceeds32KiB')
+    value=load(content.decode())
+    errors=validate(kind,value,Path(path).name,p['id'],manager=kind=='security_exception')
+    if errors:raise ValueError('; '.join(errors))
+    return value
+
+
+def envelope(p,commit,path,value,*,resolved=None):
+    kind=kind_for_path(path)
+    resolved=resolved if resolved is not None else (security_bindings(p,commit,value) if kind=='security_exception' else bindings(kind,value,lambda f:git_file(p,commit,f)))
+    return {'kind':kind,'id':identity(kind,value),'project_id':p['id'],
+        'repository':authority()['repository'] if kind=='security_exception' else p['repository_slug'],
+        'branch':'main' if kind=='security_exception' else p['branch'],'commit':commit,'path':path,
+        'request_sha256':fingerprint(kind,value,resolved),'request':value,'bindings':resolved}
+
+
+def normalized(item):
+    if 'kind' in item:return item
+    return item|{'kind':'connection','id':item['request']['connection']['conn_id'],'bindings':{}}
+
+
+def risk_notes(item):
+    kind=item['kind']
+    notes={'connection':'Credentials resolve only from the approved Secrets Backend; connectivity does not isolate arbitrary code.',
+        'runtime':'Only immutable audited images/locks can be activated; runtime drift blocks execution.',
+        'resource':'CPU/RAM scope is the execution container. Shared workers have aggregate limits, never exclusive per-project reservations.',
+        'access':'Approval requires effective network/storage controls. Unenforceable access remains pending or isolated preview only.',
+        'security_exception':'Temporary exact artifact/runtime/environment scope. Expiry/rejection blocks new execution; resources/data are not deleted.'}
+    return notes[kind]
+
+
+def body_v1(item):
+    if 'kind' not in item:return legacy_body(item)
+    value=item['request']
+    effective=dict(value[item['kind']])
+    if item['kind']=='connection':
+        effective['implied_network_access']={'host':effective['host'],'port':effective['port'],'protocol':'tcp'}
+    # Differences are captured in the immutable envelope, not recomputed on comment handling.
+    text=(MARKER+canonical(item)+END+'\n\n'
+        f"Resource request: **{item['kind']} / {item['id']}**\n\n"
+        f"Project: `{item['project_id']}`\nRepository: `{item['repository']}`\nBranch: `{item['branch']}`\n"
+        f"Commit: `{item['commit']}`\nPath: `{item['path']}`\nRequest SHA256: `{item['request_sha256']}`\n\n"
+        'Dependent DAGs: '+', '.join('`'+d+'`' for d in value['request']['required_by'])+'\n\n'
+        'Configuration requested (all fields):\n```yaml\n'+yaml.safe_dump(value,sort_keys=True)+'```\n\n'
+        'Effective configuration and resolved artifacts:\n```json\n'+json.dumps({'configuration':effective,'bindings':item.get('bindings',{})},sort_keys=True,indent=2)+'\n```\n\n'
+        'Differences from last authorized content:\n```json\n'+json.dumps(item.get('differences',{'before':None,'after':effective}),sort_keys=True,indent=2)+'\n```\n\n'
+        'Risks and enforcement: '+risk_notes(item)+'\n\n'
+        f"Approve: `/approve {item['request_sha256']}`\n\nReject or revoke: `/reject {item['request_sha256']}`\n\n"
+        'Only an unedited comment by an authorized human repository administrator is valid. '
+        'Closing an issue is not approval. Approval of a resource does not approve consumer code.\n')
+    return text
+
+
+def body_expanded(item):
+    if item.get('display_version')!=2:return body_v1(item)
+    contract=item['request']
+    text=(MARKER+canonical(item)+END+'\n\n'
+        f"Pedido: **{item['kind']} / {item['id']}**\n\n"
+        f"Projeto: `{item['project_id']}` · Repositório: `{item['repository']}` · Branch: `{item['branch']}`\n\n"
+        f"Commit: `{item['commit']}`\nFicheiro: `{item['path']}`\nHash do pedido: `{item['request_sha256']}`\n\n"
+        'DAGs dependentes: '+', '.join('`'+d+'`' for d in contract['request']['required_by'])+'\n\n'
+        '**Contrato proposto**\n```yaml\n'+yaml.safe_dump(contract,sort_keys=False)+'```\n\n')
+    resolved=item.get('bindings',{})
+    if resolved:
+        text+='**Valores adicionais resolvidos pelo manager**\n\n'
+        for field,value in resolved.items():
+            text+='- '+html.escape(field)+': <code>'+html.escape(json.dumps(value,sort_keys=True))+'</code>\n'
+        text+='\n'
+    if item['kind']=='connection':
+        c=contract['connection']
+        text+=f"Acesso de rede incluído neste pedido: TCP para `{c['host']}:{c['port']}`.\n\n"
+    difference=item.get('differences',{})
+    before=difference.get('before');after=difference.get('after',contract[item['kind']])
+    text+='**Alterações**\n\n'
+    if before is None:text+='Novo recurso; ainda sem configuração aprovada anterior.\n\n'
+    else:
+        changed=[key for key in sorted(set(before)|set(after)) if before.get(key)!=after.get(key)]
+        if not changed:text+='Sem alterações à configuração aprovada.\n\n'
+        else:
+            text+='| Campo | Anterior | Proposto |\n|---|---|---|\n'
+            def cell(value):return '<code>'+html.escape(json.dumps(value,ensure_ascii=False)).replace('|','&#124;')+'</code>'
+            for key in changed:text+='| '+html.escape(key)+' | '+cell(before.get(key))+' | '+cell(after.get(key))+' |\n'
+            text+='\n'
+    text+='**Riscos e controlos:** '+risk_notes(item)+'\n\n'
+    text+=f"Aprovar: `/approve {item['request_sha256']}`\n\nRejeitar ou revogar: `/reject {item['request_sha256']}`\n\n"
+    text+='Aprovação apenas por administrador autorizado, para este conteúdo imutável. Fechar o issue não equivale a aprovar. O contrato de origem está no Git; este issue é gerado automaticamente.\n'
+    return text
+
+
+def body(item):
+    if item.get('display_version')!=4:return body_expanded(item)
+    # The issue shows only the source contract. Provenance is minimal hidden
+    # metadata; resolved artifacts/differences/risks belong to the approval PR.
+    descriptor={key:value for key,value in item.items() if key not in ['request','differences']}
+    return MARKER+canonical(descriptor)+END+'\n\n```yaml\n'+yaml.safe_dump(item['request'],sort_keys=True)+'```\n'
+
+
+def marker_item(issue):
+    raw=issue.get('body') or ''
+    marker=next((m for m in [MARKER,LEGACY_MARKER] if raw.startswith(m)),None)
+    if marker is None:raise ValueError('Not a resource request issue')
+    value=json.loads(raw[len(marker):raw.index(END)])
+    if value.get('display_version') in [2,4]:
+        block=raw.split('```yaml\n',1)[1].split('```',1)[0]
+        requested=load(block)
+        if 'request' in value and value['request']!=requested:
+            raise ValueError('Displayed contract differs from immutable metadata')
+        value['request']=requested
+    if raw!=body(value):raise ValueError('Issue integrity check failed')
+    return value
+
+
+def decode_issue(issue):
+    original=marker_item(issue)
+    item=normalized(original)
+    p=project(item['project_id'])
+    repository=authority()['repository'] if item['kind']=='security_exception' else p['repository_slug']
+    branch='main' if item['kind']=='security_exception' else p['branch']
+    if item['repository']!=repository or item['branch']!=branch:
+        raise ValueError('Unauthorized request repository/branch')
+    value=fetch_request(p,item['commit'],item['path'])
+    resolved=security_bindings(p,item['commit'],value) if item['kind']=='security_exception' else bindings(item['kind'],value,lambda f:git_file(p,item['commit'],f))
+    if value!=item['request'] or resolved!=item['bindings'] or fingerprint(item['kind'],value,resolved)!=item['request_sha256']:
+        raise ValueError('Immutable source/bindings differ from issue')
+    return item
+
+
+def find_issue(item):
+    item=normalized(item)
+    for issue in pages(f"repos/{authority()['repository']}/issues?state=all"):
+        if 'pull_request' in issue:continue
+        raw=issue.get('body') or ''
+        if not any(raw.startswith(m) for m in [MARKER,LEGACY_MARKER]):continue
+        existing=normalized(marker_item(issue))
+        if all(existing.get(k)==item.get(k) for k in ['kind','id','project_id','repository','branch','request_sha256']):
+            return issue
+    return None
+
+
+def find_pending_issue(item):
+    # Wording/localization updates can reuse an unapproved request issue. A
+    # previously authorized immutable request is never rewritten by this path.
+    from approval_registry import approved_decision
+    for issue in pages(f"repos/{authority()['repository']}/issues?state=open"):
+        raw=issue.get('body') or ''
+        if 'pull_request' in issue or not any(raw.startswith(m) for m in [MARKER,LEGACY_MARKER]):continue
+        previous=normalized(marker_item(issue))
+        if all(previous.get(k)==item.get(k) for k in ['kind','id','project_id','repository','branch']) and approved_decision(previous) is None:
+            return issue
+    return None
+
+
+def decision_comment(issue,item,comments,permission):
+    for comment in reversed(comments):
+        match=re.fullmatch(r'/(approve|reject) ([0-9a-f]{64})',comment['body'].strip())
+        if not match or match[2]!=item['request_sha256']:continue
+        user=comment['user']
+        if user.get('type')!='User' or user['login'] not in authority()['administrators']:continue
+        if comment.get('created_at')!=comment.get('updated_at') or permission(user['login'])!='admin':continue
+        return {'decision':match[1],'approved_by':user['login'],'comment_id':comment['id'],
+            'request_sha256':item['request_sha256'],'approved_at':comment['created_at']}
+    return None
+
+
+def approved_comment(issue,item,comments,permission):
+    record=decision_comment(issue,item,comments,permission)
+    return record if record and record['decision']=='approve' else None
+
+
+def decision(issue,item):
+    # The administrator's merged authorization PR is the only effective grant.
+    # /approve on an issue requests a PR; it never provisions resources directly.
+    from approval_registry import approved_decision
+    return approved_decision(item)
+
+
+def approval(issue,item):
+    record=decision(issue,item)
+    return record if record and record['decision']=='approve' else None
+
+
+def publish(p,commit):
+    if not re.fullmatch('[0-9a-f]{40}',commit):raise ValueError('Full immutable source commit required')
+    if commit not in source(p,['rev-list','origin/'+p['branch']]).splitlines():
+        raise ValueError('Commit must belong to authorized branch')
+    tree=source(p,['ls-tree','-r','--name-only',commit,'--','airflow/contracts/','airflow/connections/']).splitlines()
+    found={}
+    for path in tree:
+        if path.endswith('/.gitkeep'):continue
+        value=fetch_request(p,commit,path)
+        item=envelope(p,commit,path,value)
+        key=(item['kind'],item['id'])
+        if key in found:
+            if found[key]['request_sha256']!=item['request_sha256']:raise ValueError('Conflicting contract aliases')
+            continue
+        found[key]=item
+    # Administrative exceptions originate only from published manager main.
+    manager_commit=subprocess.check_output(['git','-C',str(ROOT),'rev-parse','origin/main'],text=True).strip()
+    manager_paths=subprocess.check_output(['git','-C',str(ROOT),'ls-tree','-r','--name-only',manager_commit,'--','policies/security-exceptions/'],text=True).splitlines()
+    for path in manager_paths:
+        if path.endswith('/.gitkeep'):continue
+        value=load(manager_file(manager_commit,path).decode())
+        if value.get('request',{}).get('project_id')!=p['id']:continue
+        value=fetch_request(p,manager_commit,path)
+        item=envelope(p,manager_commit,path,value)
+        found[(item['kind'],item['id'])]=item
+    result=[]
+    for item in found.values():
+        scan=subprocess.run(['gitleaks','stdin','--redact','--no-banner'],input=canonical(item),text=True,capture_output=True,check=False)
+        if scan.returncode:raise ValueError('Secret scan failed; contract must not be published')
+        catalog=ROOT/'policies/catalogs'/(item['kind']+'.json')
+        before=json.loads(catalog.read_text()).get('resources',{}).get(item['project_id']+':'+item['id'],{}) if catalog.exists() else {}
+        item['differences']={'before':before.get('configuration'),'after':item['request'][item['kind']]}
+        item['display_version']=4
+        issue=find_issue(item)
+        if issue is None:issue=find_pending_issue(item)
+        title=f"[{item['kind']}] {p['id']} / {item['id']} / {item['request_sha256'][:12]}"
+        if issue is None:
+            issue=gh('POST',f"repos/{authority()['repository']}/issues",{'title':title,'body':body(item),'milestone':1})
+        elif marker_item(issue).get('display_version')!=4 or marker_item(issue)['request_sha256']!=item['request_sha256']:
+            # Path-only migration preserves original hash, issue and prior decisions.
+            issue=gh('PATCH',f"repos/{authority()['repository']}/issues/{issue['number']}",{'title':title,'body':body(item),'milestone':1})
+        result.append({'kind':item['kind'],'id':item['id'],'issue':issue['number'],'request_sha256':item['request_sha256'],'url':issue['html_url']})
+    return result
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--project-id',required=True)
+    parser.add_argument('--commit',required=True)
+    args=parser.parse_args()
+    print(json.dumps(publish(project(args.project_id),args.commit),indent=2))

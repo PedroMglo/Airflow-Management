@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "projects": {
+    "casa-inteligente": {
+      "git_conn_id": "casa_inteligente_git",
+      "runtime": "/opt/airflow/runtimes/casa-inteligente",
+      "dlt_runtime": "/opt/airflow/runtimes/casa-inteligente-dlt",
+      "dlt_state_dir": "/opt/airflow/project-state/casa-inteligente",
+      "dlt_pool": "casa_inteligente_dlt",
+      "components": [
+        "airflow",
+        "dlt",
+        "dbt",
+        "openlineage"
+      ],
+      "runtime_id": "casa-inteligente-py312-v1",
+      "allowed_connections": [
+        "casa_inteligente_test_raw",
+        "casa_inteligente_test_dbt"
+      ],
+      "allowed_pools": [
+        "casa_inteligente_dlt",
+        "casa_inteligente_tasks"
+      ],
+      "max_state_mib": 512,
+      "max_artifact_retention_days": 30,
+      "max_active_runs": 1,
+      "max_task_seconds": 600,
+      "artifact_dir": "/opt/airflow/artifacts/casa-inteligente",
+      "source_key_secret": "CASA_INTELIGENTE_SOURCE_READ_KEY"
+    }
+  }
+}
