@@ -1,0 +1,23 @@
+{
+  "status": "PASS",
+  "backend": "Marquez 0.50.0",
+  "official_api": "https://marquezproject.ai/docs/api/get-lineage/",
+  "graph_nodes": 18,
+  "graph_edges": 18,
+  "source_to_mart_path": [
+    "dataset:synthetic://casa-inteligente/conformance:energy_readings",
+    "job:data-platform-conformance:casa-inteligente.energy.conformance.ingestion.load_readings.casa_inteligente_synthetic_energy",
+    "dataset:postgres://postgres:5432:casa_inteligente_conformance.raw.energy_readings",
+    "job:data-platform-conformance:casa-inteligente.energy.conformance.transformation.run_models.casa_inteligente_conformance.staging.casa_inteligente.stg_energy_readings",
+    "dataset:postgres://postgres:5432:casa_inteligente_conformance.staging.stg_energy_readings",
+    "job:data-platform-conformance:casa-inteligente.energy.conformance.transformation.run_models.casa_inteligente_conformance.intermediate.casa_inteligente.int_energy_intervals",
+    "dataset:postgres://postgres:5432:casa_inteligente_conformance.intermediate.int_energy_intervals",
+    "job:data-platform-conformance:casa-inteligente.energy.conformance.transformation.run_models.casa_inteligente_conformance.marts.casa_inteligente.energy_daily",
+    "dataset:postgres://postgres:5432:casa_inteligente_conformance.marts.energy_daily"
+  ],
+  "canonical_postgres_namespace": "postgres://postgres:5432",
+  "dataset_count": 4,
+  "ui_endpoint": "http://127.0.0.1:18730",
+  "ui_render_verified": false,
+  "ui_limitation": "Desktop session locked; Chrome automation executable unavailable. Graph verified through native backend API."
+}

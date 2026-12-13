@@ -82,12 +82,14 @@ Não ativar DBT_ALLOW_EXPERIMENTAL_ADAPTERS: o PostgreSQL de dbt 2.0.19 é exper
 
 ## Rollback
 
-`./scripts/rollback.sh SHA_GESTOR_ANTERIOR` repõe um recibo validado com catálogo,
-configuração e imagem anteriores; não apaga volumes, DAG history, logs ou dados.
-Exige drenar primeiro; atualizar o catálogo em Git por revert antes da promoção
-seguinte. Conservar commits dos consumidores e imagens enquanto usados por reruns.
-Uma versão antiga com schema incompatível exige o procedimento de recuperação,
-não apenas o script. Nunca force-push, `down -v`, prune ou restart do PostgreSQL.
+Propor um PR que reponha o `commit_sha` previamente aprovado no manifesto
+`projects/<project_id>.json`. Após merge, o workflow GitOps valida a associação
+código/runtime/recursos e aguarda drain antes da promoção. Conservar commits e
+imagens enquanto necessários a execuções anteriores. Os scripts manuais antigos
+não são o procedimento de rollback; ver [o fluxo vigente](docs/GITOPS-DEPLOYMENT.md).
+O rollback de código não reverte dados, schemas ou checkpoints. Uma versão antiga
+incompatível exige um plano de recuperação próprio. Nunca force-push, `down -v`,
+prune ou restart do PostgreSQL para fazer rollback de código.
 
 ## Secrets, renovação e backup
 
@@ -95,8 +97,27 @@ Ficheiros montados read-only em `/run/airflow-secrets`; o entrypoint lê-os em
 runtime, sem valores em Dockerfile/Compose/Git. Connections Git usam o backend
 oficial LocalFilesystemBackend. A configuração versionada contém referências,
 não credenciais. O perfil dbt é apenas template; não concede permissões de negócio.
-Nesta fase usa-se a identidade técnica de metadados para validação de conectividade,
-sem modelos. Projetos futuros recebem identidade/destino próprios antes de correr.
+O workload sintético usa Connections e roles próprias de raw/dbt, sem acesso aos
+metadados Airflow. Projetos futuros recebem identidades/destinos próprios antes
+de executar dados; aprovar uma Connection não concede privilégios PostgreSQL.
+
+### Recuperação local de metadados verificada
+
+`docs/evidence/METADATA-RESTORE.json` regista o teste real de 13-12-2026:
+`pg_dump --format=custom --no-owner --no-acl --serializable-deferrable` com mTLS
+e a role de cada base, arquivos privados 0600 em `.local/backups/<timestamp>/`,
+listagem nativa `pg_restore --list` e restauro com `--exit-on-error` em bases novas
+de uma fixture PostgreSQL 18.7 sem rede. A fixture usa a imagem instalada por
+digest, UID postgres, capabilities removidas, rootfs readonly, tmpfs e limites;
+não monta credenciais nem bases ativas. Usar o socket padrão da imagem durante
+o bootstrap. Os dumps entram por stdin de `docker exec -i`, não por um mount do
+diretório de secrets. A fixture foi parada após confronto das contagens.
+
+O restauro não certifica owners/GRANTs originais nem a recuperação de secrets,
+certificados, estado dlt ou dados de consumidores. Esses elementos exigem o seu
+procedimento e identidade próprios. Os arquivos permanecem no disco interno,
+retidos para revisão da recuperação, sem eliminação automática; não certificam
+proteção contra perda do NVMe. Nunca restaurar por cima de uma base ativa.
 
 Renovar o certificado de cliente antes de 365 dias, emitido pela CA já existente;
 validar CN=airflow_metadata e cadeia, substituir apenas os ficheiros desta aplicação
