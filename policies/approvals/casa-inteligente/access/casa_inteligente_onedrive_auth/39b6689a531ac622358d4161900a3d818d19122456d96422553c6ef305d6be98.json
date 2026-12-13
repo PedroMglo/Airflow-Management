@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "conformance",
+  "id": "casa_inteligente_onedrive_auth",
+  "issue_number": 47,
+  "kind": "access",
+  "project_id": "casa-inteligente",
+  "request_sha256": "39b6689a531ac622358d4161900a3d818d19122456d96422553c6ef305d6be98",
+  "source": {
+    "branch": "airflow",
+    "commit_sha": "fa5a03d992630d7f75443b52abe998e26cd4db14",
+    "path": "airflow/contracts/access/casa_inteligente_onedrive_auth.yml",
+    "repository": "PedroMglo/home-infrastructure"
+  }
+}
