@@ -9,8 +9,8 @@ da plataforma e pelos Projects Engineering e Operations.
 Consultar [o plano e critérios de aceitação](docs/EXECUTION-PLAN.md),
 [contrato v1](contracts/v1/CONTRACT.md), [templates](templates/project/README.md)
 e [evidências](docs/evidence/). Infraestrutura saudável não significa readiness
-concluída: a referência live e os testes de promoção/rollback continuam em
-validação. As autorizações dos oito recursos sintéticos foram provisionadas e
+concluída. A referência live e a promoção/rollback passaram; consultar
+[o relatório de readiness e os limites de produção](docs/READINESS.md). As autorizações dos oito recursos sintéticos foram provisionadas e
 verificadas pelo fluxo Issue → PR → merge → reconciliação.
 
 ## Arquitetura
