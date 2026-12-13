@@ -209,18 +209,33 @@ jobs:
           if not base['protected']:raise SystemExit('Protected main required')
           parent=base['commit']['sha']
           ancestor=subprocess.check_output(['git','merge-base',source,'origin/main'],text=True).strip()
-          if ancestor!=parent:raise SystemExit('Source must include current protected main')
+          # Preserve concurrent data-only authorizations merged by another
+          # authorized operator. Any concurrent code/policy change still fails.
+          if subprocess.check_output(['git','rev-parse','origin/main'],text=True).strip()!=parent:
+              raise SystemExit('Main advanced after checkout; retry with a fresh checkout')
+          carried=[]
+          if ancestor!=parent:
+              changed=subprocess.check_output(['git','diff','--name-status','--no-renames',ancestor,parent],text=True).splitlines()
+              source_paths=set(subprocess.check_output(['git','diff','--name-only',ancestor,source],text=True).splitlines())
+              for line in changed:
+                  status,path=line.split('\t')
+                  if status!='A' or not re.fullmatch(r'policies/approvals/[a-z0-9_-]+/(?:connection|runtime|resource|access|security_exception)/[a-z0-9_-]+/[a-f0-9]{64}\.json',path) or path in source_paths:
+                      raise SystemExit('Concurrent change requires explicit source integration')
+                  blob=subprocess.check_output(['git','ls-tree',parent,'--',path],text=True).strip().split()
+                  if len(blob)!=4 or blob[0]!='100644' or blob[1]!='blob':raise SystemExit('Plain approval data required')
+                  carried.append({'path':path,'mode':'100644','type':'blob','sha':blob[2]})
           runs=api('GET','actions/workflows/validate.yml/runs?head_sha='+source+'&event=push&status=success')['workflow_runs']
           if not any(r['head_sha']==source and r['conclusion']=='success' for r in runs):raise SystemExit('Existing successful source CI required')
           tree=api('GET','git/commits/'+source)['tree']['sha']
+          if carried:tree=api('POST','git/trees',{'base_tree':tree,'tree':carried})['sha']
           value=api('POST','git/commits',{'message':'Publish validated GitOps deployment tree','tree':tree,'parents':[parent]})
           if not value['verification']['verified']:raise SystemExit('GitHub did not verify its App commit')
           branch='goal-verified/gitops-'+source[:12]
           api('POST','git/refs',{'ref':'refs/heads/'+branch,'sha':value['sha']})
           pr=api('POST','pulls',{'title':'Apply validated immutable GitOps deployments','head':branch,'base':'main',
-              'body':'Publishes exactly the validated tree of '+source+' using a verified GitHub App commit. Supersedes #40. No local signing key or weakened branch protection. Owner authorized goal-scoped integrations.'})
+              'body':'Publica a árvore validada de '+source+' e preserva '+str(len(carried))+' autorizações de dados já integradas na main. CI obrigatório e proteções permanecem ativos. Integração autorizada no âmbito do goal.'})
           api('POST','actions/workflows/validate.yml/dispatches',{'ref':branch,'inputs':{'mode':'validate'}})
-          print(json.dumps({'pull_request':pr['number'],'url':pr['html_url'],'verified_commit':value['sha'],'tree':tree}))
+          print(json.dumps({'pull_request':pr['number'],'url':pr['html_url'],'verified_commit':value['sha'],'tree':tree,'carried_approvals':len(carried)}))
           PYCODE
   platform-required:
     if: always()
