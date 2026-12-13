@@ -25,7 +25,7 @@ def capture(folder):
         value={'image':info['Image'],'entrypoint':cfg['Entrypoint'],'command':cfg['Cmd'],'user':cfg['User'],
             'working_dir':cfg['WorkingDir'],'hostname':cfg['Hostname'],'environment':cfg['Env'],
             'restart':'unless-stopped','cap_drop':host.get('CapDrop') or [],'security_opt':host.get('SecurityOpt') or [],
-            'read_only':host.get('ReadonlyRootfs',False),
+            'read_only':host.get('ReadonlyRootfs',False),'init':bool(host.get('Init')),
             'mem_limit':host['Memory'],'cpus':host['NanoCpus']/1e9,'pids_limit':host['PidsLimit'],
             'logging':{'driver':host['LogConfig']['Type'],'options':host['LogConfig']['Config']},
             'volumes':[],'networks':{}}

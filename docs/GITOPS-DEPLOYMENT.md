@@ -54,5 +54,13 @@ mantêm o pedido pendente.
 Em 13-12-2026 o proprietário autorizou os commits locais desta missão sem
 assinatura e delegou a integração dos PRs necessários até à conclusão do goal.
 Usa-se uma opção por commit, preservando hooks e configuração global. A main
-mantém a proteção e os commits verificados através do squash nativo do GitHub.
+mantém a proteção de assinaturas. A publicação pela GitHub App conserva a árvore
+exata que passou o CI e cria um commit verificado, integrado por PR com os checks
+obrigatórios; não se altera a configuração global de assinaturas.
 Esta delegação não amplia exceções de segurança nem o âmbito para dados reais.
+
+Os componentes Airflow usam `init: true` do Docker Compose para recolher processos
+filhos órfãos. O diagnóstico de 13-12 encontrou 252 processos zombie no DAG
+processor e 254/256 entradas no cgroup, impedindo os health checks. A correção
+mantém o limite de processos e é aplicada pelo rollout normal após drain. Os
+snapshots preservam também esta opção para recuperação.
