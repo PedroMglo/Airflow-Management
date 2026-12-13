@@ -51,7 +51,8 @@ não reportou diferenças, preservando IDs. Evidência:
 `docs/evidence/ISSUE-ORGANIZATION.json`; testes de classificação e lifecycle em
 `tests/test_issue_organization.py`.
 
-O workflow está preparado na branch de trabalho. A sua execução automática só
-fica ativa após merge revisto em main; não confundir a reorganização já aplicada
-com essa ativação. Falha de autenticação/API falha o job e deixa o estado
+O workflow foi ativado pelo merge do PR #16 e executou automaticamente com
+sucesso na main protegida. Os PRs de autorização #23/#24 entraram no Operations;
+os issues #6/#7 foram encerrados pelo provisionamento validado, preservando as
+referências e o histórico. Falha de autenticação/API falha o job e deixa o estado
 anterior; uma reconciliação posterior retoma sem aprovar recursos.

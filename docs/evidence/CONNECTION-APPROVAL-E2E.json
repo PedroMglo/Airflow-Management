@@ -1,0 +1,63 @@
+{
+  "recorded_at": "2026-12-13T04:52:03.046544+00:00",
+  "environment": "conformance",
+  "project_id": "casa-inteligente",
+  "status": "PASS",
+  "checks": [
+    {
+      "issue_number": 6,
+      "issue_url": "https://github.com/PedroMglo/Airflow-Management/issues/6",
+      "authorization_pr": 23,
+      "expected": "Administrator merge -> official backend/provider verifies worker connectivity -> issue closes automatically",
+      "observed_status": "VERIFIED",
+      "connectivity": "PASS",
+      "issue_state": "closed",
+      "closed_by": "github-actions[bot]",
+      "receipt_comment_ids": [
+        7666222488
+      ],
+      "request_sha256": "fdc8aad763611f73c68f2078d722cddaa450aed2afe2cfc3039bb7f801b1979c",
+      "authorization_source": "protected-main-authorization-pr",
+      "approved_by": "PedroMglo",
+      "merge_commit": "79d745b594e3494e9f9b226b69375f2fb7c35bba",
+      "verified_at": "2026-12-13T04:50:17.532847+00:00",
+      "status": "PASS"
+    },
+    {
+      "issue_number": 7,
+      "issue_url": "https://github.com/PedroMglo/Airflow-Management/issues/7",
+      "authorization_pr": 24,
+      "expected": "Administrator merge -> official backend/provider verifies worker connectivity -> issue closes automatically",
+      "observed_status": "VERIFIED",
+      "connectivity": "PASS",
+      "issue_state": "closed",
+      "closed_by": "github-actions[bot]",
+      "receipt_comment_ids": [
+        7666223270
+      ],
+      "request_sha256": "85e0af24e10c2d0081006334282e5b77db101545cc7068429f7fb73132358087",
+      "authorization_source": "protected-main-authorization-pr",
+      "approved_by": "PedroMglo",
+      "merge_commit": "f02dd101933d14cca2d348bd83bd7f02e1bb9164",
+      "verified_at": "2026-12-13T04:50:17.532847+00:00",
+      "status": "PASS"
+    }
+  ],
+  "native_reconciliation_run": "https://github.com/PedroMglo/Airflow-Management/actions/runs/49068488350",
+  "dag": {
+    "dag_id": "casa-inteligente.energy.conformance",
+    "bundle_version": "4b5c27304fafd74237c21a5949922ddc54c40549",
+    "is_paused": true,
+    "pending_tags": [
+      "access:pending",
+      "resources:pending",
+      "runtimes:pending"
+    ]
+  },
+  "limits": [
+    "Only the two synthetic PostgreSQL Connection requests were authorized and verified.",
+    "Remaining runtime/resource/access requests still block the DAG.",
+    "CI admission for bot PRs required manual API approval in this first test; automation fix awaits administrator merge.",
+    "Full consumer deployment, all five lifecycle contracts and production readiness are not established by this test."
+  ]
+}
