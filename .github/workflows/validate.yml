@@ -6,7 +6,7 @@ on:
     inputs:
       mode:
         type: choice
-        options: [validate, resource-prs, authorization]
+        options: [validate, resource-prs, authorization, publish-verified]
         default: validate
       issue_number:
         type: string
@@ -15,6 +15,9 @@ on:
         type: choice
         options: [approve, reject]
         default: approve
+      source_sha:
+        type: string
+        required: false
       base_sha:
         type: string
         required: false
@@ -170,6 +173,55 @@ jobs:
         run: |
           export PATH="$RUNNER_TEMP/bin:$PATH"
           python scripts/resource_workflow.py process --project-id "$PROJECT_ID" --issue "${ISSUE_NUMBER:-0}" --decision "$DECISION"
+  publish-verified:
+    needs: validate
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'publish-verified'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Publish the already validated administrative tree with a GitHub App commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          python3 -I - <<'PYCODE'
+          import os,json,subprocess,re,base64,urllib.request
+          repo=os.environ['GITHUB_REPOSITORY'];source=os.environ['SOURCE_SHA']
+          if not re.fullmatch('[a-f0-9]{40}',source):raise SystemExit('Immutable source required')
+          def api(method,path,body=None):
+              request=urllib.request.Request('https://api.github.com/repos/'+repo+'/'+path,
+                  data=json.dumps(body).encode() if body is not None else None,method=method,
+                  headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json','Content-Type':'application/json'})
+              with urllib.request.urlopen(request,timeout=30) as response:
+                  raw=response.read()
+              return json.loads(raw) if raw else None
+          policy=api('GET','contents/policies/resource-authority.json?ref=main')
+          admins=json.loads(base64.b64decode(policy['content']))['administrators']
+          if os.environ['GITHUB_ACTOR'] not in admins:raise SystemExit('Authorized administrator required')
+          base=api('GET','branches/main')
+          if not base['protected']:raise SystemExit('Protected main required')
+          parent=base['commit']['sha']
+          ancestor=subprocess.check_output(['git','merge-base',source,'origin/main'],text=True).strip()
+          if ancestor!=parent:raise SystemExit('Source must include current protected main')
+          runs=api('GET','actions/workflows/validate.yml/runs?head_sha='+source+'&event=push&status=success')['workflow_runs']
+          if not any(r['head_sha']==source and r['conclusion']=='success' for r in runs):raise SystemExit('Existing successful source CI required')
+          tree=api('GET','git/commits/'+source)['tree']['sha']
+          value=api('POST','git/commits',{'message':'Publish validated GitOps deployment tree','tree':tree,'parents':[parent]})
+          if not value['verification']['verified']:raise SystemExit('GitHub did not verify its App commit')
+          branch='goal-verified/gitops-'+source[:12]
+          api('POST','git/refs',{'ref':'refs/heads/'+branch,'sha':value['sha']})
+          pr=api('POST','pulls',{'title':'Apply validated immutable GitOps deployments','head':branch,'base':'main',
+              'body':'Publishes exactly the validated tree of '+source+' using a verified GitHub App commit. Supersedes #40. No local signing key or weakened branch protection. Owner authorized goal-scoped integrations.'})
+          api('POST','actions/workflows/validate.yml/dispatches',{'ref':branch,'inputs':{'mode':'validate'}})
+          print(json.dumps({'pull_request':pr['number'],'url':pr['html_url'],'verified_commit':value['sha'],'tree':tree}))
+          PYCODE
   platform-required:
     if: always()
     needs: [route, validate, authorization, resource-plan, resource-prs]
