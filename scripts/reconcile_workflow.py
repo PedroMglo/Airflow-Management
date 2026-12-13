@@ -25,6 +25,22 @@ def command(*args):
     return subprocess.check_output(list(args),text=True,stderr=subprocess.PIPE).strip()
 
 
+def admission_state(states,project_id):
+    fields=['status','request_sha256','expires_at','verified_until','worker_hostname','worker_boot_id','network_namespace']
+    return {key:{field:value.get(field) for field in fields} for key,value in states.get('resources',{}).items()
+        if value['project_id']==project_id}
+
+
+def refresh_bundle_ui(project_id):
+    # Immutable bundle contents can be unchanged when administrative grants
+    # change. Use the supported CLI to reapply policies to serialized DAGs.
+    ids=command('docker','ps','--filter','label=com.docker.compose.project=airflow-management',
+        '--filter','label=com.docker.compose.service=dag-processor','--format','{{.ID}}').splitlines()
+    if len(ids)!=1:raise RuntimeError('Expected one DAG processor for native reserialization')
+    subprocess.run(['docker','exec',ids[0],'airflow','dags','reserialize','-B',project_id],
+        check=True,capture_output=True,timeout=120)
+
+
 def reviewed_main():
     repo=authority()['repository']
     branch=gh('GET',f'repos/{repo}/branches/main')
@@ -114,9 +130,11 @@ def run(dry_run=False):
                         reconcile(p['id'],effective['commit'],old_source,effective_project=effective)
                     reports.append({'project_id':p['id'],'status':'DEFERRED_DRAIN',
                         'effective_commit':effective['commit'],'desired_commit':p['commit']});continue
+        before=admission_state(current_states(),p['id'])
         states=reconcile(p['id'],p['commit'],source)
         states.setdefault('projects',{})[p['id']]={'enabled':True,'manager_commit':revision}
         atomic_json(CATALOG,states)
+        if before!=admission_state(states,p['id']):refresh_bundle_ui(p['id'])
         reports.append({'project_id':p['id'],'resources':{key:value['status'] for key,value in states['resources'].items() if value['project_id']==p['id']}})
     if not dry_run:
         gh('POST',f"repos/{authority()['repository']}/actions/workflows/issue-organization.yml/dispatches",{'ref':'main'})
