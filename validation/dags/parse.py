@@ -20,7 +20,9 @@ try:
     dags=json.loads(Path('/tmp/dags.json').read_text())
     errors=json.loads(Path('/tmp/import-errors.json').read_text())
 except (ValueError,OSError) as exc:
-    print(json.dumps({'status':'FAIL','reason':str(exc)}));raise SystemExit(1)
+    print(json.dumps({'status':'FAIL','reason':str(exc),
+        'listing':Path('/tmp/dags.json').read_text()[-2000:],
+        'errors':Path('/tmp/import-errors.json').read_text()[-2000:]}));raise SystemExit(1)
 status='PASS' if dags and not errors and sys.argv[1:] == ['0','0'] else 'FAIL'
 print(json.dumps({'status':status,'dags':dags,'import_errors':errors}))
 raise SystemExit(status=='FAIL')
@@ -31,7 +33,7 @@ PYCODE
 def parse(project,image):
     command=['docker','run','--rm','--network','none','--read-only',
              '--tmpfs','/tmp:rw,size=512m','--cap-drop','ALL','--security-opt','no-new-privileges',
-             '--memory','1g','--cpus','2','--pids-limit','128','--user','50000:0','--entrypoint','bash',
+             '--memory','1g','--cpus','2','--pids-limit','128','--user','1000:0','--entrypoint','bash',
              '-v',str(Path(project).resolve())+':/candidate:ro,z']
     settings={'AIRFLOW_HOME':'/tmp/airflow','AIRFLOW__DATABASE__SQL_ALCHEMY_CONN':'sqlite:////tmp/validate.db',
               'AIRFLOW__CORE__LOAD_EXAMPLES':'false','AIRFLOW__CORE__DAG_IGNORE_FILE_SYNTAX':'glob',

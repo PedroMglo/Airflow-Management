@@ -30,7 +30,8 @@ O snapshot de recuperação é construído da configuração efetivamente observ
 no Docker, incluindo readonly rootfs, tmpfs, limites, redes e volumes externos.
 Pode conter informação privada do ambiente: fica local, com acesso 0600, sem
 upload para Actions, Git ou logs. Um rollout falhado restaura a configuração
-anterior e deixa os DAGs pausados para revisão. Não faz rollback de dados,+schemas ou checkpoints. O rollback administrativo normal é um PR que repõe
+anterior e deixa os DAGs pausados para revisão. Não faz rollback de dados,
+schemas ou checkpoints. O rollback administrativo normal é um PR que repõe
 o commit aprovado no manifesto; snapshots são recuperação técnica, não uma
 segunda fonte de verdade. Não executar os antigos scripts manuais sobre uma
 base ativa; `gitops_deploy.py` é o único comando de promoção.
