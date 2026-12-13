@@ -1,0 +1,28 @@
+{
+  "status": "PASS",
+  "started_at": "2026-12-13T11:50:53.417609+00:00",
+  "data_tasks_executed": false,
+  "native_faults": [
+    "airflow-management-marquez-1: unhealthy"
+  ],
+  "first": {
+    "status": "UNHEALTHY",
+    "issue": 88,
+    "email_sent": true,
+    "changed": true
+  },
+  "repeated": {
+    "status": "UNHEALTHY",
+    "issue": 88,
+    "email_sent": false,
+    "changed": false
+  },
+  "alert_delivery": "SMTP accepted; owner inbox confirmation separately tracked",
+  "backend_restarted_healthy": true,
+  "recovery": {
+    "status": "HEALTHY",
+    "incident_closed": true,
+    "changed": true
+  },
+  "completed_at": "2026-12-13T11:51:38.282093+00:00"
+}

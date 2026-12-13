@@ -15,10 +15,13 @@ def configure_smtp():
     value=json.loads(SMTP.read_text()).get('platform_smtp',{})
     if not value.get('password'):return False
     extra=value.get('extra',{})
+    allowed={'from_email','disable_ssl','disable_tls','timeout','retry_limit'}
     if (value.get('conn_type')!='smtp' or value.get('host')!='smtp.gmail.com'
         or value.get('port')!=587 or extra.get('disable_ssl') is not True
-        or extra.get('disable_tls') is not False):
+        or extra.get('disable_tls') is not False or set(extra)-allowed):
         raise ValueError('SMTP must use the approved Gmail STARTTLS configuration')
+    # Bound notification cost without retrying already completed data work.
+    value['extra']={**extra,'timeout':10,'retry_limit':0}
     # Official EnvVarSecretsBackend; present only in control processes, never
     # configured in Docker environment metadata or passed to consumer workers.
     os.environ['AIRFLOW_CONN_PLATFORM_SMTP']=json.dumps(value)
@@ -46,3 +49,6 @@ def apply_failure_notifier(dag,project):
     if not isinstance(callbacks,list):callbacks=[callbacks]
     if not any(getattr(c,'smtp_conn_id',None)=='platform_smtp' for c in callbacks):
         dag.on_failure_callback=[*callbacks,notifier]
+    # SDK 3.4 computes this public field only at construction. Cluster Policies
+    # run afterwards, so synchronise it with the public callback attribute.
+    dag.has_on_failure_callback=bool(dag.on_failure_callback)

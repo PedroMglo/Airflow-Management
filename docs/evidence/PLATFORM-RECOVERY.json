@@ -1,0 +1,89 @@
+{
+  "status": "PASS",
+  "archive_sha256": "c3107027a4a36bf5f01231fa32bb5e78eb499fe6698749e5ce9765ad1ac018d0",
+  "fixture": "airflow-full-recovery-20261213T114433",
+  "checks": [
+    {
+      "name": "all encrypted payload hashes",
+      "status": "PASS",
+      "files": 60
+    },
+    {
+      "name": "four original roles and password verifiers restored",
+      "status": "PASS"
+    },
+    {
+      "name": "native owners/ACL/data restore airflow_metadata",
+      "status": "PASS"
+    },
+    {
+      "name": "native owners/ACL/data restore marquez_metadata",
+      "status": "PASS"
+    },
+    {
+      "name": "native owners/ACL/data restore casa_inteligente_conformance",
+      "status": "PASS"
+    },
+    {
+      "name": "real SCRAM logins with recovered raw/dbt credentials",
+      "status": "PASS",
+      "raw_rows": 11,
+      "distinct_keys": 11,
+      "mart_energy_kwh": "6.800"
+    },
+    {
+      "name": "restored negative schema/raw/cross-database grants",
+      "status": "PASS"
+    },
+    {
+      "name": "restored metadata airflow_metadata",
+      "status": "PASS",
+      "count": 16
+    },
+    {
+      "name": "restored metadata marquez_metadata",
+      "status": "PASS",
+      "count": 19
+    },
+    {
+      "name": "four recovered client certificates validate against recovered CA",
+      "status": "PASS"
+    },
+    {
+      "name": "immutable image archive and available image identities",
+      "status": "PASS",
+      "images": 6
+    },
+    {
+      "name": "official dlt reads recovered pipeline checkpoint",
+      "status": "PASS",
+      "version": 4,
+      "last_values": [
+        131
+      ]
+    }
+  ],
+  "network": "none",
+  "published_ports": false,
+  "restored_to_active_databases": false,
+  "started_at": "2026-12-13T11:44:35.185326+00:00",
+  "fixture_stopped": true,
+  "completed_at": "2026-12-13T11:44:41.112511+00:00",
+  "archive_bytes": 1549060315,
+  "independent_copy": {
+    "status": "PASS",
+    "device": "SSD ext4 independente do NVMe",
+    "filesystem_uuid": "0bd426a2-d2f3-4fa1-8e2d-f3db1001a227",
+    "same_sha256": true,
+    "plaintext_or_recovery_key_copied": false
+  },
+  "limits": [
+    "Custódia independente da chave ainda não confirmada pelo proprietário.",
+    "Não é cópia geograficamente remota.",
+    "Sem cold-start de toda a plataforma ou restauro bare metal.",
+    "Imagem docker save incluída e validada por hash; imagens não foram recarregadas no daemon.",
+    "SQL da fixture usa SCRAM TCP privado; certificados recuperados foram validados offline."
+  ],
+  "point_in_time_manager_commit": "1893e2314010785d546b4d165aa0854be81d3db5",
+  "point_in_time_bundle_commit": "23d4475e4f26db40749e95ad3b33c1c18ed72326"
+}

@@ -50,6 +50,12 @@ class ConnectionContractTests(unittest.TestCase):
         pages.return_value=iter([issue])
         self.assertIsNone(find_pending_issue(localized))
 
+    def test_rejection_never_echoes_a_credential_in_public_ci_logs(self):
+        value=request();value['connection']['password']='synthetic-value-that-must-not-be-echoed'
+        errors=validate_request(value,'example_postgres_raw.yml','example')
+        self.assertTrue(errors)
+        self.assertNotIn(value['connection']['password'],str(errors))
+
     def test_valid_and_all_fields_required(self):
         value=request()
         self.assertEqual(validate_request(value,'example_postgres_raw.yml','example'),[])

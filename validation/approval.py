@@ -15,7 +15,7 @@ from resource_requests import decode_issue, gh, project
 
 def validate_record(value,filename,item=None):
     schema=json.loads((ROOT/'contracts/v1/approval.schema.json').read_text())
-    errors=[error.message for error in Draft202012Validator(schema).iter_errors(value)]
+    errors=['Schema rule '+str(error.validator) for error in Draft202012Validator(schema).iter_errors(value)]
     if errors:return errors
     expected={'project_id':value['project_id'],'kind':value['kind'],'id':value['id'],'request_sha256':value['request_sha256']}
     if record_path(expected)!=filename:errors.append('Authorization path does not match project/type/id/hash')

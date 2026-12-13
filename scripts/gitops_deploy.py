@@ -243,6 +243,7 @@ if __name__=='__main__':
         with (ROOT/'.local/deploy.lock').open('a') as lock:
             fcntl.flock(lock,fcntl.LOCK_EX)
             result=apply(args.output)
+            atomic_json(Path(args.output)/'result.json',result)
         print(json.dumps(result,indent=2));raise SystemExit(0)
     plan=prepare(args.output)
     if args.build:

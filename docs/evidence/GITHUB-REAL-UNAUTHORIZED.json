@@ -1,0 +1,9 @@
+{
+  "status": "PASS",
+  "workflow_run": "https://github.com/PedroMglo/Airflow-Management/actions/runs/49102936329",
+  "identity": "github-actions[bot]",
+  "comment_url": "https://github.com/PedroMglo/Airflow-Management/issues/7#issuecomment-7671220474",
+  "handler_result": "IGNORED",
+  "new_authorization_prs": 0,
+  "limit": "GITHUB_TOKEN não desencadeia outro workflow por comentário; a identidade real devolvida pelo GitHub foi enviada ao mesmo handler revisto. Não simula uma segunda conta humana."
+}
