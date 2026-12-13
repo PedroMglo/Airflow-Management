@@ -15,7 +15,7 @@ O GITHUB_TOKEN não tem acesso a Projects de utilizador. O job administrativo us
 `gh` com a credencial já autorizada no keyring local, incluindo o scope project;
 nunca copia o token para o Git, secrets de Actions, artefactos ou logs.
 
-A área Engineering mantém #70 sob #1 e agrupa #73–#78 sob #70. As relações
+A área Engineering mantém #70 sob #1 e agrupa #73–#78 e #104 sob #70. As relações
 de dependência nativas definem bloqueios. O manager classifica pedidos e PRs
 de deployment da App em Operations pelo projeto e ambiente, sem lhes atribuir
 poder de aprovação. A apresentação depende da reconciliação depois do merge.

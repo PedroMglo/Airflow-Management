@@ -70,7 +70,7 @@ necessitam de provas por grupo antes de coexistência operacional.
 * SDK Airflow e provider PostgreSQL 7.1.2 da versão de constraints, instalado
   separadamente na fixture, executaram SELECT 1. Porta indisponível e SMTP
   não autorizado foram recusados. Resolução nativa do SmtpHook instalado e
-  teste negativo sem envio. Não se demonstra conectividade positiva SMTP.
+  teste negativo sem envio na primeira verificação.
 * actionlint 1.7.12 aceitou os workflows alterados. No conjunto reportou
   `queue: max` nos dois jobs preexistentes de deploy e reconciliação. Manter a
   [fila nativa documentada](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
@@ -118,3 +118,22 @@ por simulação. O ensaio não demonstrou execução na imagem de produção.
 Ver [clientes, hooks e limites](AGENT-HARNESS.md) e
 [matriz de publicação](GITOPS-DEPLOYMENT.md). A associação de #104 a #70
 foi confirmada pela API. A integração não devolveu a lista dos Projects.
+
+## Verificação adicional de Connections · #21
+
+O [ensaio reproduzível](CONNECTION-REQUEST-CONTRACT.md#ensaio-descartável-de-interoperabilidade)
+de `tests/provider_acceptance.py` usou Airflow 3.4.1, SDK 1.4.1, Python 3.12.14
+e PostgreSQL 18.7 sem rede externa. O ciclo real do Secrets Backend incluiu
+credencial ausente, grant, verificação por releitura, pacote ausente, versão
+incompatível, tipo de credencial divergente, password errada, preservação da
+configuração anterior e revogação. PASS para PostgreSQL 7.1.2 com SCRAM e
+verify-full e para SMTP 3.2.2 com TLS implícito, AUTH e NOOP. Sem envio.
+O schema e a autorização SMTP existiram só na cópia temporária.
+
+A suite unitária simula o SDK sem teste utilizável, a aplicação nftables, a
+troca de worker, a mudança de arranque, mounts e a falha na confirmação.
+Os registos [de rede](evidence/NETWORK-CONTROLS.json),
+[de restart](evidence/WORKER-RESTART.json) e
+[de recuperação](evidence/CONNECTION-RECOVERY.json) pertencem à instalação v1.
+A nova imagem requer revisão e implantação antes da verificação operacional.
+Mantêm-se os limites de confiança do grupo Celery e do backend partilhado.

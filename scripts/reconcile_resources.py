@@ -57,7 +57,7 @@ def reconcile_issue(item,state):
     if not number:return
     status=state['status']
     unavailable={'PENDING_CREDENTIALS','PENDING_CONNECTIVITY','PENDING_WORKER_BACKEND',
-        'PENDING_NETWORK_POLICY','PROVISION_FAILED','DRIFT','EXPIRED','REVOKED'}
+        'PENDING_NETWORK_POLICY','PENDING_PROVIDER','PROVISION_FAILED','DRIFT','EXPIRED','REVOKED'}
     if status!='VERIFIED' and status not in unavailable:return
     path=f"repos/{authority()['repository']}/issues/{number}"
     issue=gh('GET',path)
@@ -132,6 +132,15 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
             blocking['resources'][key]=before
     atomic_json(state_path,blocking)  # New/changed grants block BEFORE provisioning.
     approved=[item for item,key in requested if states['resources'][key]['status']=='PENDING_PROVISIONING']
+    # Establish the worker ACL before any provider can open a connection.
+    network=None
+    if requested:
+        try:
+            network=reconcile_network(project_id,approved)
+        except (OSError,ValueError,RuntimeError,subprocess.SubprocessError):
+            for item,key in requested:
+                if item in approved:
+                    states['resources'][key]['status']='PENDING_NETWORK_POLICY'
     # Native resource operations are invoked only after explicit approval.
     for item,key in requested:
         state=states['resources'][key]
@@ -146,7 +155,7 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
                 # Credential provisioning is an isolated native-provider operation;
                 # the trusted deployment driver supplies it, never consumer code.
                 from resource_connection import provision_connection
-                status,effective=provision_connection(item)
+                status,effective=provision_connection(item,network=network)
             state.update(status=status,effective=effective)
             if 'worker_hostname' in effective:state['worker_hostname']=effective['worker_hostname']
             if kind=='security_exception':state['expires_at']=item['request'][kind]['expires_at']
@@ -158,23 +167,19 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
         except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as exc:
             state['status']='PROVISION_FAILED'
             state['error_type']=type(exc).__name__  # No DSNs/provider error content.
-    # Both network Connection grants and explicit Access contracts share this ACL.
-    if requested:
-        try:
-            network=reconcile_network(project_id,approved)
-            for item,key in requested:
-                state=states['resources'][key]
-                if item in approved and state['status']=='VERIFIED':
-                    state['network_namespace']=network['network_namespace']
-                    state['worker_boot_id']=network['worker_boot_id']
-                if item in approved and (item['kind']=='connection' or (item['kind']=='access' and item['request']['access']['type']=='network')):
+    if network:
+        for item,key in requested:
+            state=states['resources'][key]
+            if item not in approved:
+                continue
+            if item['kind']=='access' and item['request']['access']['type']=='network' and state['status']=='PENDING_NETWORK_POLICY':
+                state['status']='VERIFIED'
+            if state['status']=='VERIFIED':
+                state['network_namespace']=network['network_namespace']
+                state['worker_boot_id']=network['worker_boot_id']
+                if item['kind']=='connection' or (item['kind']=='access' and item['request']['access']['type']=='network'):
                     state['network']=network
                     state['worker_hostname']=network['worker_hostname']
-                    if item['kind']=='access':state['status']='VERIFIED'
-        except (OSError,ValueError,RuntimeError,subprocess.SubprocessError):
-            for item,key in requested:
-                if item in approved:
-                    states['resources'][key]['status']='PENDING_NETWORK_POLICY'
     expire_and_revoke(states,datetime.now(UTC))
     # Native metastore records make approved resources visible without copying
     # credentials. The backend remains first in official lookup precedence.

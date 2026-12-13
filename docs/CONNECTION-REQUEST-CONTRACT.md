@@ -20,7 +20,7 @@ para separar responsabilidades de ingestão e transformação.
 
 ## Provider e credenciais
 
-A primeira implementação permite apenas o provider oficial PostgreSQL 7.1.2 e
+A política atual autoriza apenas o provider oficial PostgreSQL 7.1.2 e
 um subconjunto revisto dos seus extras. Exige TLS verify-full, destino/porta/base
 válidos e caminhos de certificados fixos aprovados. Recusa SQL, `options`, SSL
 inseguro, secrets em extra e configurações cloud não ativadas. Um provider novo
@@ -42,12 +42,64 @@ leitura. Alterações na UI são repostas a partir do Git; um registo não gerid
 ID em conflito exige revisão e não é sobrescrito. Isto não é uma segunda fonte
 administrativa nem uma aprovação de permissões.
 
-A validação usa `PostgresHook.test_connection()` / SELECT 1. O teste negativo real
+O SDK Airflow resolve o Hook com `Connection.get_hook()` e executa
+`Connection.test_connection()`. Em PostgreSQL o Hook usa SELECT 1. O teste negativo real
 confirmou que ambos os registos visuais, mesmo com certificados de cliente,
 falham a autenticação SCRAM sem a password do backend. Recursos pendentes ou
 revogados continuam sujeitos ao gate de execução; a existência do registo visual
 não concede execução nem acesso PostgreSQL. Credenciais não passam a ser geridas
 pela UI e não são guardadas na base de metadados.
+
+### Habilitar um provider no manager
+
+1. Confirmar no runtime imutável a compatibilidade das APIs do SDK, do driver,
+   da autenticação e do teste nativo. Rever dependências, hashes, auditoria da
+   imagem e versão fixada em `runtime/constraints-3.12.txt`. A alteração de
+   runtime segue o processo de revisão próprio antes de qualquer pedido.
+2. Rever em PR administrativo a entrada `providers[conn_type]` de
+   `policies/resource-authority.json` com pacote oficial e nome completo do
+   Hook esperado. O SDK escolhe a classe. O manager compara nome, distribuição
+   proprietária do ficheiro e versão instalada. A declaração não executa imports.
+3. Definir o subconjunto seguro em `contracts/v1/providers/<conn_type>.schema.json`.
+   Restringir extras, autenticação, TLS e destinos. Ausência de política ou schema
+   impede o pedido. Pacote ausente ou incompatível, Hook divergente ou sem
+   teste nativo utilizável deixam a verificação em `PENDING_PROVIDER`.
+   Só o resultado booleano positivo do teste permite prosseguir.
+4. Provar sucesso e recusa em ambiente isolado, incluindo privilégios negativos,
+   destino e identidade. Se o teste não cobrir a autenticação exigida, manter o
+   tipo desativado até revisão. Verificar driver e TLS para MySQL/MariaDB,
+   redirects e origem em HTTP, host keys em SSH/SFTP e OAuth delegado, renovação
+   e scopes mínimos em Graph. Estes exemplos não estão habilitados.
+
+### Pedir outra Connection de um tipo autorizado
+
+Manter os campos do contrato v1, incluindo null quando aplicável. Submeter o
+ficheiro pelo percurso abaixo. A administração associa a referência de credencial
+ao projeto, ID, login e destino em `credential_refs`. O backend deve fornecer
+uma password do tipo pedido. A rede atual suporta destinos TCP de containers
+explicitamente registados em `network_destinations` numa rede do worker.
+Certificados em `/run/project-secrets/` exigem mounts individuais read-only já
+presentes nesse worker. Não são admitidos caminhos livres, links ou diretórios.
+
+A reconciliação aplica a ACL de saída antes de testar. O processo descartável
+partilha a imagem e a rede do worker. Uma segunda verificação corre no worker e
+relê o backend. Uma mudança do arranque ou namespace invalida a prova. Se a
+confirmação falhar durante o grant, o manager repõe o conteúdo anterior sob o
+lock de deployment. Uma interrupção abrupta exige reconciliação e nova prova.
+Qualquer alteração de privilégios na origem exige autorização própria.
+
+### Ensaio descartável de interoperabilidade
+
+Executar `python tests/provider_acceptance.py` apenas em container temporário
+sem rede externa (`--network none`), utilizador não root, sem capabilities,
+raiz read-only, `HOME` e `AIRFLOW_HOME` em /tmp e tmpfs vazios e graváveis em
+/tmp, /run/airflow-connections e /run/project-secrets. Disponibilizar o checkout
+em leitura, Python 3.12 com dependências de validação, Airflow 3.4.1, providers
+PostgreSQL 7.1.2 e SMTP 3.2.2, OpenSSL e binários PostgreSQL 18 no PATH.
+Definir `DISPOSABLE_PROVIDER_FIXTURE=true`. Não montar credenciais ou volumes
+operacionais. O ensaio usa uma política temporária e endpoints TLS em loopback.
+SMTP recebe autenticação e NOOP. Não há envio de mensagens. A releitura usa
+um segundo processo, sem interagir com workers da instalação.
 
 ## Pedido, PR de autorização e provisionamento
 

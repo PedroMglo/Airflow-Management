@@ -12,7 +12,7 @@ class IssueRecoveryTests(unittest.TestCase):
     @patch('reconcile_resources.authority',return_value={'repository':'owner/manager'})
     @patch('reconcile_resources.gh')
     def test_unavailable_states_reopen_once_without_changing_approval(self,gh,_authority):
-        for status in ['PENDING_CREDENTIALS','PENDING_CONNECTIVITY','PENDING_WORKER_BACKEND',
+        for status in ['PENDING_CREDENTIALS','PENDING_PROVIDER','PENDING_CONNECTIVITY','PENDING_WORKER_BACKEND',
                 'PENDING_NETWORK_POLICY','PROVISION_FAILED','DRIFT','EXPIRED','REVOKED']:
             gh.reset_mock();gh.return_value={'state':'closed'}
             reconcile_issue({'request_sha256':'a'*64},{'status':status,'issue':7})

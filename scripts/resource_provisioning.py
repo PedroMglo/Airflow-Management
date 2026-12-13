@@ -106,12 +106,14 @@ def provision_exception(item):
         'mitigation':'DLT_USE_JSON=simplejson; orjson must not be imported by dlt workload'}
 
 
+def worker_identity(container_id):
+    return json.loads(docker('exec',container_id,'python','-c',
+        "import json,os; from resource_gate import worker_boot_id; print(json.dumps({'network_namespace':os.readlink('/proc/self/ns/net'),'worker_boot_id':worker_boot_id()}))"))
+
+
 def reconcile_network(project_id,approved_items):
     profile,worker=inspect_worker(project_id)
-    def identity():
-        return json.loads(docker('exec',worker['Id'],'python','-c',
-            "import json,os; from resource_gate import worker_boot_id; print(json.dumps({'network_namespace':os.readlink('/proc/self/ns/net'),'worker_boot_id':worker_boot_id()}))"))
-    before=identity()
+    before=worker_identity(worker['Id'])
     endpoints=set();warnings=[]
     for service,port in [('api',8080),('redis',6379),('marquez',5000)]:
         ids=docker('ps','--filter','label=com.docker.compose.project=airflow-management',
@@ -136,10 +138,12 @@ def reconcile_network(project_id,approved_items):
         target=authority().get('network_destinations',{}).get(host)
         if not target or port not in target['ports']:raise ValueError('Network endpoint is not centrally enabled')
         info=json.loads(docker('inspect',target['container']))[0]
-        for network in info['NetworkSettings']['Networks'].values():
-            if network['IPAddress']:endpoints.add((network['IPAddress'],port))
+        addresses={network['IPAddress'] for name,network in info['NetworkSettings']['Networks'].items()
+                   if network['IPAddress'] and name in worker['NetworkSettings']['Networks']}
+        if not addresses:raise ValueError('Approved destination unavailable on worker networks')
+        endpoints.update((address,port) for address in addresses)
     control=authority()['network_control_image']
     state=apply_network(worker['Id'],control,sorted(endpoints))
-    after=identity()
+    after=worker_identity(worker['Id'])
     if before!=after:raise RuntimeError('Worker restarted during network reconciliation; retry without admitting tasks')
     return state|after|{'worker_hostname':worker['Config']['Hostname'],'scope':profile['scope'],'warnings':warnings}
