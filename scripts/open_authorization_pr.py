@@ -8,8 +8,8 @@ import json
 import os
 from pathlib import Path
 
-import yaml
 from approval_registry import approved_decision, proposal, record_path
+from request_presentation import yaml_block
 from resource_requests import authority, decode_issue, gh, pages, project, risk_notes
 
 
@@ -37,7 +37,7 @@ def open_pr(issue_number,*,dry_run=False,decision='approve'):
         'Provisioning runs only after administrator merge and native validation; the issue closes after success.\n\n'
         f"Project: `{item['project_id']}` · Environment: `{record['environment']}`\n\n"
         f"Source: `{item['repository']}` at `{item['commit']}` / `{item['path']}`\n\n"
-        '```yaml\n'+yaml.safe_dump(item['request'],sort_keys=True,allow_unicode=True)+'```\n\n'
+        +yaml_block(item['request'])+'\n'
         'Resolved artifacts:\n```json\n'+json.dumps(item['bindings'],sort_keys=True,indent=2)+'\n```\n\n'
         'Controls and limitations: '+risk_notes(item)+'\n\n'
         'Validation lane: authorization schema, immutable source/hash and administrative scope only. '

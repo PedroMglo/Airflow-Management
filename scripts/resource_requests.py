@@ -13,6 +13,7 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 
 import yaml
+from request_presentation import read_yaml_block, yaml_block
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
@@ -29,6 +30,7 @@ from validation.governance import (
 MARKER='<!-- airflow-resource-v1 '
 LEGACY_MARKER='<!-- airflow-connection-v1 '
 END=' -->'
+DISPLAY_VERSION=5
 
 def gh(method, endpoint, payload=None):
     token = os.environ.get('GH_TOKEN')
@@ -237,7 +239,7 @@ def body_expanded(item):
     return text
 
 
-def body(item):
+def body_v4(item):
     if item.get('display_version')!=4:return body_expanded(item)
     # The issue shows only the source contract. Provenance is minimal hidden
     # metadata; resolved artifacts/differences/risks belong to the approval PR.
@@ -245,13 +247,22 @@ def body(item):
     return MARKER+canonical(descriptor)+END+'\n\n```yaml\n'+yaml.safe_dump(item['request'],sort_keys=True)+'```\n'
 
 
+def body(item):
+    if item.get('display_version')!=DISPLAY_VERSION:return body_v4(item)
+    descriptor={key:value for key,value in item.items() if key!='request'}
+    # JSON escapes preserve metadata values while preventing HTML comment escape.
+    metadata=canonical(descriptor).replace('<',r'\u003c').replace('>',r'\u003e').replace('&',r'\u0026')
+    return MARKER+metadata+END+'\n\n'+yaml_block(item['request'])
+
+
 def marker_item(issue):
     raw=issue.get('body') or ''
     marker=next((m for m in [MARKER,LEGACY_MARKER] if raw.startswith(m)),None)
     if marker is None:raise ValueError('Not a resource request issue')
     value=json.loads(raw[len(marker):raw.index(END)])
-    if value.get('display_version') in [2,4]:
-        block=raw.split('```yaml\n',1)[1].split('```',1)[0]
+    if value.get('display_version') in [2,4,DISPLAY_VERSION]:
+        block=(read_yaml_block(raw[raw.index(END)+len(END)+2:])
+               if value.get('display_version')==DISPLAY_VERSION else raw.split('```yaml\n',1)[1].split('```',1)[0])
         requested=load(block)
         if 'request' in value and value['request']!=requested:
             raise ValueError('Displayed contract differs from immutable metadata')
@@ -366,15 +377,21 @@ def publish(p,commit):
         catalog=ROOT/'policies/catalogs'/(item['kind']+'.json')
         before=json.loads(catalog.read_text()).get('resources',{}).get(item['project_id']+':'+item['id'],{}) if catalog.exists() else {}
         item['differences']={'before':before.get('configuration'),'after':item['request'][item['kind']]}
-        item['display_version']=4
+        item['display_version']=DISPLAY_VERSION
         issue=find_issue(item)
         if issue is None:issue=find_pending_issue(item)
         title=f"[{item['kind']}] {p['id']} / {item['id']} / {item['request_sha256'][:12]}"
         if issue is None:
             issue=gh('POST',f"repos/{authority()['repository']}/issues",{'title':title,'body':body(item),'milestone':1})
-        elif marker_item(issue).get('display_version')!=4 or marker_item(issue)['request_sha256']!=item['request_sha256']:
+        elif marker_item(issue)['request_sha256']!=item['request_sha256']:
             # Path-only migration preserves original hash, issue and prior decisions.
             issue=gh('PATCH',f"repos/{authority()['repository']}/issues/{issue['number']}",{'title':title,'body':body(item),'milestone':1})
+        elif issue.get('state')=='open' and marker_item(issue).get('display_version')!=DISPLAY_VERSION:
+            # Presentation-only migration retains the original commit/path and
+            # every authorized value; never substitute the latest source here.
+            previous=decode_issue(issue)
+            issue=gh('PATCH',f"repos/{authority()['repository']}/issues/{issue['number']}",
+                     {'body':body(previous|{'display_version':DISPLAY_VERSION})})
         result.append({'kind':item['kind'],'id':item['id'],'issue':issue['number'],'request_sha256':item['request_sha256'],'url':issue['html_url']})
     return result
 
