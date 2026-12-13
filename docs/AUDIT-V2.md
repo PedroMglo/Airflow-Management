@@ -149,7 +149,7 @@ com `DAG.test()`, dois DAGs serializados pelo Airflow 3.4.1, duas bases e
 identidades PostgreSQL 18.7, dlt 1.33.0 e dbt Core 1.12.8. A primeira origem
 lê CSV e a segunda JSON Lines. Cada uma tem estado, schema raw, modelos dbt
 e Asset próprios. A segunda execução confirmou a recusa de CONNECT cruzado
-nas duas direções e os namespaces de jobs fixture-alpha e fixture-beta.
+nas duas direções. Os testes posteriores repetiram a matriz em dois containers.
 A autenticação local trust foi usada só no socket descartável. O teste
 mede permissões das roles e não demonstra isolamento contra código hostil.
 Os resultados por origem foram iguais.
@@ -171,8 +171,15 @@ num incremental com contrato ativo. A fixture corrigida explicita fail.
 O primeiro DagRun exigiu ainda a serialização prévia dos DAGs, e a inspeção
 do cursor foi corrigida para ler a chave da pipeline em cada origem.
 
-O cliente oficial de OpenLineage para dbt produziu 14 eventos por origem,
-com seis ocorrências da facet de colunas em outputs por origem. O teste lê
+Em 13 de dezembro, os dois ambientes sintéticos fixture-development e
+fixture-production completaram 24 DagRuns no total. Oito falharam como
+previsto e 16 tiveram sucesso. O listener do Airflow e o cliente oficial dbt
+permitiram comparar as quatro cadeias task → dbt-run → modelos por UUID, nome e
+namespace. Recebemos 14 eventos dbt por origem e ambiente, com seis ocorrências
+da facet de colunas em outputs por combinação. O transporte HTTP falhou em
+loopback em todas as combinações. Os ficheiros de ingestão e os artefactos dbt
+mantiveram os tempos de escrita. Para dlt observou-se a task que invoca o
+processo, sem alegar um evento interno próprio. O teste lê
 os eventos do ficheiro e exige inputs e outputs no mart. Estes totais não
 medem cobertura nem representam colunas únicas. A evidência de
 [reenvio após falha do Marquez](evidence/LINEAGE-OUTAGE.json) e de
@@ -247,3 +254,27 @@ comprova a recuperação de #101.
   em disco. A primeira tentativa na sandbox falhou ao iniciar o agente de
   cifra. O ensaio com socket local autorizado passou. Não houve utilização
   de chave real, restauro de dados operacionais ou prova de custódia externa.
+
+## Reconciliação e inventário de manutenção · #73, #75, #76 e #78
+
+- Leitura paginada de GitHub em 13 de dezembro. 39 PRs integrados em main
+  tinham branches sem proteção ainda no mesmo SHA e sem PR aberto. Nenhum PR
+  aberto sem atualização há 30 dias. A contagem identifica candidatos a revisão.
+- Oito grupos com hashes distintos, incluindo pedidos fechados. #55/#29/#11,
+  #54/#28/#10, #53/#18, #52/#17, #51/#22, #48/#27/#9, #44/#26/#8 e #30/#12.
+  Antes de marcar um pedido como substituído, verificar o recibo da instalação,
+  candidatos e versões de rollback. Nenhum pedido alterado.
+- As etiquetas resource-state alimentam a vista Operations. Não participam na
+  decisão. O manager relê o pedido antes de o alterar e evita escritas estáveis.
+  Os comentários de verificação omitem configuração efetiva e dados de rede.
+  A API de Projects continua por confirmar com identidade própria.
+- A autorização efetiva inclui ambiente. Recibos antigos sem ambiente só valem
+  em conformidade. A rejeição protegida do hash previamente concedido retira
+  apenas a entrada correspondente do backend gerido. Divergência bloqueia e
+  exige revisão. O cofre, as sessões existentes e as roles externas ficam
+  intactos. Os testes de coordenação usam GitHub e ACL simulados.
+- Com um candidato diferente do worker, o teste passou de duas preparações de
+  código para uma, apenas da versão efetiva. Para um projeto ativo estável,
+  deixam de ser necessárias a autenticação e as duas consultas globais de
+  DagRuns para classificar o estado. Os controlos de drain no rollout e na
+  desativação continuam obrigatórios.

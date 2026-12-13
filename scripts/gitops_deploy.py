@@ -14,7 +14,7 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
-from airflow_api import client
+from airflow_api import active_runs, client
 from approval_registry import approved_decision
 from deployment_snapshot import SERVICES, capture, live_services
 from deployments import load_manifests, project_binding
@@ -131,10 +131,6 @@ def build(plan,output):
     return image
 
 
-def active_runs(api):
-    return any(api('/api/v2/dags/~/dagRuns?state='+s+'&limit=1')['total_entries'] for s in ['queued','running'])
-
-
 def validate_candidate(plan,image,output):
     cached=ROOT/'.local/deployments/validated'/(plan['fingerprint']+'.json')
     if cached.exists():
@@ -206,7 +202,9 @@ def verify_resources(project, states, identity=None):
     for request in project['resource_requirements']:
         key = ':'.join((project['id'], request['kind'], request['id']))
         actual = states['resources'].get(key, {})
-        if actual.get('status') != 'VERIFIED' or actual.get('request_sha256') != request['request_sha256']:
+        if (actual.get('status') != 'VERIFIED' or actual.get('request_sha256') != request['request_sha256']
+                or actual.get('project_id') != project['id']
+                or actual.get('environment','conformance') != project['environment']):
             raise RuntimeError('Unverified deployment resource: '+key)
         for field in ('expires_at','verified_until'):
             expiry = actual.get(field)
@@ -327,6 +325,36 @@ def rollout_checks(plan, validation, revision, output, *, observed=None, api=Non
     return matrices
 
 
+def finish_publication(current, receipt, plan):
+    """Retry reporting separately from the already committed release."""
+    if not receipt.get('publication_pending'):
+        return
+    from deployment_requests import publish_report
+    repo=authority()['repository']
+    checks=receipt['deployment_checks']
+    requests=plan.get('requests',{})
+    if set(checks)!=set(requests) or receipt['status']!='PASS':
+        raise RuntimeError('Deployment evidence differs from the authorized requests')
+    for name,matrix in checks.items():
+        request=requests[name]
+        manifest=request['manifest']
+        expected={'project':name,'environment':manifest['environment'],'branch':manifest['branch'],
+                  'sha':manifest['commit_sha'],'manager':receipt['manager_commit'],'status':'PASS'}
+        if (receipt['publication_pending']['issues'].get(name)!=request['issue']
+                or any(matrix.get(k)!=v for k,v in expected.items())):
+            raise RuntimeError('Deployment report has a different scope')
+    for name,matrix in checks.items():
+        issue=requests[name]['issue']
+        path=f'repos/{repo}/issues/{issue}'
+        publish_report(repo,issue,matrix)
+        if gh('GET',path)['state']!='closed':
+            gh('PATCH',path,{'state':'closed','state_reason':'completed'})
+    gh('POST',f"repos/{repo}/actions/workflows/issue-organization.yml/dispatches",{'ref':'main'})
+    completed=receipt.copy()
+    del completed['publication_pending']
+    atomic_json(current,completed)
+
+
 def apply(output):
     output=Path(output);revision=reviewed_main()
     if command('git','-C',str(ROOT),'status','--porcelain'):
@@ -347,6 +375,7 @@ def apply(output):
         return {'status':'PENDING_APPROVAL','resources':plan['pending'],'services_changed':False}
     if receipt and matches_receipt(receipt,plan,api,output):
         if reviewed_main()!=revision:raise ValueError('Main changed before confirming receipt')
+        finish_publication(current,receipt,plan)
         return {'status':'UNCHANGED','fingerprint':plan['fingerprint'],'services_changed':False}
     image=build(plan,output)
     validation=validate_candidate(plan,image,output)
@@ -457,16 +486,11 @@ def apply(output):
     # Commit the verified infrastructure while paused. A failure to resume or
     # notify must never roll back a release that may already have active runs.
     restore_pauses({k:v for k,v in final_pauses.items() if k in expected})
-    atomic_json(current,receipt)
+    pending={'issues':{name:req['issue'] for name,req in plan.get('requests',{}).items()}}
+    atomic_json(current,receipt|{'publication_pending':pending})
     atomic_json(output/'receipt.json',receipt)
-    if matrices:
-        from deployment_requests import publish_report
-        repo=authority()['repository']
-        for name,matrix in matrices.items():
-            issue=plan['requests'][name]['issue']
-            publish_report(repo,issue,matrix)
-            gh('PATCH',f'repos/{repo}/issues/{issue}',{'state':'closed','state_reason':'completed'})
-    gh('POST',f"repos/{authority()['repository']}/actions/workflows/issue-organization.yml/dispatches",{'ref':'main'})
+    receipt['publication_pending']=pending
+    finish_publication(current,receipt,plan)
     return {k:receipt[k] for k in ['status','manager_commit','image','runtime_image','observed_versions']}
 
 

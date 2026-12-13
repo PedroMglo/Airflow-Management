@@ -42,6 +42,10 @@ class IssueOrganizationTests(unittest.TestCase):
         value=classify(issue(body=body(item)),CONFIG,{})
         self.assertEqual((value['lane'],value['project_id'],value['category']),('operations','new-project','access'))
         self.assertEqual(status_for(issue(),value,[]),'Awaiting approval')
+        for labels,wanted in [(['pending_credentials'],'Awaiting credentials'),(['revoked'],'Revoked'),
+                              (['verified'],'Provisioning'),(['verified','expired'],'Blocked'),(['invalid'],'Blocked')]:
+            source=issue(body=body(item),labels=[{'name':'resource-state:'+label} for label in labels])
+            self.assertEqual(status_for(source,classify(source,CONFIG,{}),[]),wanted)
         item['request']['request']['project_id']='other-project'
         with self.assertRaises(ValueError):classify(issue(body=body(item)),CONFIG,{})
 

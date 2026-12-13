@@ -20,6 +20,7 @@ from github_projects import (
 from resource_requests import (
     LEGACY_MARKER,
     MARKER,
+    RESOURCE_STATES,
     gh,
     managed_issue,
     marker_item,
@@ -67,7 +68,11 @@ def classify(issue,config,known):
         item=normalized(marker_item(issue))
         if item['request']['request']['project_id']!=item['project_id']:raise ValueError('Issue project scope mismatch')
         category=config['operations']['categories'].get(item['kind'])
-        if category:return {'lane':'operations','environment':item.get('environment','conformance'),'project_id':item['project_id'],'category':category,'parent':False}
+        if category:
+            values=[v["name"].split(":",1)[1].upper() for v in issue.get("labels",[]) if v["name"].startswith("resource-state:")]
+            state=RESOURCE_STATES.get(values[0],"Blocked") if len(values)==1 else "Blocked" if values else None
+            return {'lane':'operations','environment':item.get('environment','conformance'),'project_id':item['project_id'],
+                    'category':category,'parent':False,'resource_state':state}
     # An explicit project label routes general consumer operations too. This is
     # presentation only: it never registers a project or authorizes resources.
     labels={v['name'] for v in issue.get('labels',[])}
@@ -96,6 +101,10 @@ def classify_pr(pr,config):
 
 
 def status_for(issue,classification,dependencies):
+    if classification.get('resource_state'):
+        state=classification['resource_state']
+        if state=='Ready' and issue['state']!='closed':return 'Provisioning'
+        return 'Blocked' if dependencies else state
     if issue['state']=='closed':return 'Done'
     if dependencies:return 'Blocked'
     if classification['lane']=='operations':return 'Awaiting approval' if classification.get('request',True) and not classification.get('parent') else 'Todo'
@@ -184,7 +193,9 @@ def reconcile(*,with_projects=True):
         repository=gh('GET',f'repos/{repo}');owner=gh('GET','users/'+config['owner'])
         for lane in ['engineering','operations']:
             project=ensure_project(config['owner'],config[lane]['project_title'],lane,repository['node_id'],changes)
-            project=ensure_select(project,'Status',config['statuses'],changes)
+            options=config['statuses']
+            if lane=='operations':options=sorted(set(options)|set(RESOURCE_STATES.values()))
+            project=ensure_select(project,'Status',options,changes)
             if lane=='operations':
                 project=ensure_select(project,'Consumer',consumers,changes)
                 project=ensure_select(project,'Category',['consumer',*config['operations']['categories'].values()],changes)

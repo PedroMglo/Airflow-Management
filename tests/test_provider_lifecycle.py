@@ -206,12 +206,21 @@ class WorkerTests(unittest.TestCase):
             driver.provision_connection(self.item, network=self.network)
         self.assertEqual(json.loads(backend.read_text()), original)
 
-    def test_denied_egress_prevents_provider_launch_even_after_approval(self):
+    def setup_reconciliation(self, decision):
+        self.item["request"] = {
+            "request": {"project_id": "test"},
+            "connection": {
+                "conn_id": "test_example",
+                "password": None,
+                "host": "fixture",
+            },
+        }
+
         import reconcile_resources as coordinator
 
         item = self.item | {
             "kind": "connection",
-            "id": "example",
+            "id": "test_example",
             "request_sha256": "a" * 64,
             "bindings": {},
         }
@@ -228,7 +237,10 @@ class WorkerTests(unittest.TestCase):
             ("envelope", item),
             ("find_issue", {"number": 7}),
             ("decode_issue", item),
-            ("decision", {"decision": "approve"}),
+            (
+                "decision",
+                {"decision": decision, "request_sha256": item["request_sha256"]},
+            ),
             ("reconcile_issue", None),
         ):
             self.enterContext(patch.object(coordinator, name, return_value=value))
@@ -243,6 +255,10 @@ class WorkerTests(unittest.TestCase):
                 coordinator, "reconcile_network", side_effect=RuntimeError("denied")
             )
         )
+        return coordinator, project, item
+
+    def test_denied_egress_prevents_provider_launch_even_after_approval(self):
+        coordinator, project, _ = self.setup_reconciliation("approve")
         grant = self.enterContext(patch.object(driver, "provision_connection"))
         states = coordinator.reconcile(
             "test",
@@ -252,7 +268,61 @@ class WorkerTests(unittest.TestCase):
             effective_project=project,
         )
         self.assertEqual(
-            states["resources"]["test:connection:example"]["status"],
+            states["resources"]["test:connection:test_example"]["status"],
             "PENDING_NETWORK_POLICY",
         )
         grant.assert_not_called()
+
+    def test_reject_only_withdraws_matching_effective_entry_and_retries_drift(self):
+        coordinator, project, item = self.setup_reconciliation("reject")
+        key = "test:connection:test_example"
+        state = self.root / "state.json"
+        backend = self.folder / "native-connections" / "connections.json"
+        backend.parent.mkdir()
+        keep = {"test_git": {"password": "private"}, "elsewhere": {"login": "other"}}
+        before = {k: item[k] for k in ("project_id", "id", "kind", "request_sha256")}
+        before.update(
+            configuration=item["request"]["connection"],
+            status="VERIFIED",
+            approval={"decision": "approve"},
+        )
+
+        def apply():
+            return coordinator.reconcile(
+                "test",
+                project["commit"],
+                self.root,
+                state_path=state,
+                effective_project=project,
+            )["resources"][key]
+
+        def seed(**change):
+            state.write_text(
+                json.dumps({"schema": 1, "resources": {key: before | change}})
+            )
+
+        def publish(host):
+            backend.write_text(
+                json.dumps(
+                    keep | {"test_example": {"host": host, "password": "private"}}
+                )
+            )
+
+        publish("fixture")
+        for changed in (
+            {"environment": "production"},
+            {"request_sha256": "0" * 64},
+            {"project_id": "other"},
+        ):
+            seed(**changed)
+            self.assertEqual(apply()["status"], "REJECTED")
+            self.assertIn("test_example", json.loads(backend.read_text()))
+        seed()
+        publish("new")
+        self.assertEqual(apply()["status"], "DRIFT")
+        self.assertIn("test_example", json.loads(backend.read_text()))
+        publish("fixture")
+        for _ in range(2):
+            self.assertEqual(apply()["status"], "REVOKED")
+            self.assertEqual(json.loads(backend.read_text()), keep)
+            self.assertNotIn("private", state.read_text())

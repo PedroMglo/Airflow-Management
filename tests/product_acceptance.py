@@ -85,9 +85,24 @@ except select id, amount from {{ this }}
       unique_key: id
       check_cols: [amount]
 """)
-    (folder / "lineage.yml").write_text(
-        f"transport:\n  type: file\n  log_file_path: {folder}/events.jsonl\n  append: true\n"
-    )
+    # Exercise the native dual transport with a deliberately unavailable collector.
+    (folder / "lineage.yml").write_text(f"""transport:
+  type: composite
+  continue_on_failure: true
+  continue_on_success: true
+  transports:
+    file:
+      type: file
+      log_file_path: {folder}/events.jsonl
+      append: true
+    unavailable:
+      type: http
+      url: http://127.0.0.1:1
+      endpoint: api/v1/lineage
+      timeout: 1
+      retry:
+        total: 0
+""")
 
 
 def sample(folder, phase):
@@ -126,12 +141,17 @@ def run_tool(name, library, *args):
     env = os.environ | {
         "PYTHONPATH": os.environ[library],
         "OPENLINEAGE_CONFIG": str(folder / "lineage.yml"),
-        "OPENLINEAGE_NAMESPACE": "fixture-" + name,
+        "OPENLINEAGE_NAMESPACE": os.environ["AIRFLOW__OPENLINEAGE__NAMESPACE"]
+        + "-"
+        + name,
         "DBT_SEND_ANONYMOUS_USAGE_STATS": "false",
         "DLT_USE_JSON": "simplejson",
         "RUNTIME__DLTHUB_TELEMETRY": "false",
         "DLT_DATA_DIR": str(folder / "state"),
     }
+    if "send-events" in args:
+        env["OPENLINEAGE_PARENT_ID"] = (folder / "parent").read_text()
+        env.pop("OPENLINEAGE_CONTEXT", None)
     result = subprocess.run(
         [sys.executable, *args],
         cwd=folder,
@@ -141,6 +161,10 @@ def run_tool(name, library, *args):
         text=True,
         timeout=60,
     )
+    if "send-events" in args:
+        assert "Connection refused" in result.stderr + result.stdout, (
+            "HTTP outage not observed"
+        )
     if result.returncode:
         print(result.stdout[-1300:], result.stderr[-1100:])
         raise RuntimeError("Fixture tool failed")
@@ -184,6 +208,11 @@ def product(name):
 
         @task
         def build():
+            from airflow.providers.openlineage.plugins.macros import lineage_parent_id
+
+            ctx = get_current_context()
+            if ctx["dag_run"].conf["phase"] == "backfill":
+                (ROOT / name / "parent").write_text(lineage_parent_id(ctx["ti"]))
             run_tool(
                 name, "DBT_LIB", "-c", "from dbt.cli.main import cli; cli()", "build"
             )
@@ -279,7 +308,45 @@ def exercise(name):
         and event["outputs"]
         for event in events
     )
-    assert {event["job"]["namespace"] for event in events} == {"fixture-" + name}
+    namespace, task_name, run_id = (folder / "parent").read_text().split("/")
+    assert namespace == os.environ["AIRFLOW__OPENLINEAGE__NAMESPACE"]
+    assert task_name == f"{name}.sample.validate.build"
+    # dbt-ol 1.55 inherits the orchestrator namespace for its wrapper.
+    # Per-model events use the explicit environment + project namespace.
+    wrappers = [event for event in events if event["job"]["name"] == "dbt-run-" + name]
+    assert {event["eventType"] for event in wrappers} == {"START", "COMPLETE"}
+    assert len({event["run"]["runId"] for event in wrappers}) == 1
+    for event in events:
+        parent = event["run"]["facets"]["parent"]
+        if event in wrappers:
+            assert event["job"]["namespace"] == namespace
+            assert (
+                parent["run"]["runId"] == run_id and parent["job"]["name"] == task_name
+            )
+            assert parent["job"]["namespace"] == namespace
+        else:
+            assert event["job"]["namespace"] == namespace + "-" + name
+            assert parent["run"]["runId"] == wrappers[0]["run"]["runId"]
+            assert parent["job"]["namespace"] == namespace
+            assert parent["job"]["name"] == "dbt-run-" + name
+    airflow_events = [
+        json.loads(line)
+        for line in Path("/tmp/airflow-events.jsonl").read_text().splitlines()
+    ]
+    assert any(
+        event["eventType"] == "COMPLETE"
+        and event["job"]["name"] == task_name
+        and event["job"]["namespace"] == namespace
+        and event["run"]["runId"] == run_id
+        for event in airflow_events
+    )
+    assert any(
+        event["eventType"] == "COMPLETE"
+        and event["job"]["name"] == f"{name}.sample.validate.ingest"
+        and event["job"]["namespace"] == namespace
+        for event in airflow_events
+    )
+    print("AIRFLOW_PARENT", namespace, task_name, run_id, flush=True)
     assert before == [path.stat().st_mtime_ns for path in receipts]
     print(
         "LINEAGE",
@@ -300,6 +367,8 @@ if __name__ == "__main__":
         or set(os.listdir("/sys/class/net")) != {"lo"}
         or os.getenv("AIRFLOW_HOME") != "/tmp/fixture-airflow"
         or os.environ.get("AIRFLOW__DATABASE__SQL_ALCHEMY_CONN") is not None
+        or os.getenv("AIRFLOW__OPENLINEAGE__NAMESPACE")
+        not in {"fixture-development", "fixture-production"}
         or ROOT.exists()
         or not __debug__
     ):

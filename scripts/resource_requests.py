@@ -32,6 +32,30 @@ LEGACY_MARKER='<!-- airflow-connection-v1 '
 END=' -->'
 DISPLAY_VERSION=5
 
+# Presentation only. Authorization never reads these labels or Project fields.
+RESOURCE_STATES = {
+    "PENDING_APPROVAL": "Awaiting approval",
+    "PENDING_CREDENTIALS": "Awaiting credentials",
+    "PENDING_PROVISIONING": "Provisioning",
+    "PENDING_RUNTIME_DEPLOYMENT": "Awaiting rollout",
+    "PENDING_RESOURCE_DEPLOYMENT": "Awaiting rollout",
+    "PENDING_ACCESS_DEPLOYMENT": "Awaiting rollout",
+    "PENDING_CONNECTIVITY": "Blocked",
+    "PENDING_WORKER_BACKEND": "Blocked",
+    "PENDING_NETWORK_POLICY": "Blocked",
+    "PENDING_PROVIDER": "Blocked",
+    "PENDING_CONTROL": "Blocked",
+    "PENDING_AUDIT": "Blocked",
+    "PENDING_SECURITY": "Blocked",
+    "PROVISION_FAILED": "Failed",
+    "DRIFT": "Failed",
+    "EXPIRED": "Expired",
+    "REVOKED": "Revoked",
+    "REJECTED": "Rejected",
+    "VERIFIED": "Ready",
+}
+
+
 def gh(method, endpoint, payload=None, *, credential='GH_TOKEN'):
     token = os.environ.get(credential)
     if not token and (credential!='GH_TOKEN' or os.environ.get('GITHUB_ACTIONS')=='true'):

@@ -11,7 +11,7 @@ import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 
-from provision_connections import atomic_json
+from provision_connections import atomic_json, revoke_backend
 from resource_provisioning import (
     provision_access,
     provision_exception,
@@ -20,6 +20,7 @@ from resource_provisioning import (
     reconcile_network,
 )
 from resource_requests import (
+    RESOURCE_STATES,
     ROOT,
     authority,
     decision,
@@ -28,6 +29,9 @@ from resource_requests import (
     find_issue,
     gh,
     issue_inventory,
+    managed_issue,
+    marker_item,
+    pages,
     project,
 )
 
@@ -51,28 +55,61 @@ def expire_and_revoke(states,now):
     return states
 
 
-def reconcile_issue(item,state):
-    """Keep the existing request open while an approved control is unavailable."""
+def withdraw_rejected(item, state, previous):
+    """Only a protected rejection for the effective hash can withdraw its backend."""
+    decision=state.get('approval',{})
+    if (item['kind']!='connection' or decision.get('decision')!='reject'
+            or decision.get('request_sha256')!=item['request_sha256']
+            or state['status']!='REJECTED'):
+        return
+    if (previous.get('request_sha256')!=item['request_sha256']
+        or previous.get('project_id')!=item['project_id']
+        or previous.get('kind')!='connection' or previous.get('id')!=item['id']
+        or item['id']!=item['request']['connection']['conn_id']
+        or previous.get('environment','conformance')!=item['environment']
+        or previous.get('configuration')!=item['request']['connection']
+        or not (previous.get('withdrawal_pending') or previous.get('status')=='REVOKED'
+                or previous.get('approval',{}).get('decision')=='approve')):
+        return
+    state['withdrawal_pending']=True
+
+
+def reconcile_issue(item,state,known=None):
+    """Read the issue again only before a mutation, never publish provider details."""
     number=state.get('issue')
     if not number:return
     status=state['status']
-    unavailable={'PENDING_CREDENTIALS','PENDING_CONNECTIVITY','PENDING_WORKER_BACKEND',
-        'PENDING_NETWORK_POLICY','PENDING_PROVIDER','PROVISION_FAILED','DRIFT','EXPIRED','REVOKED'}
-    if status!='VERIFIED' and status not in unavailable:return
+    if status not in RESOURCE_STATES:raise ValueError('Unknown native resource status')
     path=f"repos/{authority()['repository']}/issues/{number}"
+    label="resource-state:"+status.lower()
+    def labels(issue):
+        return {v['name'] for v in issue.get('labels',[]) if v['name'].startswith("resource-state:")}
+    if known and labels(known)=={label} and (known['state']=='closed')==(status=='VERIFIED'):
+        return
     issue=gh('GET',path)
+    if known is not None:
+        if (not managed_issue(issue) or issue['body']!=known['body']
+            or marker_item(issue)['request_sha256']!=item['request_sha256']):
+            raise ValueError('Issue changed during reconciliation')
+        existing=labels(issue)
+        if label not in existing:
+            registry=f"repos/{authority()['repository']}/labels"
+            if not any(v['name']==label for v in pages(registry)):
+                gh('POST',registry,{'name':label,'color':'1a7f37' if status=='VERIFIED' else '8250df'})
+            gh('POST',path+'/labels',{'labels':[label]})
+        for obsolete in sorted(existing-{label}):
+            if obsolete.removeprefix('resource-state:').upper() in RESOURCE_STATES:
+                gh('DELETE',path+'/labels/'+obsolete)
     if status=='VERIFIED' and issue['state']!='closed':
         receipt={'status':'VERIFIED','request_sha256':item['request_sha256'],
-            'authorization_pr':state['approval'].get('pull_request'),'effective':state['effective'],
-            'network':state.get('network'),'verified_at':state['verified_at']}
+            'authorization_pr':state['approval'].get('pull_request'),'verified_at':state['verified_at']}
         gh('POST',path+'/comments',{'body':'Verificação nativa do recurso: PASS\n```json\n'+json.dumps(receipt,sort_keys=True,indent=2)+'\n```'})
         gh('PATCH',path,{'state':'closed','state_reason':'completed'})
-    elif status in unavailable and issue['state']=='closed':
+    elif status!='VERIFIED' and issue['state']=='closed':
         gh('PATCH',path,{'state':'open'})
         gh('POST',path+'/comments',{'body':
-            'Reconciliação: recurso indisponível (`'+status+'`). O pedido foi reaberto; '
-            'a aprovação existente mantém o seu âmbito e hash. A execução fica bloqueada '
-            'até à validação bem-sucedida. Não foram publicadas credenciais.'})
+            'Reconciliação: recurso indisponível (`'+status+'`). O pedido foi reaberto. '
+            'A execução requer autorização e validação efetivas. Não foram publicadas credenciais.'})
 
 
 def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None):
@@ -88,6 +125,7 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
     states=expire_and_revoke(current_states(state_path),now)
     previous=states['resources'].copy()
     requested=[]
+    known={}
     inventory=issue_inventory() if records else []
     for record in records:
         source_commit=record.get('source_commit') or (subprocess.check_output(['git','-C',str(ROOT),'rev-parse','origin/main'],text=True).strip() if record['kind']=='security_exception' else commit)
@@ -99,7 +137,7 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
             raise ValueError('Discovered contract differs from immutable administrative/source objects')
         item['environment']=p['environment']
         key=project_id+':'+item['kind']+':'+item['id']
-        state={'project_id':project_id,'kind':item['kind'],'id':item['id'],
+        state={'project_id':project_id,'environment':p['environment'],'kind':item['kind'],'id':item['id'],
             'request_sha256':item['request_sha256'],'status':'PENDING_APPROVAL',
             'configuration':item['request'][item['kind']]}
         issue=find_issue(item, inventory)
@@ -107,6 +145,7 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
         if item['kind']=='security_exception' and p['environment']=='conformance' and legacy and legacy.get('migration_only'):
             state['approval']=legacy;state['status']='PENDING_PROVISIONING'
         if issue:
+            known[key]=issue
             state['issue']=issue['number']  # Also link an explicitly migrated exception to its verification receipt.
             approved_item=decode_issue(issue)
             if approved_item['request']!=item['request'] or approved_item['bindings']!=item['bindings']:
@@ -115,6 +154,7 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
             if record:
                 state['approval']=record;state['issue']=issue['number']
                 state['status']='PENDING_PROVISIONING' if record['decision']=='approve' else 'REJECTED'
+        withdraw_rejected(item,state,previous.get(key,{}))
         states['resources'][key]=state
         requested.append((item,key))
     active_keys={key for _,key in requested}
@@ -126,6 +166,7 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
         before=previous.get(key,{})
         if (value['status']=='PENDING_PROVISIONING' and before.get('status')=='VERIFIED'
             and before.get('request_sha256')==value['request_sha256']
+            and before.get('environment','conformance')==value['environment']
             and (not before.get('expires_at') or datetime.fromisoformat(before['expires_at'])>now)):
             # Routine verification must not temporarily fail already admitted
             # tasks. A changed, revoked or expired authorization never takes this path.
@@ -144,6 +185,13 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
     # Native resource operations are invoked only after explicit approval.
     for item,key in requested:
         state=states['resources'][key]
+        if state.get('withdrawal_pending'):
+            try:
+                revoke_backend(item['request'],ROOT/'.local/secrets/native-connections/connections.json')
+                state.pop('withdrawal_pending')
+                state['status']='REVOKED'
+            except (OSError,ValueError,RuntimeError,TypeError):
+                state['status']='DRIFT'
         if state['status']!='PENDING_PROVISIONING':continue
         try:
             kind=item['kind']
@@ -193,7 +241,7 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
         snapshot={'schema':1,'resources':{k:v for k,v in states['resources'].items() if v['kind']==kind}}
         atomic_json(folder/(kind+'.json'),snapshot)
     for item,key in requested:
-        reconcile_issue(item,states['resources'][key])
+        reconcile_issue(item,states['resources'][key],known.get(key))
     return states
 
 

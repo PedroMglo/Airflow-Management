@@ -75,7 +75,11 @@ class MaintenanceTests(unittest.TestCase):
                 patch.object(monitor, "native_send") as send,
             ):
                 report = root / "summary"
-                self.assertFalse(monitor.maintenance(report))
+                output = root / "github_output"
+                self.assertFalse(monitor.maintenance(report, output))
+                self.assertEqual(
+                    output.read_text(), "result=health,certificates,backup\n"
+                )
                 self.assertIn("NOT_VERIFIED", report.read_text())
                 self.assertNotIn("private", report.read_text())
                 gh.assert_not_called()
@@ -90,3 +94,89 @@ class MaintenanceTests(unittest.TestCase):
             for codes, status in [([1], "FAIL"), ([0, 1], "WARNING"), ([0, 0], "PASS")]:
                 run.side_effect = [SimpleNamespace(returncode=code) for code in codes]
                 self.assertEqual(monitor.certificates(state), status)
+
+    def test_inventory_excludes_moved_protected_and_busy_branches(self):
+        names = ["match", "protected", "moved", "busy"]
+        refs = [
+            {"name": name, "commit": {"sha": "abc"}, "protected": name == "protected"}
+            for name in names
+        ]
+        pulls = [
+            {
+                "head": {
+                    "repo": {"full_name": "owner/manager"},
+                    "ref": name,
+                    "sha": "old" if name == "moved" else "abc",
+                },
+                "number": i,
+                "merged_at": "date",
+                "base": {"ref": "main"},
+                "state": "closed",
+            }
+            for i, name in enumerate(names, 1)
+        ]
+        pulls.append(
+            pulls[-1]
+            | {"state": "open", "number": 5, "updated_at": "2020-01-01T00:00:00Z"}
+        )
+        issues = [
+            {
+                "number": 6,
+                "user": {"login": "github-actions[bot]"},
+                "body": monitor.MARKER + "broken private",
+            }
+        ]
+        with (
+            tempfile.TemporaryDirectory() as temp,
+            patch.object(monitor, "pages", side_effect=[refs, pulls, issues]),
+            patch.object(
+                monitor,
+                "authority",
+                return_value={"repository": "owner/manager", "administrators": []},
+            ),
+        ):
+            path = Path(temp) / "summary"
+            self.assertFalse(monitor.repository_review(path))
+            text = path.read_text()
+            for n in (1, 5, 6):
+                self.assertIn(f"#{n}", text)
+            for value in ("#2", "#3", "#4", "private"):
+                self.assertNotIn(value, text)
+
+    def test_maintenance_incident_requires_fixed_codes_and_has_no_smtp(self):
+        open_issues = []
+
+        def pages(path):
+            if "/labels" in path:
+                return [{"name": monitor.LABEL}]
+            return open_issues
+
+        def gh(method, path, body):
+            if method == "POST" and path.endswith("/issues"):
+                issue = body | {
+                    "number": 42,
+                    "user": {"login": "github-actions[bot]"},
+                    "labels": [{"name": monitor.LABEL}],
+                }
+                open_issues.append(issue)
+                return issue
+            if method == "PATCH":
+                self.assertEqual(body["state"], "closed")
+                open_issues.clear()
+
+        with (
+            patch.object(monitor, "pages", side_effect=pages),
+            patch.object(monitor, "gh", side_effect=gh) as write,
+            patch.object(monitor, "native_send") as send,
+        ):
+            for value in ("", "PASS,backup", "unknown", "health\nsecret"):
+                with self.assertRaises(ValueError):
+                    monitor.maintenance_incident(value)
+            write.assert_not_called()
+            for _ in range(2):
+                self.assertEqual(
+                    monitor.maintenance_incident("certificates,backup")["issue"], 42
+                )
+            self.assertEqual(write.call_count, 1)
+            self.assertTrue(monitor.maintenance_incident("PASS")["incident_closed"])
+            send.assert_not_called()

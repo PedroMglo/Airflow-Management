@@ -15,7 +15,7 @@ import tarfile
 import tempfile
 from pathlib import Path
 
-from airflow_api import client
+from airflow_api import active_runs, client
 from deployments import load_manifests, project_binding
 from provision_connections import atomic_json
 from reconcile_resources import CATALOG, current_states, reconcile
@@ -27,7 +27,7 @@ def command(*args):
 
 
 def admission_state(states,project_id):
-    fields=['status','request_sha256','expires_at','verified_until','worker_hostname','worker_boot_id','network_namespace']
+    fields=['status','environment','request_sha256','expires_at','verified_until','worker_hostname','worker_boot_id','network_namespace']
     return {key:{field:value.get(field) for field in fields} for key,value in states.get('resources',{}).items()
         if value['project_id']==project_id}
 
@@ -140,10 +140,8 @@ def run(dry_run=False):
     for manifest in load_manifests():
         verify_promotion(manifest)
         p=project_binding(manifest)
-        api=None if dry_run else client()
-        active=False if dry_run else any(api('/api/v2/dags/~/dagRuns?state='+s+'&limit=1')['total_entries'] for s in ['queued','running'])
         if not p['enabled']:
-            if active:
+            if not dry_run and active_runs(client()):
                 reports.append({'project_id':p['id'],'status':'DEFERRED_DRAIN','resources_deleted':False});continue
             if not dry_run:
                 states=current_states()
@@ -151,8 +149,8 @@ def run(dry_run=False):
                 states.setdefault('projects',{})[p['id']]={'enabled':False,'manager_commit':revision}
                 atomic_json(CATALOG,states)
             reports.append({'project_id':p['id'],'status':'DISABLED','resources_deleted':False});continue
-        source=prepare_source(p)
         if dry_run:
+            source=prepare_source(p)
             from validation.governance import discover
             records=discover(source,p['id'],manager=True)
             reports.append({'project_id':p['id'],'commit_sha':p['commit'],'status':'VALIDATED_DATA_ONLY',
@@ -164,13 +162,16 @@ def run(dry_run=False):
         _,worker=inspect_worker(p['id'])
         index=json.loads(command('docker','exec',worker['Id'],'cat','/opt/airflow/config/approved.json'))
         effective=next((v for v in index['projects'] if v['id']==p['id'] and v['enabled']),None)
+        if effective and effective.get('environment','conformance')!=p['environment']:
+            raise ValueError('Worker belongs to another environment')
         if not effective or effective['commit']!=p['commit']:
             if effective and effective.get('resource_envelopes'):
                 old_source=prepare_source(effective)
                 reconcile(p['id'],effective['commit'],old_source,effective_project=effective)
-            reports.append({'project_id':p['id'],'status':'DEFERRED_DRAIN' if active else 'AWAITING_ROLLOUT',
+            reports.append({'project_id':p['id'],'status':'AWAITING_ROLLOUT',
                 'effective_commit':effective['commit'] if effective else None,'desired_commit':p['commit']})
             continue
+        source=prepare_source(p)
         before=admission_state(current_states(),p['id'])
         states=reconcile(p['id'],p['commit'],source)
         states.setdefault('projects',{})[p['id']]={'enabled':True,'manager_commit':revision}

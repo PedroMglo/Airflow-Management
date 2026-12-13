@@ -28,6 +28,28 @@ def atomic_json(path, value):
     temporary.replace(path)
 
 
+def revoke_backend(contract, output):
+    """Withdraw exactly one managed entry. Never change the credential store."""
+    connection=contract["connection"].copy()
+    conn_id=connection.pop("conn_id")
+    project=contract["request"]["project_id"]
+    if not conn_id.startswith(project.replace("-","_")+"_") or conn_id.endswith("_git"):
+        raise ValueError("Reserved or unrelated identity")
+    output=Path(output)
+    if output.is_symlink() or output.parent.is_symlink() or not output.is_file():
+        raise ValueError("Invalid native backend")
+    values=json.loads(output.read_text())
+    if conn_id not in values:
+        return
+    current=values[conn_id]
+    if not isinstance(current,dict) or current|{"password":None} != connection:
+        raise ValueError("Backend no longer matches rejected contract")
+    del values[conn_id]
+    atomic_json(output,values)
+    if conn_id in json.loads(output.read_text()):
+        raise RuntimeError("Backend withdrawal not confirmed")
+
+
 def resolve(value, credentials_file):
     """References are allowlisted centrally, never converted into arbitrary file paths."""
     from airflow.secrets.local_filesystem import LocalFilesystemBackend

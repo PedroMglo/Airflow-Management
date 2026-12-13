@@ -29,7 +29,8 @@ def pending_resources(dag_id,project,states,now=None,*,worker=False):
         key=project['id']+':'+request['kind']+':'+request['id']
         state=states.get('resources',{}).get(key,{})
         valid=(state.get('status')=='VERIFIED' and state.get('request_sha256')==request['request_sha256']
-            and state.get('project_id')==project['id'])
+            and state.get('project_id')==project['id']
+            and state.get('environment','conformance')==project.get('environment','conformance'))
         for field in ['expires_at','verified_until']:
             if state.get(field):
                 try:valid=valid and datetime.fromisoformat(state[field])>now

@@ -114,6 +114,8 @@ class GovernanceTests(unittest.TestCase):
         project={'id':'example','resource_requirements':requests}
         states={'resources':{'example:'+r['kind']+':'+r['id']:{'project_id':'example','status':'VERIFIED','request_sha256':'a'*64} for r in requests}}
         self.assertEqual(pending_resources('example.domain.test',project,states,now),[])
+        for environment in ('development','production'):
+            self.assertEqual(len(pending_resources('example.domain.test',project|{'environment':environment},states,now)),5)
         for status in ['PENDING_APPROVAL','PENDING_PROVISIONING','REJECTED','DRIFT','REVOKED']:
             changed=copy.deepcopy(states)
             for record in changed['resources'].values():record['status']=status

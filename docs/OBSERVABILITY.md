@@ -147,16 +147,26 @@ set -eu
 export HOME=/tmp AIRFLOW_HOME=/tmp/fixture-airflow
 export AIRFLOW__CORE__DAGS_FOLDER=/fixture/dags AIRFLOW__CORE__LOAD_EXAMPLES=False
 export DISPOSABLE_PRODUCTS=true DLT_LIB=/dltlibs DBT_LIB=/dbtlibs
-export AIRFLOW__OPENLINEAGE__DISABLED=True
+export AIRFLOW__OPENLINEAGE__DISABLED=False
+export AIRFLOW__OPENLINEAGE__NAMESPACE=fixture-development
+export AIRFLOW__OPENLINEAGE__TRANSPORT='{"type":"file","log_file_path":"/tmp/airflow-events.jsonl","append":true}'
 cd /tmp
 python -m airflow db migrate
 python -m airflow dags reserialize
 python /fixture/dags/product_acceptance.py
 ```
 
-O teste usa o FileTransport do cliente dbt. O listener Airflow fica desligado
-neste ensaio restrito aos artefactos dbt. `dbt-ol send-events` gera eventos a
-partir dos artefactos locais sem repetir a carga. Este comando pode gerar novos
+Repetir num segundo container vazio com `fixture-production`. O listener do
+Airflow escreve eventos locais. A macro oficial `lineage_parent_id` fornece a
+identidade da task de build. O cliente dbt-ol 1.55.0 atribui ao job dbt-run
+o namespace do pai e aos modelos o namespace explícito do ambiente e projeto.
+O ensaio compara os IDs e os nomes em toda a cadeia, incluindo o COMPLETE do
+Airflow. O evento de ingestão pertence à task que invoca dlt. Não atribuir
+lineage interno a dlt sem um evento próprio.
+
+O transporte composto do cliente dbt grava em ficheiro e tenta publicar num
+endpoint de loopback indisponível. O teste exige recusa HTTP e verifica que
+`dbt-ol send-events` preserva os tempos de escrita da ingestão e dos artefactos. Este comando pode gerar novos
 IDs. Para recuperar eventos já emitidos usar o procedimento de reenvio dos
 originais descrito acima. As tarefas de freshness e de qualidade falham de
 propósito uma vez por fonte. O script valida a causa nos artefactos dbt e
@@ -165,12 +175,22 @@ termina com código zero apenas se a matriz completa passar.
 ## Diagnóstico manual Platform Maintenance
 
 O workflow manual [Platform Maintenance](../.github/workflows/platform-maintenance.yml)
-usa o runner administrativo da instalação existente, em main protegida, com
-permissão de leitura de conteúdo. O modo é sempre de diagnóstico. O Job Summary
+é manual em main protegida. A opção padrão `repository` corre em ubuntu-latest
+com permissões de leitura. Mostra PRs integrados cuja branch local ao repositório
+conserva o mesmo SHA, não está protegida e não tem PR aberto, e PRs abertos sem
+atualização há 30 dias. Agrupa pedidos por ambiente, projeto, tipo, identidade
+e hash. Uma referência antiga pode continuar a ser necessária para rollback.
+O diagnóstico nunca remove branches ou recursos nem altera os pedidos.
+
+A opção `installation` requer o runner administrativo da instalação. O resumo
 agrega saúde e recursos DEV/conformidade, validade dos certificados .crt locais,
 capacidade livre do filesystem do estado e integridade do ciphertext do último
 backup local. Não imprime nomes de identidades, mensagens de providers, paths
-privados ou credenciais. Não altera recursos, cria issues ou envia SMTP.
+privados ou credenciais. Por defeito só apresenta resultados. Ativar
+`report_incident` explicitamente para reconciliar uma única incidência de
+manutenção num job separado do GitHub. Este recebe apenas códigos fechados,
+sem SMTP. Só PASS confirmado encerra a incidência. Uma interrupção sem
+resultado mantém o estado anterior.
 
 - Qualquer resultado diferente de PASS exige revisão e termina o job com erro.
   WARNING em certificados indica validade restante de até 30 dias. Confirmar

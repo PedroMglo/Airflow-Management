@@ -9,6 +9,7 @@ from provision_connections import (
     atomic_json,
     checked_connection,
     resolve,
+    revoke_backend,
 )
 
 from validation.connections import validate_request
@@ -69,10 +70,8 @@ def main(*, credentials_file="/credentials.json", output_file="/out/connections.
         print(json.dumps(verify_worker(contract)))
         return
     output = Path(output_file)
-    values = json.loads(output.read_text())
     if data["action"] == "revoke":
-        values.pop(conn_id, None)
-        atomic_json(output, values)
+        revoke_backend(contract,output)
         print(json.dumps({"status": "REVOKED"}))
         return
     if data["action"] != "grant":
@@ -85,6 +84,7 @@ def main(*, credentials_file="/credentials.json", output_file="/out/connections.
     if outcome["status"] != "VERIFIED":
         print(json.dumps(outcome))
         return
+    values = json.loads(output.read_text())
     values[conn_id] = connection
     atomic_json(output, values)
     print(json.dumps({"status": "VERIFIED", "connectivity": "PASS"}))

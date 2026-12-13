@@ -4,37 +4,83 @@ import argparse
 import hashlib
 import html
 import json
+import os
 import shutil
 import subprocess
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import yaml
-from resource_requests import ROOT, authority, gh, pages
+from resource_requests import (
+    LEGACY_MARKER,
+    MARKER,
+    ROOT,
+    authority,
+    gh,
+    managed_issue,
+    marker_item,
+    normalized,
+    pages,
+)
 
 LABEL = "platform:incident"
 PENDING = "alert:pending"
 
 
-def native_send(title,body):
-    receipt=json.loads((ROOT/'.local/deployments/current.json').read_text())
-    channel=yaml.safe_load((ROOT/'policies/alerts.yml').read_text())['profiles']['high']['channel']
-    code="""import json,sys
+def native_send(title, body):
+    receipt = json.loads((ROOT / ".local/deployments/current.json").read_text())
+    channel = yaml.safe_load((ROOT / "policies/alerts.yml").read_text())["profiles"][
+        "high"
+    ]["channel"]
+    code = """import json,sys
 from platform_alerts import configure_smtp
 if not configure_smtp():raise RuntimeError('SMTP credential pending')
 from airflow.providers.smtp.notifications.smtp import SmtpNotifier
 request=json.load(sys.stdin)
 SmtpNotifier(smtp_conn_id='platform_smtp',to=request['to'],subject=request['subject'],html_content=request['body']).notify({})
 """
-    result=subprocess.run(['docker','run','--rm','--network','bridge','--user','1000:0',
-        '--cap-drop','ALL','--security-opt','no-new-privileges','--read-only','--memory','384m','--cpus','1',
-        '--pids-limit','64','--tmpfs','/tmp:rw,size=64m,uid=1000,gid=0',
-        '--env','AIRFLOW_HOME=/tmp/airflow',
-        '--volume',str(ROOT/'.local/secrets/platform-smtp.json')+':/run/airflow-secrets/platform-smtp.json:ro,z',
-        '--entrypoint','python','-i',receipt['image'],'-c',code],
-        input=json.dumps({'to':channel['to'],'subject':title,'body':body}),text=True,
-        capture_output=True,check=False,timeout=90)
-    if result.returncode:raise RuntimeError('Native SMTP notification failed; incident remains pending')
+    result = subprocess.run(
+        [
+            "docker",
+            "run",
+            "--rm",
+            "--network",
+            "bridge",
+            "--user",
+            "1000:0",
+            "--cap-drop",
+            "ALL",
+            "--security-opt",
+            "no-new-privileges",
+            "--read-only",
+            "--memory",
+            "384m",
+            "--cpus",
+            "1",
+            "--pids-limit",
+            "64",
+            "--tmpfs",
+            "/tmp:rw,size=64m,uid=1000,gid=0",
+            "--env",
+            "AIRFLOW_HOME=/tmp/airflow",
+            "--volume",
+            str(ROOT / ".local/secrets/platform-smtp.json")
+            + ":/run/airflow-secrets/platform-smtp.json:ro,z",
+            "--entrypoint",
+            "python",
+            "-i",
+            receipt["image"],
+            "-c",
+            code,
+        ],
+        input=json.dumps({"to": channel["to"], "subject": title, "body": body}),
+        text=True,
+        capture_output=True,
+        check=False,
+        timeout=90,
+    )
+    if result.returncode:
+        raise RuntimeError("Native SMTP notification failed; incident remains pending")
 
 
 def container_faults(containers):
@@ -84,15 +130,25 @@ def faults():
     states = json.loads(
         (ROOT / ".local/generated/authorization/resources.json").read_text()
     )["resources"]
+    if receipt.get("status") != "PASS":
+        result.append("Deployment requires recovery")
     for project in receipt["projects"]:
+        if not project.get("enabled", True):
+            continue
         for request in project.get("resource_requirements", []):
             key = project["id"] + ":" + request["kind"] + ":" + request["id"]
             value = states.get(key, {})
             if (
                 value.get("status") != "VERIFIED"
+                or value.get("project_id") != project["id"]
+                or value.get("environment", "conformance")
+                != project.get("environment", "conformance")
                 or value.get("request_sha256") != request["request_sha256"]
             ):
-                result.append(key + ": " + value.get("status", "MISSING"))
+                status = value.get("status", "MISSING")
+                result.append(
+                    key + ": " + ("DRIFT" if status == "VERIFIED" else status)
+                )
             elif value.get("expires_at") and datetime.fromisoformat(
                 value["expires_at"]
             ) <= datetime.now(UTC):
@@ -100,7 +156,7 @@ def faults():
     return result
 
 
-def reconcile_incident(key, errors):
+def reconcile_incident(key, errors, *, smtp=True):
     config = authority()
     base = "repos/" + config["repository"]
     marker = "<!-- airflow-platform-alert:" + key + " -->"
@@ -134,8 +190,9 @@ def reconcile_incident(key, errors):
             changed = True
         return {"status": "HEALTHY", "incident_closed": bool(issue), "changed": changed}
     if issue is None:
-        labels = {v["name"] for v in gh("GET", base + "/labels?per_page=100")}
-        for label in [LABEL, PENDING]:
+        wanted = [LABEL, PENDING] if smtp else [LABEL]
+        labels = {v["name"] for v in pages(base + "/labels")}
+        for label in wanted:
             if label not in labels:
                 gh("POST", base + "/labels", {"name": label, "color": "d73a4a"})
         issue = gh(
@@ -147,11 +204,11 @@ def reconcile_incident(key, errors):
                 + "\n\nDetetado por health checks/reconciliação nativos.\n\n"
                 + "\n".join("- " + error for error in errors)
                 + "\n\nSem payloads ou credenciais. A monitorização não repete tasks de dados.",
-                "labels": [LABEL, PENDING],
+                "labels": wanted,
             },
         )
         changed = True
-    pending = any(v["name"] == PENDING for v in issue["labels"])
+    pending = smtp and any(v["name"] == PENDING for v in issue["labels"])
     if pending:
         native_send(
             "[Airflow-Management] Incidência: " + key,
@@ -234,22 +291,119 @@ def certificates(state):
     return "WARNING" if warning else "PASS"
 
 
-def maintenance(summary):
+def repository_review(summary):
+    """Only numeric GitHub references and fixed conclusions enter the report."""
+    config = authority()
+    base = "repos/" + config["repository"]
+    refs = {
+        v["name"]: v["commit"]["sha"]
+        for v in pages(base + "/branches")
+        if not v["protected"] and v["name"] != "main"
+    }
+    merged = []
+    inactive = []
+    busy = set()
+    cutoff = datetime.now(UTC) - timedelta(days=30)
+    for pr in pages(base + "/pulls?state=all"):
+        head = pr["head"]
+        local = (head.get("repo") or {}).get("full_name") == config["repository"]
+        if pr["state"] == "open":
+            if local:
+                busy.add(head["ref"])
+            if datetime.fromisoformat(pr["updated_at"]) < cutoff:
+                inactive.append(int(pr["number"]))
+        elif (
+            local
+            and pr.get("merged_at")
+            and pr["base"]["ref"] == "main"
+            and refs.get(head["ref"]) == head["sha"]
+        ):
+            merged.append((head["ref"], int(pr["number"])))
+    groups = {}
+    malformed = []
+    for issue in pages(base + "/issues?state=all"):
+        if not managed_issue(issue, config["administrators"]) or not (
+            issue.get("body") or ""
+        ).startswith((MARKER, LEGACY_MARKER)):
+            continue
+        number = int(issue["number"])
+        try:
+            item = normalized(marker_item(issue))
+            scope = (
+                item["project_id"],
+                item.get("environment", "conformance"),
+                item["kind"],
+                item["id"],
+            )
+            groups.setdefault(scope, {}).setdefault(item["request_sha256"], []).append(
+                number
+            )
+        except (ValueError, TypeError, KeyError, IndexError, yaml.YAMLError):
+            malformed.append(number)
+
+    def links(values):
+        return " ".join("#" + str(n) for n in sorted(values)) or "—"
+
+    report = [
+        "## Revisão do repositório em leitura",
+        "Branches sem proteção com o mesmo SHA de um PR integrado em main e sem outro PR aberto — "
+        + links(n for ref, n in merged if ref not in busy),
+        "PRs abertos sem atualização há pelo menos 30 dias — " + links(inactive),
+        "Pedidos com apresentação inválida — " + links(malformed),
+        "",
+        "### Pedidos com a mesma identidade e ambiente",
+    ]
+    for hashes in groups.values():
+        if len(hashes) > 1 or any(len(v) > 1 for v in hashes.values()):
+            report.append(
+                "- " + " / ".join(links(values) for values in hashes.values())
+            )
+    report.append(
+        "Cada grupo separado por / tem um hash distinto. Confirmar versões operacionais, candidatas e de rollback antes de decidir. Nenhuma alteração."
+    )
+    with summary.open("a") as stream:
+        stream.write("\n".join(report) + "\n")
+    return not malformed
+
+
+MAINTENANCE_CHECKS = {
+    "health": "Saúde e autorizações",
+    "certificates": "Certificados locais",
+    "backup": "Último backup local",
+}
+
+
+def maintenance_incident(result):
+    if result == "PASS":
+        errors = []
+    else:
+        codes = result.split(",")
+        if not set(codes) <= MAINTENANCE_CHECKS.keys():
+            raise ValueError("Invalid maintenance result")
+        errors = [
+            MAINTENANCE_CHECKS[c]
+            + " requer revisão no Job Summary de Platform Maintenance."
+            for c in codes
+        ]
+    return reconcile_incident("maintenance", errors, smtp=False)
+
+
+def maintenance(summary, output=None):
     """Report only fixed labels and aggregate measurements. Never reconcile or notify."""
     state = ROOT / ".local"
     checks = [
         (
-            "Saúde e autorizações",
+            "health",
             lambda: "FAIL" if faults() else "PASS",
             "Verificar containers, hashes e expirações",
         ),
         (
-            "Certificados locais",
+            "certificates",
             lambda: certificates(state),
             "Verificar validade e planear rotação se restarem até 30 dias",
         ),
         (
-            "Último backup local",
+            "backup",
             lambda: backup_check(state),
             "Comparar SHA-256 do ciphertext e ensaiar restauro separado",
         ),
@@ -260,14 +414,16 @@ def maintenance(summary):
         "| Controlo | Estado | Seguimento |",
         "|---|---|---|",
     ]
-    success = True
-    for title, check, action in checks:
+    failed = []
+    for code, check, action in checks:
+        title = MAINTENANCE_CHECKS[code]
         try:
             status = check()
         except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
             status = "NOT_VERIFIED"
         report.append(f"| {title} | {status} | {action} |")
-        success = success and status == "PASS"
+        if status != "PASS":
+            failed.append(code)
     usage = shutil.disk_usage(state)
     report.extend(
         [
@@ -278,22 +434,40 @@ def maintenance(summary):
     )
     with summary.open("a") as stream:
         stream.write("\n".join(report) + "\n")
-    return success
+    if output:
+        with Path(output).open("a") as stream:
+            stream.write("result=" + (",".join(failed) or "PASS") + "\n")
+    return not failed
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--event",
-        choices=["health", "deployment_failure", "deployment_success", "maintenance"],
+        choices=[
+            "health",
+            "deployment_failure",
+            "deployment_success",
+            "maintenance",
+            "repository",
+            "maintenance_incident",
+        ],
         default="health",
     )
     parser.add_argument("--result-path", type=Path)
     args = parser.parse_args()
-    if args.event == "maintenance":
+    if args.event == "maintenance_incident":
+        print(json.dumps(maintenance_incident(os.environ["MAINTENANCE_RESULT"])))
+        return
+    if args.event in {"repository", "maintenance"}:
         if not args.result_path:
             parser.error("--result-path required for maintenance")
-        raise SystemExit(0 if maintenance(args.result_path) else 1)
+        ok = (
+            repository_review(args.result_path)
+            if args.event == "repository"
+            else maintenance(args.result_path, os.getenv("GITHUB_OUTPUT"))
+        )
+        raise SystemExit(0 if ok else 1)
     if args.event == "health":
         result = reconcile_incident("health", faults())
     elif args.event == "deployment_failure":

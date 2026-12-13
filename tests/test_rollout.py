@@ -122,7 +122,13 @@ class RolloutTests(unittest.TestCase):
         states["resources"]["alpha:runtime:approved"] = grant
         with self.assertRaises(RuntimeError):
             deploy.verify_resources(self.project, states)
-        grant["request_sha256"] = "abc"
+        grant.update(request_sha256="abc", project_id="alpha")
+        with self.assertRaises(RuntimeError):
+            deploy.verify_resources(self.project, states)
+        grant["environment"] = "production"
+        with self.assertRaises(RuntimeError):
+            deploy.verify_resources(self.project, states)
+        grant["environment"] = "development"
         deploy.verify_resources(self.project, states)
 
     def test_pagination_and_drift(self):
@@ -193,7 +199,12 @@ class RolloutTests(unittest.TestCase):
         req = {"kind": "runtime", "id": "approved", "request_sha256": "a"}
         self.project["resource_requirements"] = [req]
         identity = {"worker_boot_id": "boot", "network_namespace": "ns"}
-        grant = identity | {"request_sha256": "a", "status": "VERIFIED"}
+        grant = identity | {
+            "project_id": "alpha",
+            "environment": "development",
+            "request_sha256": "a",
+            "status": "VERIFIED",
+        }
         with tempfile.TemporaryDirectory() as temp, ExitStack() as stack:
             output = Path(temp)
             (output / "airflow.cfg").write_bytes(b"fixture")
@@ -368,6 +379,62 @@ class RolloutTests(unittest.TestCase):
                     (output / "failure.json").exists(), failure == "worker"
                 )
 
+    def test_retry_publication_checks_identity_without_redeploying(self):
+        manifest = {
+            "branch": "air-dev",
+            "environment": "development",
+            "commit_sha": "a" * 40,
+        }
+        request = {"issue": 10, "manifest": manifest}
+        plan = {"requests": {"alpha": request}}
+        matrix = {
+            "status": "PASS",
+            "branch": "air-dev",
+            "project": "alpha",
+            "environment": "development",
+            "sha": "a" * 40,
+            "manager": "head",
+        }
+        receipt = {
+            "status": "PASS",
+            "manager_commit": "head",
+            "publication_pending": {"issues": {"alpha": 10}},
+            "deployment_checks": {"alpha": matrix},
+        }
+        with (
+            tempfile.TemporaryDirectory() as temp,
+            patch.object(deploy, "gh") as gh,
+            patch("deployment_requests.publish_report") as report,
+        ):
+            current = Path(temp) / "current.json"
+            current.write_text(json.dumps(receipt))
+            with patch.dict(request, issue=11), self.assertRaises(RuntimeError):
+                deploy.finish_publication(current, receipt, plan)
+            with (
+                patch.dict(matrix, environment="production"),
+                self.assertRaises(RuntimeError),
+            ):
+                deploy.finish_publication(current, receipt, plan)
+            report.assert_not_called()
+            gh.side_effect = [
+                {"state": "open"},
+                RuntimeError("network"),
+                {"state": "closed"},
+                {},
+            ]
+            with self.assertRaisesRegex(RuntimeError, "network"):
+                deploy.finish_publication(current, receipt, plan)
+            self.assertEqual(json.loads(current.read_text()), receipt)
+            for _ in range(2):
+                deploy.finish_publication(
+                    current, json.loads(current.read_text()), plan
+                )
+            self.assertNotIn("publication_pending", json.loads(current.read_text()))
+            self.assertEqual(
+                [call.args[0] for call in gh.call_args_list],
+                ["GET", "PATCH", "GET", "POST"],
+            )
+
     def test_idle_worker_preserves_operational_grants_before_rollout(self):
         import reconcile_workflow as workflow
 
@@ -391,15 +458,16 @@ class RolloutTests(unittest.TestCase):
                     return_value=({}, {"Id": "worker"}),
                 )
             )
-            stack.enter_context(
-                patch.object(
-                    workflow, "prepare_source", side_effect=["candidate", "effective"]
-                )
+            prepare = stack.enter_context(
+                patch.object(workflow, "prepare_source", return_value="effective")
             )
+            api = stack.enter_context(patch.object(workflow, "client"))
             reconcile = stack.enter_context(patch.object(workflow, "reconcile"))
             self.assertEqual(
                 workflow.run()["projects"][0]["status"], "AWAITING_ROLLOUT"
             )
+            prepare.assert_called_once_with(old)
+            api.assert_not_called()
             reconcile.assert_called_once_with(
                 "alpha", old["commit"], "effective", effective_project=old
             )

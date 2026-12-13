@@ -200,3 +200,15 @@ auditada, preparar os ficheiros privados e verificar o backend efetivo. Não
 trocar apenas o caminho no consumidor. Os scripts de DDL e o perfil operacional
 de conformidade continuam específicos da referência e não são pré-requisitos
 de onboarding de um consumidor genérico.
+
+### Recuperação de publicação no GitHub
+
+O recibo operacional PASS conserva `publication_pending` até à publicação das
+matrizes e ao pedido de organização. Se a comunicação falhar, uma reconciliação
+com o mesmo plano autorizado e provas atuais do worker e dos DAGs retoma esta
+etapa sem repetir o rollout. Verifica projeto, issue, ambiente, branch, SHA e
+revisão administrativa da prova. Reutiliza o comentário pelo digest e não
+volta a fechar um pedido já encerrado. Um novo plano exige nova verificação.
+Em caso de substituição antes da entrega, comparar o recibo anterior com o
+histórico do pedido. Nunca aplicar a prova antiga a outro SHA. O disparo da
+organização pode repetir-se se a resposta se perder.
