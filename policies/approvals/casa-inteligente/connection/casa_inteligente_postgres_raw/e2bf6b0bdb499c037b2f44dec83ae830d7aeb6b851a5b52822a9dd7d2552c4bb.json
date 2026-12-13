@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "conformance",
+  "id": "casa_inteligente_postgres_raw",
+  "issue_number": 53,
+  "kind": "connection",
+  "project_id": "casa-inteligente",
+  "request_sha256": "e2bf6b0bdb499c037b2f44dec83ae830d7aeb6b851a5b52822a9dd7d2552c4bb",
+  "source": {
+    "branch": "airflow",
+    "commit_sha": "fa5a03d992630d7f75443b52abe998e26cd4db14",
+    "path": "airflow/contracts/connections/casa_inteligente_postgres_raw.yml",
+    "repository": "PedroMglo/home-infrastructure"
+  }
+}
