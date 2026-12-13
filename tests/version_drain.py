@@ -1,6 +1,6 @@
 """Bounded conformance-only A/B drain test using a native zero-slot Pool.
 
-hold starts an A extraction-failure run and temporarily holds its Pool. After
+hold starts an opt-out run and temporarily holds its Pool. After
 the B manifest merges and exact-main CI passes, observe invokes the deployment
 entry point under this test's deployment lock. release restores the original
 capacity; no tasks are cleared and no data/checkpoints are rolled back.
@@ -50,7 +50,7 @@ def hold():
             api(POOL,previous|{'slots':0},'PATCH')
             with (FOLDER/'run.log').open('w') as log:
                 child=subprocess.Popen([sys.executable,str(ROOT/'tests/airflow_reference.py'),
-                    '--batch','2','--scenario','extract_fail','--expected','failed'],stdout=log,stderr=subprocess.STDOUT)
+                    '--batch','2','--opt-out'],stdout=log,stderr=subprocess.STDOUT)
             deadline=time.monotonic()+600
             while time.monotonic()<deadline and not (FOLDER/'release').exists():
                 files=set((ROOT/'.local/reference-runs').glob('*.json'))-before
@@ -64,7 +64,7 @@ def hold():
             client()(POOL,previous,'PATCH')
             report['pool_restored']=True
             (FOLDER/'hold.json').write_text(json.dumps(report,indent=2)+'\n')
-    if child.wait(timeout=180):raise RuntimeError('A execution did not meet its expected failure checks')
+    if child.wait(timeout=180):raise RuntimeError('Held execution did not meet its expected skipped-state checks')
     report['worker_after_a']=worker();report['completed_at']=datetime.now(UTC).isoformat()
     (FOLDER/'hold.json').write_text(json.dumps(report,indent=2)+'\n')
     print(json.dumps(report,indent=2))

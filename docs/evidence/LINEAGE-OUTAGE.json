@@ -1,0 +1,56 @@
+{
+  "started_at": "2026-12-13T08:10:42.545415+00:00",
+  "status": "PASS",
+  "backend_stopped": true,
+  "backend_restarted": true,
+  "reconciliation_while_down": {
+    "manager_commit": "d2ea8fdc8d1e78735a913474361adbc98e4c2d22",
+    "dry_run": false,
+    "projects": [
+      {
+        "project_id": "casa-inteligente",
+        "resources": {
+          "casa-inteligente:connection:casa_inteligente_test_dbt": "VERIFIED",
+          "casa-inteligente:connection:casa_inteligente_test_raw": "VERIFIED",
+          "casa-inteligente:runtime:casa-inteligente-py312-v1": "VERIFIED",
+          "casa-inteligente:resource:casa_inteligente_dlt": "VERIFIED",
+          "casa-inteligente:resource:casa_inteligente_worker": "VERIFIED",
+          "casa-inteligente:access:casa_inteligente_artifacts": "VERIFIED",
+          "casa-inteligente:access:casa_inteligente_state": "VERIFIED",
+          "casa-inteligente:security_exception:dlt_orjson_conformance_001": "VERIFIED"
+        }
+      }
+    ]
+  },
+  "all_resources_verified_while_down": true,
+  "backend_warnings": [
+    [
+      "Lineage backend unavailable; native persistent event transport remains enabled"
+    ],
+    [
+      "Lineage backend unavailable; native persistent event transport remains enabled"
+    ]
+  ],
+  "airflow_driver_exit": 0,
+  "data_test_completed_at": "2026-12-13T08:16:28.820707+00:00",
+  "replay": {
+    "events_replayed": 36,
+    "http_statuses": [
+      201
+    ],
+    "dag_lineage_run_id": "01a26e75-b941-7c3a-847b-b9bfb8a6324c",
+    "original_event_ids_and_timestamps_preserved": true,
+    "data_tasks_reexecuted": false
+  },
+  "backend_run_state": "COMPLETED",
+  "dataset_graph_preserved": true,
+  "completed_at": "2026-12-13T08:22:13.009043+00:00",
+  "native_event_files_preserved": 36,
+  "dns_failure_bound": {
+    "unavailable_name_rejected": true,
+    "seconds": 1.004088400004548,
+    "bounded_under_six_seconds": true
+  },
+  "transport": "official composite FileTransport + HTTP; original event payloads replayed to the native Marquez API",
+  "async_transport": "official async_http evaluated but experimental; not activated"
+}
