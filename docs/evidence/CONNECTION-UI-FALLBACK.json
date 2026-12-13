@@ -1,0 +1,16 @@
+{
+  "status": "PASS",
+  "checks": [
+    {
+      "connection_id": "casa_inteligente_test_dbt",
+      "connected": false,
+      "no_password_supplied": true
+    },
+    {
+      "connection_id": "casa_inteligente_test_raw",
+      "connected": false,
+      "no_password_supplied": true
+    }
+  ],
+  "scope": "New UI records alone cannot authenticate, even with client TLS files; official PostgresHook rejected missing SCRAM password. No backend credentials supplied or changed."
+}

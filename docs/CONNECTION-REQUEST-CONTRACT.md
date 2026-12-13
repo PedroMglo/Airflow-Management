@@ -33,9 +33,21 @@ publicadas atomicamente no ficheiro nativo de Connections disponibilizado ao
 runtime. O código consumidor não recebe passwords durante parsing. A existência
 de uma Connection não concede permissões PostgreSQL nem isola código arbitrário.
 
-Connections de um Secrets Backend podem não aparecer na lista de Connections da
-UI: é comportamento nativo. A validação usa `PostgresHook.test_connection()` /
-SELECT 1, sem testes arbitrários via UI/API ou operações destrutivas.
+O Secrets Backend não aparece diretamente na lista nativa de Connections da UI.
+O manager reconcilia um registo de visibilidade no metastore através da API pública,
+derivado do contrato aprovado, com host/base/login/extra não sensíveis, estado,
+hash e ligação ao pedido na descrição. Password sempre null; o secret_ref e as
+credenciais resolvidas não são copiados. O backend oficial mantém precedência de
+leitura. Alterações na UI são repostas a partir do Git; um registo não gerido com
+ID em conflito exige revisão e não é sobrescrito. Isto não é uma segunda fonte
+administrativa nem uma aprovação de permissões.
+
+A validação usa `PostgresHook.test_connection()` / SELECT 1. O teste negativo real
+confirmou que ambos os registos visuais, mesmo com certificados de cliente,
+falham a autenticação SCRAM sem a password do backend. Recursos pendentes ou
+revogados continuam sujeitos ao gate de execução; a existência do registo visual
+não concede execução nem acesso PostgreSQL. Credenciais não passam a ser geridas
+pela UI e não são guardadas na base de metadados.
 
 ## Pedido, PR de autorização e provisionamento
 

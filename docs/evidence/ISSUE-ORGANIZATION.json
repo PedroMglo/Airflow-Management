@@ -36,7 +36,9 @@
   ],
   "changes": [],
   "mutations": 0,
-  "automation_status": "Workflow prepared; activation awaits reviewed merge into protected main",
+  "automation_status": "Active on protected main; native issue organization and resource workflows executed successfully.",
   "scope": "Native private GitHub Projects, parent/sub-issues, labels, fields, views, blocked-by dependencies and parent lifecycle; no approvals or deployments changed",
-  "observed": "Second reconciliation after desired configuration converged: no reported configuration changes; same issue, project and parent identifiers"
+  "observed": "Second reconciliation after desired configuration converged: no reported configuration changes; same issue, project and parent identifiers",
+  "activation_evidence": "https://github.com/PedroMglo/Airflow-Management/actions/runs/49107483804",
+  "approval_reuse_evidence": "APPROVAL-IDEMPOTENCY.json"
 }
