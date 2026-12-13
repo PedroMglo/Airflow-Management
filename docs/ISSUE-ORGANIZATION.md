@@ -6,7 +6,7 @@ O manager usa dois GitHub Projects privados nativos, ligados ao repositório:
   plataforma, agrupamento por Area, Status, milestone e vista de bloqueios.
 - [Operations](https://github.com/users/PedroMglo/projects/3): pedidos dos
   consumidores, campos Consumer/Category/Status, vistas por consumidor,
-  categoria e aprovações pendentes.
+  categoria, ambiente de deployment e aprovações pendentes.
 
 `policies/issue-organization.json` contém apenas regras administrativas. O script
 `scripts/organize_issues.py` utiliza as APIs REST/GraphQL oficiais. Não altera
@@ -15,10 +15,15 @@ O GITHUB_TOKEN não tem acesso a Projects de utilizador. O job administrativo us
 `gh` com a credencial já autorizada no keyring local, incluindo o scope project;
 nunca copia o token para o Git, secrets de Actions, artefactos ou logs.
 
+A área Engineering mantém #70 sob #1 e agrupa #73–#78 sob #70. As relações
+de dependência nativas definem bloqueios. O manager classifica pedidos e PRs
+de deployment da App em Operations pelo projeto e ambiente, sem lhes atribuir
+poder de aprovação. A apresentação depende da reconciliação depois do merge.
+
 ## Manutenção contínua
 
 `.github/workflows/issue-organization.yml` executa perante eventos de issues,
-comentários novos, dispatch explícito e validação bem-sucedida de main. A agenda
+PRs, dispatch explícito e validação bem-sucedida de main. A agenda
 nativa de Actions reconcilia a cada 30 minutos, cobrindo eventos suprimidos pelo
 GITHUB_TOKEN e alterações de campos/dependências. Todas as execuções são
 serializadas. Não exige triagem administrativa manual.

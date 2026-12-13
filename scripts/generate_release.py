@@ -30,8 +30,6 @@ def generate(sources,output):
         if p['commit'] not in source(p,['rev-list','origin/'+p['branch']]).splitlines():
             raise ValueError('Selected immutable commit is not published on authorized source branch')
         names=source(p,['ls-tree','-r','--name-only',p['commit'],'--','airflow/']).splitlines()
-        for required in ['airflow/project.yml','airflow/.airflowignore','airflow/requirements.lock']:
-            if required not in names:raise ValueError('Missing required immutable source file: '+required)
         declarations={}
         for name in names:
             if not name.startswith(('airflow/contracts/','airflow/connections/')) or name.endswith('/.gitkeep'):

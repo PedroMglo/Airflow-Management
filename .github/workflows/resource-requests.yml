@@ -18,7 +18,7 @@ concurrency:
 jobs:
   managed-authorization-ci:
     if: >-
-      github.ref == 'refs/heads/main' &&
+      github.ref == 'refs/heads/main' && github.event_name != 'issue_comment' &&
       (github.event_name != 'workflow_run' ||
        (github.event.workflow_run.event == 'push' &&
         github.event.workflow_run.head_branch == 'main' &&
@@ -46,6 +46,9 @@ jobs:
   requests:
     if: >-
       github.ref == 'refs/heads/main' &&
+      (github.event_name != 'issue_comment' ||
+       (!github.event.issue.pull_request &&
+        (startsWith(github.event.comment.body, '/approve ') || startsWith(github.event.comment.body, '/reject ')))) &&
       (github.event_name != 'workflow_run' ||
        (github.event.workflow_run.head_branch == 'main' &&
         github.event.workflow_run.event == 'push' &&
@@ -71,3 +74,12 @@ jobs:
           {"ref":"main","inputs":{"mode":"resource-prs"}}
           JSON
           fi
+  discover-deployments:
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/request-deployment.yml
+    permissions:
+      actions: write
+      contents: write
+      issues: write
+      pull-requests: write
+    secrets: inherit

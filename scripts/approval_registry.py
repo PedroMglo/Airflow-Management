@@ -56,6 +56,7 @@ def approved_decision(item):
     pulls=gh('GET',f'repos/{repo}/commits/{commit}/pulls')
     for brief in pulls:
         pr=gh('GET',f"repos/{repo}/pulls/{brief['number']}")
+        if pr.get('merge_commit_sha')!=commit:continue
         actor=pr.get('merged_by') or {}
         if not pr.get('merged') or pr['base']['ref']!='main' or actor.get('login') not in authority()['administrators']:continue
         permission=gh('GET',f"repos/{repo}/collaborators/{actor['login']}/permission")['permission']

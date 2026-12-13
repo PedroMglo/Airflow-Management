@@ -10,7 +10,6 @@ from validation.connections import validate_request
 
 def verify_worker(contract):
     from airflow.configuration import conf
-    from airflow.providers.postgres.hooks.postgres import PostgresHook
     from airflow.secrets.local_filesystem import LocalFilesystemBackend
     if conf.get('secrets','backend')!='airflow.secrets.local_filesystem.LocalFilesystemBackend':
         return {'status':'PENDING_WORKER_BACKEND'}
@@ -22,7 +21,10 @@ def verify_worker(contract):
     for field in ['conn_type','host','port','schema','login']:
         if getattr(connection,field)!=contract['connection'][field]:return {'status':'DRIFT'}
     if connection.extra_dejson!=(contract['connection']['extra'] or {}):return {'status':'DRIFT'}
-    ok,_=PostgresHook(connection=connection).test_connection()
+    fields=contract['connection'].copy()
+    conn_id=fields.pop('conn_id')
+    fields['password']=connection.password
+    ok=test_connection(conn_id,fields)
     return {'status':'VERIFIED' if ok else 'PENDING_CONNECTIVITY','connectivity':'PASS' if ok else 'FAIL'}
 
 

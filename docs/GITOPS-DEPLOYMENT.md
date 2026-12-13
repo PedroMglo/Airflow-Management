@@ -1,8 +1,52 @@
 # Deployment declarativo
 
-`projects/<project_id>.json` é a fonte administrativa permanente com os oito
-campos do schema v1. O commit do consumidor deve pertencer à branch registada.
-O JSON técnico do GitDagBundle e o índice dos recursos são gerados, não editados.
+## Pedido gerido pelo manager
+
+O GitHub Actions do manager lê a origem por SSH sem credenciais de escrita.
+A administração define no registo `policies/project-bindings.json` os campos
+`repository_slug`, `source_key_secret` e `deployment_environments` do projeto,
+além do perfil, runtime e limites já exigidos. Exemplo parcial de registo
+sintético, sem conceder acesso a qualquer projeto.
+
+```json
+{
+  "repository_slug": "equipa/exemplo",
+  "source_key_secret": "EXEMPLO_SOURCE_READ_KEY",
+  "deployment_environments": ["development"]
+}
+```
+
+| Origem | Ambiente | Manifesto | Aplicação |
+|---|---|---|---|
+| air-dev | development | projects/dev/<id>.json | DEV após gates e integração |
+| main | production | projects/prd/<id>.json | só proposta e validação de catálogo até existir instância PRD |
+| airflow | conformance | projects/<id>.json | compatibilidade da referência sintética |
+
+Sem ambientes registados não existe descoberta. Migrar os projetos legados
+explicitamente antes de aderir. Não ativar o mesmo ID em dois ficheiros DEV.
+A descoberta reutiliza o agendamento de resource-requests, aos minutos 9 e 39.
+É possível antecipá-la em **Request Deployment**. Para rollback indicar
+projeto, ambiente e SHA completo ainda alcançável na branch selecionada.
+Não fornecer URL, nomes de secrets ou caminhos por input.
+
+O job hosted lê apenas dados. Confere a origem e o SHA, objetos Git, ficheiros
+obrigatórios, schema, requisitos, referências estáticas e scanner. O issue
+identifica falhas por regra sem publicar o código. Oito campos permanecem
+no JSON. O hash do pedido inclui a revisão administrativa anterior daquele
+manifesto. Assim a sequência A/B/A exige nova aprovação de A. Uma repetição
+do mesmo pedido reutiliza o issue. A edição do corpo ou um resultado diferente
+exigem revisão. Um issue fechado impede nova proposta automática idêntica.
+
+Um administrador registado e com permissão admin escreve
+`/approve-deployment <hash>` ou `/reject-deployment <hash>` sem editar o
+comentário. A última decisão válida prevalece. O manager cria o PR interno
+com commit verificado da App e pede CI completa. Rever e integrar de acordo
+com as proteções. Um PR encerrado não é reaberto automaticamente. Na aplicação
+de DEV o manager exige o merge do PR da App, o issue correspondente e a
+aprovação. A decisão de deployment não aprova Connections nem outros recursos.
+Um rollback também passa pela revisão e pelos gates atuais.
+
+## Aplicação e recuperação
 
 Após CI e merge na main protegida, o workflow `deploy.yml` usa exclusivamente
 código administrativo revisto. Lê objetos Git, verifica contratos e decisões
@@ -44,20 +88,18 @@ capacidade, revogação e desativação devem respeitar o procedimento de manute
 Revogações e expiração continuam a bloquear novos acessos e tasks. Um manifest
 não confere acesso, e estes controlos não são uma sandbox para autores arbitrários.
 
-Para integrar outro projeto: preencher o template, publicar os contratos, propor
-o manifesto e registar administrativamente a identidade read-only de origem e o
-perfil de execução. Novos providers/runtimes precisam de suporte e auditoria
-explícitos. O grupo atual exige uma imagem de dependências compatível; não
-instalar packages nas tasks para contornar incompatibilidades. Segredos em falta
-mantêm o pedido pendente.
+Consultar o [onboarding](../INTEGRATION.md). Enquanto o grupo Celery é
+partilhado, uma imagem incompatível ou um recurso pendente pode adiar todo
+o rollout. A política de assinatura e revisão mantém-se. Uma autorização
+histórica de integração não constitui autorização para novos merges.
 
-Em 13-12-2026 o proprietário autorizou os commits locais desta missão sem
-assinatura e delegou a integração dos PRs necessários até à conclusão do goal.
-Usa-se uma opção por commit, preservando hooks e configuração global. A main
-mantém a proteção de assinaturas. A publicação pela GitHub App conserva a árvore
-exata que passou o CI e cria um commit verificado, integrado por PR com os checks
-obrigatórios; não se altera a configuração global de assinaturas.
-Esta delegação não amplia exceções de segurança nem o âmbito para dados reais.
+O recibo corrente passa por `RESUMING` antes de restaurar as pausas.
+Interrupção neste ponto exige verificar a imagem, as versões observadas,
+as autorizações, os runs e o campo `paused_intent` antes de concluir a retoma
+administrativa. Não reativar DAGs desativados nem remover o recibo para forçar
+nova tentativa. Falhas de notificação pós-commit não revertem os serviços.
+A verificação de `UNCHANGED` compara as versões reportadas pela API paginada.
+Não substitui inspeção do worker ou verificação de drift de rede e de secrets.
 
 A concorrência privilegiada é definida ao nível dos jobs elegíveis, com a fila
 nativa `queue: max`. Eventos de CI de branches que não são promovíveis não

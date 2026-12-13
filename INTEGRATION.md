@@ -4,12 +4,11 @@ O procedimento vigente usa o [Data Platform Project Contract v1](contracts/v1/CO
 os [templates](templates/project/README.md) e o [deployment GitOps](docs/GITOPS-DEPLOYMENT.md).
 A PIF está descontinuada e não integra a arquitetura.
 
-1. Criar uma branch dedicada no repositório consumidor, sem alterar branches
-   operacionais. Uma branch órfã `airflow` é a referência, não uma exigência de
-   migração de código existente. Copiar apenas `templates/project/airflow/` e o
-   `.gitignore` adequado; substituir identificadores e preencher `project.yml`.
-   Ativar dlt/dbt apenas quando necessários. DAGs organizam tasks; ingestão fica
-   em dlt/, SQL de negócio em dbt/ e código especializado em scripts/.
+1. Usar `air-dev` para DEV e `main` para PRD. Preservar a branch `airflow`
+   da referência de conformidade. Gerar o standard numa pasta nova e rever o
+   diff no repositório do consumidor. Airflow é sempre obrigatório. Escolher
+   só os componentes necessários. A criação e proteção de repositórios e
+   branches no GitHub requerem ainda intervenção administrativa.
 2. Definir `project_id` estável, ownership, ambiente e componentes. DAG IDs
    seguem `project.domain.operation`, tags e limites do contrato. Usar APIs
    públicas, TaskFlow e providers oficiais. Parsing sem I/O, secrets ou instalação.
@@ -22,16 +21,15 @@ A PIF está descontinuada e não integra a arquitetura.
    Pedido não concede privilégios. Roles/GRANTs PostgreSQL são administração
    separada, com menor privilégio e testes negativos. Exceções de segurança só
    existem no manager, temporárias e limitadas ao artefacto/ambiente aprovados.
-5. Publicar o commit na branch autorizada. Pedir deploy key SSH read-only por
-   repositório. Propor um PR no manager com `projects/<project_id>.json`: apenas
-   contract_version, project_id, repository, branch, commit_sha, bundle_path,
-   environment e enabled. O bundle_path é airflow; usar SHA completo imutável.
-   Não editar o JSON técnico GitDagBundle nem copiar código para o manager.
-6. O CI valida contrato, segurança, compatibilidade e DAGs em ambiente isolado.
-   Após merge em main protegida, Actions descobre/reutiliza pedidos de recursos,
-   prepara PRs de autorização e reconcilia apenas o conteúdo aprovado por merge.
-   Issues/PRs aparecem ligados no Project Operations, com hierarquia automática.
-   Aprovações continuam válidas enquanto conteúdo/bindings relevantes coincidirem.
+5. Publicar o commit na branch do consumidor. A administração regista no
+   manager a origem, os ambientes, o perfil técnico e uma chave só de leitura
+   por repositório. O consumidor não escreve no manager, não altera os
+   manifestos, não recebe tokens do manager e não lhe propõe PRs.
+6. O manager faz descoberta ou recebe **Request Deployment**. Um administrador
+   revê o SHA e o resultado dos checks no issue. A aprovação vinculada ao hash
+   permite ao manager gerar um PR administrativo com os oito campos. Após CI
+   e merge protegido, cada recurso continua sujeito ao seu próprio contrato,
+   aprovação por PR e verificação. A instância atual só aplica DEV/conformidade.
 7. O deployment gera configuração nativa, valida o candidato, aguarda drain e
    aplica imagem/código associados. Connections e recursos pendentes são visíveis
    com tags; hooks nativos de política/execução e controlos efetivos bloqueiam
@@ -68,3 +66,26 @@ Usar OpenLineage oficial e namespace/nome físico canónico para PostgreSQL. Nã
 inventar fontes ou lineage de colunas. Preservar parent run IDs e limitar facets
 sensíveis. A perda do backend não pode repetir dados já carregados; consultar
 [readiness e evidências](docs/READINESS.md) para os mecanismos e limites testados.
+
+## Gerar e atualizar a estrutura
+
+Na raiz do manager com o lock de validação instalado, o validador existente
+apresenta o plano por defeito. Exemplo para um worktree novo de DEV com dbt.
+
+```sh
+python -m validation.project ../exemplo --mode bootstrap --project-id exemplo --repository equipa/exemplo --component dbt
+python -m validation.project ../exemplo --mode bootstrap --project-id exemplo --repository equipa/exemplo --component dbt --apply
+python -m validation.project ../exemplo --mode check
+python -m validation.project ../exemplo --mode update
+```
+
+Para dlt acrescentar `--component dlt`. O lock candidato de dlt continua
+bloqueado fora da exceção de conformidade. Para preparar a outra branch usar
+`--environment production` num destino novo ou rever o ambiente da declaração
+durante a promoção. Nunca promover estado, referências de secrets ou aprovações
+de DEV. Usar `--mode update --previous-manager-sha <SHA>` com uma versão ancestral
+do manager para atualizar um workflow inalterado. Acrescentar `--apply` só num
+worktree de proposta. Ficheiros novos podem ficar nessa árvore se a verificação
+final falhar. Rever o diff, corrigir conflitos e submeter PR no consumidor.
+Um lock existente, regras de negócio e documentação local nunca são reescritos.
+A aprovação de deployment é independente deste PR.

@@ -99,7 +99,7 @@ def provision_access(item):
 
 def provision_exception(item):
     value=item['request']['security_exception']
-    if value['environment']!='conformance' or value['policy_id']!='DEPS-SECURITY':
+    if item.get('environment')!='conformance' or value['environment']!='conformance' or value['policy_id']!='DEPS-SECURITY':
         return 'PENDING_CONTROL',{'reason':'Only the explicitly authorized synthetic dependency exception is enabled'}
     if value['artifact']!='pkg:pypi/orjson@3.13.0':return 'PENDING_CONTROL',{'reason':'Artifact outside authorized exception scope'}
     return 'VERIFIED',{'artifact':value['artifact'],'environment':value['environment'],'runtime':item['bindings']['runtime'],

@@ -1,7 +1,7 @@
 """Approved GitHub request -> native LocalFilesystemBackend credential provisioning.
 
 Runs only trusted manager code. A changed request is pending even if an old
-Connection exists. Connectivity uses the official PostgresHook SELECT 1 check.
+Connection exists. Connectivity uses the approved provider through the official SDK.
 """
 import json
 import os
@@ -50,13 +50,20 @@ def resolve(value, credentials_file):
 
 
 def test_connection(conn_id, value):
-    from airflow.providers.postgres.hooks.postgres import PostgresHook
+    from importlib.metadata import version
+
     from airflow.sdk import Connection
-    # Public Hook constructor accepts a native Connection; no mutation of globals,
-    # test_connection REST toggle, temporary metadata row or arbitrary test SQL.
-    connection = Connection(conn_id=conn_id, **{**value, 'extra':json.dumps(value['extra'])})
-    success, _message = PostgresHook(connection=connection).test_connection()
-    # Provider exception text may reflect DSNs: report state only, never raw messages.
-    return success
 
-
+    provider = authority()['providers'].get(value['conn_type'])
+    if not provider or not provider['package'].startswith('apache-airflow-providers-'):
+        return False
+    # Provider lookup comes from the installed SDK registry. Never import a
+    # dotted name or execute connection test SQL supplied by a consumer.
+    version(provider['package'])
+    extra=value.get('extra')
+    connection=Connection(conn_id=conn_id,**{**value,'extra':json.dumps(extra) if extra is not None else None})
+    hook=type(connection.get_hook())
+    if hook.__module__+'.'+hook.__qualname__!=provider['hook']:
+        return False
+    success,_=connection.test_connection()
+    return success is True

@@ -120,20 +120,8 @@ nem promover produção sem resolver o bloqueio e rever o ambiente autorizado.
 
 ## Onboarding do próximo projeto
 
-1. Copiar o [template](../templates/project/README.md) para a branch dedicada do
-   consumidor. Escolher `project_id` estável, preencher `project.yml` e manter
-   apenas os componentes necessários. Criar locks compatíveis sem secrets.
-2. Preencher contratos individuais em `airflow/contracts/`, justificações em
-   português. Pedem recursos; não concedem permissões. Credenciais ficam no
-   backend aprovado e privilégios PostgreSQL exigem autorização administrativa.
-3. Propor um PR no manager com o manifesto de oito campos em `projects/`, SHA
-   completo publicado e ambiente correto. Configuração técnica Airflow é gerada.
-4. Rever os pedidos/PRs de recursos ligados no Project Operations. Merge do PR
-   de autorização concede apenas o conteúdo imutável revisto. O workflow valida
-   e provisiona; issues fecham após sucesso. Falhas mantêm o deployment bloqueado.
-5. Após CI/merge, acompanhar o workflow GitOps e o recibo derivado. Confirmar
-   SHA efetivo, runtime, imports, recursos e execução técnica opt-in. Rollback
-   é outro PR que repõe SHA aprovado; não recua dados/checkpoints automaticamente.
+A evidência acima pertence à referência v1. Seguir o [procedimento atual](../INTEGRATION.md)
+e os [limites de ativação da Platform v2](AUDIT-V2.md).
 
 Procedimentos: [contrato](../contracts/v1/CONTRACT.md),
 [deployment](GITOPS-DEPLOYMENT.md), [operação/recuperação](../OPERATIONS.md),

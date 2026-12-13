@@ -12,6 +12,10 @@ def load(path=None):
 
 
 def render(data, output):
+    environments={p['environment'] for p in data['projects'] if p.get('enabled',True)}
+    if 'production' in environments and len(environments)>1:
+        raise ValueError('Cannot render PRD and other environments together')
+    namespace='data-platform-'+('conformance' if 'conformance' in environments else next(iter(environments),'development'))
     bundles = [{'name': p['id'], 'classpath': 'airflow.providers.git.bundles.git.GitDagBundle',
                 'kwargs': {'repo_url': p['repository'], 'git_conn_id': p['git_conn_id'],
                            'tracking_ref': p['commit'], 'subdir': p['subdir'],
@@ -37,7 +41,7 @@ def render(data, output):
         'api': {'secret_key_cmd':'cat /run/airflow-secrets/api-secret', 'base_url':'http://localhost:18880', 'workers':'1'},
         'logging': {'logging_level':'INFO'},
         'openlineage': {'config_path':'/run/openlineage/config.yml',
-                        'namespace':'data-platform-conformance',
+                        'namespace':namespace,
                         'execute_in_thread':'True', 'execution_timeout':'5',
                         'disable_source_code':'True', 'include_full_task_info':'False'},
     })
@@ -51,6 +55,10 @@ if __name__ == '__main__':
     parser.add_argument('--render')
     args = parser.parse_args()
     data = load(args.catalog)
+    # Check promotion candidates in CI without including them in the DEV renderer.
+    from deployments import load_manifests, project_binding
+    for manifest in load_manifests(args.catalog,production=True):
+        project_binding(manifest)
     if args.render:
         render(data, args.render)
     print('Catalogue valid: ' + ', '.join(p['id'] for p in data['projects']))

@@ -1,6 +1,7 @@
 """Connection requests are data, never executable code or authorization grants."""
 import hashlib
 import json
+import re
 from pathlib import Path
 
 from jsonschema import Draft202012Validator
@@ -19,13 +20,16 @@ def request_hash(value):
 def validate_request(value, filename, project_id):
     errors = []
     schemas = [ROOT/'contracts/v1/connection.schema.json']
-    provider = value.get('connection', {}).get('conn_type') if isinstance(value, dict) else None
+    connection = value.get('connection') if isinstance(value,dict) else None
+    provider = connection.get('conn_type') if isinstance(connection,dict) else None
+    providers = json.loads((ROOT/'policies/resource-authority.json').read_text())['providers']
+    if not isinstance(provider,str) or not re.fullmatch('[a-z][a-z0-9_-]+',provider) or provider not in providers:
+        return ['Provider is not centrally enabled']
     provider_schema = ROOT/'contracts/v1/providers'/f'{provider}.schema.json'
     # Only centrally reviewed installed official providers are enabled. No dynamic imports from requests.
-    if provider != 'postgres':
-        errors.append('Provider is not centrally enabled: '+str(provider))
-    else:
-        schemas.append(provider_schema)
+    if not provider_schema.is_file() or provider_schema.is_symlink():
+        return ['Reviewed provider schema required']
+    schemas.append(provider_schema)
     for path in schemas:
         validator = Draft202012Validator(json.loads(path.read_text()))
         errors.extend('/'.join(map(str, e.path))+': schema rule '+str(e.validator) for e in validator.iter_errors(value))

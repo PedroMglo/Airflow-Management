@@ -1,0 +1,352 @@
+"""Manager-only pull discovery. Reuse the eight-field manifest and verified PR path."""
+
+import hashlib
+import json
+import os
+import re
+import subprocess
+from pathlib import Path
+
+import yaml
+from jsonschema import Draft202012Validator
+from open_authorization_pr import require_current_main, verified_pr
+from reconcile_workflow import bundle_tree, verify_snapshot
+from resource_requests import (
+    ROOT,
+    authority,
+    decision_comment,
+    gh,
+    git_file,
+    pages,
+    source,
+)
+
+from validation.governance import load
+from validation.project import check_project
+from validation.standard import check_repository
+
+BOT = "github-actions[bot]"
+TARGETS = {"development": ("air-dev", "dev"), "production": ("main", "prd")}
+MARKER = "<!-- platform-deployment "
+
+
+def targets(bindings, selected="", environment=""):
+    entries = []
+    for project, binding in bindings.items():
+        if selected and selected != project:
+            continue
+        for env in binding.get("deployment_environments", []):
+            if environment and env != environment:
+                continue
+            repo = binding["repository_slug"]
+            secret = binding["source_key_secret"]
+            if (
+                not re.fullmatch("[a-z][a-z0-9-]{2,47}", project)
+                or not re.fullmatch("[A-Za-z0-9-]+/[A-Za-z0-9_.-]+", repo)
+                or not re.fullmatch("[A-Z][A-Z0-9_]+", secret)
+                or env not in TARGETS
+            ):
+                raise ValueError("Invalid administrative registration")
+            branch, folder = TARGETS[env]
+            entry = {
+                "id": project,
+                "repository": repo,
+                "environment": env,
+                "branch": branch,
+                "source_key_secret": secret,
+                "path": f"projects/{folder}/{project}.json",
+            }
+            if entry in entries:
+                raise ValueError("Duplicate registration")
+            entries.append(entry)
+    if selected and not entries:
+        raise ValueError("Unregistered project or environment")
+    return entries
+
+
+def plan():
+    revision = os.environ.get("COMMIT_SHA", "")
+    selected = os.environ.get("PROJECT_ID", "")
+    environment = os.environ.get("TARGET_ENVIRONMENT", "")
+    if os.environ.get("GITHUB_EVENT_NAME") == "issue_comment":
+        event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+        issue = event["issue"]
+        if "pull_request" in issue or issue["user"]["login"] != BOT:
+            return []
+        match = re.match(
+            r"<!-- platform-deployment ([a-z0-9-]+) (development|production) ",
+            issue["body"] or "",
+        )
+        if not match:
+            return []
+        selected, environment = match.groups()
+        # The comment can only select the approved object. Never interpret a ref
+        # or a repository URL from the issue as a checkout instruction.
+        revision = json.loads(
+            issue["body"].split("```json\n", 1)[1].split("\n```", 1)[0]
+        )["commit_sha"]
+    bindings = json.loads((ROOT / "policies/project-bindings.json").read_text())[
+        "projects"
+    ]
+    entries = targets(bindings, selected, environment)
+    if revision:
+        if len(entries) != 1 or not re.fullmatch("[0-9a-f]{40}", revision):
+            raise ValueError(
+                "A rollback requires one registration and an immutable SHA"
+            )
+        entries[0]["revision"] = revision
+    return entries
+
+
+def validate_candidate(target, checkout, manifest):
+    """Check only immutable data on the hosted runner. Never import consumer code."""
+    project = {"repository_slug": target["repository"]}
+    sha = manifest["commit_sha"]
+    if target.get("revision"):
+        if target["revision"] != sha:
+            raise ValueError("Wrong pinned checkout")
+        source(
+            project, ["merge-base", "--is-ancestor", sha, "origin/" + target["branch"]]
+        )
+    elif source(project, ["rev-parse", "origin/" + target["branch"]]).strip() != sha:
+        raise ValueError("Not the selected branch tip")
+    verify_snapshot(checkout, bundle_tree(checkout, sha))
+    check_repository(lambda path: git_file(project, sha, path.as_posix()))
+    value = load(git_file(project, sha, "airflow/project.yml"))
+    if (
+        value["project_id"] != target["id"]
+        or value["environment"] != target["environment"]
+        or value["ownership"]["repository"] != target["repository"]
+    ):
+        raise ValueError("Source identity or environment mismatch")
+    roots = source(project, ["ls-tree", "--name-only", "-z", sha]).split("\0")
+    siblings = {Path(name).stem for name in roots if name and name != "airflow"}
+    failures = {
+        r["requirement"]
+        for r in check_project(checkout, siblings=siblings)
+        if r["status"] == "FAIL"
+    }
+    if subprocess.run(
+        [
+            "gitleaks",
+            "dir",
+            "--no-banner",
+            "--redact",
+            "--config",
+            str(ROOT / ".gitleaks.toml"),
+            str(checkout / "airflow"),
+        ],
+        check=False,
+        capture_output=True,
+        timeout=90,
+    ).returncode:
+        failures.add("SEC-01")
+    return sorted(failures)
+
+
+def request_body(manifest, previous, failures):
+    content = json.dumps(manifest, sort_keys=True, indent=2)
+    digest = hashlib.sha256((previous + "\n" + content).encode()).hexdigest()
+    marker = f"{MARKER}{manifest['project_id']} {manifest['environment']} {digest} -->"
+    status = "FAIL (" + ", ".join(failures) + ")" if failures else "PASS"
+    approval = (
+        ""
+        if failures
+        else f"\nAdministrador · `/approve-deployment {digest}` ou `/reject-deployment {digest}`\n"
+    )
+    body = (
+        f"{marker}\n\n## Deployment · {manifest['environment']}\n\n"
+        f"Versão administrativa anterior `{previous}`\n\n```json\n{content}\n```\n\n"
+        f"Origem, estrutura, contratos, dependências e segredos · **{status}**\n\n"
+        "Parsing nativo, runtime, autorizações independentes e aplicação · PENDENTES. "
+        "A aprovação permite propor este manifesto por PR interno. Não concede recursos.\n"
+        + approval
+    )
+    return marker, digest, body
+
+
+def approval(prefix, issue, digest):
+    number = issue["number"]
+    comments = list(pages(f"{prefix}/issues/{number}/comments"))
+
+    def permission(actor):
+        return gh("GET", f"{prefix}/collaborators/{actor}/permission")["permission"]
+
+    return decision_comment(
+        issue, {"request_sha256": digest}, comments, permission, suffix="-deployment"
+    )
+
+
+def verify_promotion(manifest):
+    """The protected merge must match the manager request and its exact previous revision."""
+    if manifest["environment"] == "conformance" or not manifest["enabled"]:
+        return
+    repo = authority()["repository"]
+    prefix = "repos/" + repo
+    folder = TARGETS[manifest["environment"]][1]
+    path = f"projects/{folder}/{manifest['project_id']}.json"
+    commits = subprocess.check_output(
+        [
+            "git",
+            "-C",
+            str(ROOT),
+            "log",
+            "--first-parent",
+            "-2",
+            "--format=%H",
+            "origin/main",
+            "--",
+            path,
+        ],
+        text=True,
+    ).splitlines()
+    if not commits:
+        raise ValueError("Missing deployment history")
+    commit = commits[0]
+    previous = commits[1] if len(commits) > 1 else "initial"
+    marker, digest, body = request_body(manifest, previous, [])
+    for brief in gh("GET", f"{prefix}/commits/{commit}/pulls"):
+        if brief["user"]["login"] != BOT or brief["merge_commit_sha"] != commit:
+            continue
+        pr = gh("GET", f"{prefix}/pulls/{brief['number']}")
+        match = re.match(
+            re.escape(marker) + r"\n\nRefs #([0-9]+) ", pr.get("body") or ""
+        )
+        if (
+            not match
+            or not pr["merged"]
+            or pr["base"]["ref"] != "main"
+            or pr["head"]["repo"]["full_name"] != repo
+            or pr["changed_files"] != 1
+            or pr["merged_by"]["login"] not in authority()["administrators"]
+        ):
+            continue
+        issue = gh("GET", prefix + "/issues/" + match[1])
+        if issue["user"]["login"] == BOT and issue["body"] == body:
+            decision = approval(prefix, issue, digest)
+            if decision and decision["decision"] == "approve":
+                return
+    raise ValueError("Missing approved manager deployment PR")
+
+
+def reconcile_request(repo, target, manifest, previous, failures):
+    marker, digest, body = request_body(manifest, previous, failures)
+    prefix = "repos/" + repo
+    matches = [
+        i
+        for i in pages(prefix + "/issues?state=all&creator=github-actions%5Bbot%5D")
+        if "pull_request" not in i
+        and i["user"]["login"] == BOT
+        and (i.get("body") or "").startswith(marker)
+    ]
+    title = f"Deployment {target['id']} / {target['environment']} / {manifest['commit_sha'][:12]}"
+    if os.environ.get("GITHUB_EVENT_NAME") == "issue_comment":
+        event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+        if not matches or matches[0]["number"] != event["issue"]["number"]:
+            return {"status": "STALE_REQUEST"}
+    if not matches:
+        issue = gh("POST", prefix + "/issues", {"title": title, "body": body})
+        return {
+            "status": "INVALID" if failures else "REQUESTED",
+            "issue": issue["number"],
+        }
+    if len(matches) != 1 or matches[0]["body"] != body:
+        raise ValueError(
+            "Ambiguous, edited or changed request. Administrative review required."
+        )
+    issue = matches[0]
+    number = issue["number"]
+    if failures or issue["state"] != "open":
+        return {"status": "BLOCKED", "issue": number}
+    decision = approval(prefix, issue, digest)
+    if not decision or decision["decision"] != "approve":
+        return {"status": "NOT_APPROVED", "issue": number}
+    branch = f"deployment/{target['environment']}/{target['id']}/{digest}"
+    for pr in pages(prefix + "/pulls?state=all&base=main"):
+        if (
+            pr["user"]["login"] == BOT
+            and pr["head"]["ref"].startswith(branch + "-")
+            and pr["head"]["repo"]
+            and pr["head"]["repo"]["full_name"] == repo
+        ):
+            return {
+                "status": "EXISTING_PR",
+                "number": pr["number"],
+                "state": pr["state"],
+            }
+    pr_body = (
+        f"{marker}\n\nRefs #{number} · aprovação administrativa "
+        f"[{decision['approved_by']}](https://github.com/{repo}/issues/{number}#issuecomment-{decision['comment_id']})\n\n"
+        "Apenas manifesto. Preservar revisão, CI e gates de recursos antes da aplicação."
+    )
+    return verified_pr(
+        repo, branch, target["path"], manifest, title, pr_body, mode="validate"
+    )
+
+
+def process(target):
+    repo = authority()["repository"]
+    if (
+        os.environ.get("GITHUB_ACTIONS") != "true"
+        or os.environ.get("GITHUB_REF") != "refs/heads/main"
+    ):
+        raise ValueError("Manager main required")
+    main = gh("GET", f"repos/{repo}/branches/main")
+    if not main["protected"] or main["commit"]["sha"] != os.environ["GITHUB_SHA"]:
+        raise ValueError("Stale or unprotected main")
+    require_current_main(repo)
+    checkout = Path(os.environ["RESOURCE_SOURCE_REPOSITORY"])
+    sha = source(
+        {"repository_slug": target["repository"]}, ["rev-parse", "HEAD"]
+    ).strip()
+    manifest = {
+        "contract_version": 1,
+        "project_id": target["id"],
+        "repository": target["repository"],
+        "branch": target["branch"],
+        "environment": target["environment"],
+        "commit_sha": sha,
+        "bundle_path": "airflow",
+        "enabled": True,
+    }
+    Draft202012Validator(
+        json.loads((ROOT / "contracts/v1/deployment.schema.json").read_text())
+    ).validate(manifest)
+    if (ROOT / "projects" / (target["id"] + ".json")).exists():
+        return {"status": "LEGACY_MIGRATION_REQUIRED"}
+    path = ROOT / target["path"]
+    if path.exists():
+        current = json.loads(path.read_text())
+        if not current["enabled"] or current == manifest:
+            return {"status": "DISABLED" if not current["enabled"] else "UNCHANGED"}
+    previous = (
+        subprocess.check_output(
+            [
+                "git",
+                "-C",
+                str(ROOT),
+                "log",
+                "--first-parent",
+                "-1",
+                "--format=%H",
+                "HEAD",
+                "--",
+                target["path"],
+            ],
+            text=True,
+        ).strip()
+        or "initial"
+    )
+    try:
+        failures = validate_candidate(target, checkout, manifest)
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+        KeyError,
+        subprocess.CalledProcessError,
+        yaml.YAMLError,
+    ):
+        failures = ["SOURCE"]
+    require_current_main(repo)
+    return reconcile_request(repo, target, manifest, previous, failures)

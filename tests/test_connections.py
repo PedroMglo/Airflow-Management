@@ -56,6 +56,13 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertTrue(errors)
         self.assertNotIn(value['connection']['password'],str(errors))
 
+    def test_installed_provider_alone_is_not_authorization(self):
+        value=request()
+        value['connection']['conn_type']='smtp'
+        self.assertTrue(validate_request(value,'example_postgres_raw.yml','example'))
+        value['connection']=None
+        self.assertTrue(validate_request(value,'example_postgres_raw.yml','example'))
+
     def test_valid_and_all_fields_required(self):
         value=request()
         self.assertEqual(validate_request(value,'example_postgres_raw.yml','example'),[])
@@ -149,6 +156,19 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertNotIn('connections:pending',dag.tags)
         self.assertEqual(dag.tasks[0].pool,'requested_pool')
         self.assertEqual(pending_connections('example.other.test',p,{}),[])
+
+
+class IssueLookupTests(unittest.TestCase):
+    @patch('resource_requests.pages')
+    def test_one_inventory_per_reconciliation(self, pages):
+        from resource_requests import issue_inventory
+        pages.return_value=[]
+        project={'id':'example','repository_slug':'owner/example','branch':'air-dev'}
+        item=envelope(project,'a'*40,'airflow/contracts/connections/example_postgres_raw.yml',request())
+        inventory=issue_inventory()
+        for i in range(8):
+            self.assertIsNone(find_issue(item|{'id':f'example_{i}'},inventory))
+        pages.assert_called_once()
 
 
 if __name__=='__main__':unittest.main()

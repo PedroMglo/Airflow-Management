@@ -30,7 +30,23 @@ def project_label(project_id):
     return value if len(value)<=50 else value[:41]+'-'+hashlib.sha256(value.encode()).hexdigest()[:8]
 
 
+def deployment_classification(item):
+    if (item.get('user') or {}).get('login')!='github-actions[bot]':return None
+    match=re.match(r'^<!-- platform-deployment ([a-z][a-z0-9-]{2,47}) (development|production) [0-9a-f]{64} -->',item.get('body') or '')
+    if match:
+        return {'lane':'operations','project_id':match[1],'parent':False,'request':True,
+                'environment':match[2],'category':'deployments'}
+
+
+def engineering_parents(classified,config):
+    root=config['engineering']['parent_issue']
+    groups=config['engineering'].get('groups',{})
+    return {n:next((int(parent) for parent,children in groups.items() if n in children),root)
+            for n,c in classified.items() if c['lane']=='engineering' and n!=root}
+
+
 def classify(issue,config,known):
+    if deployment:=deployment_classification(issue):return deployment
     if str(issue['number']) in config['engineering']['issues']:
         return {'lane':'engineering','area':config['engineering']['issues'][str(issue['number'])]}
     raw=issue.get('body') or ''
@@ -59,6 +75,7 @@ def parent_state(children):
 
 
 def classify_pr(pr,config):
+    if deployment:=deployment_classification(pr):return deployment
     raw=pr.get('body') or ''
     match=re.match(r'^<!-- resource-authorization ([a-z][a-z0-9_-]{2,47}):(connection|runtime|resource|access|security_exception):([a-z0-9_-]+):([0-9a-f]{64}):(approve|reject) -->',raw)
     if match:
@@ -110,7 +127,7 @@ def reconcile(*,with_projects=True):
         issues[issue['number']]=issue;classified[issue['number']]=classify(issue,config,manifests)
         parents[project_id]=issue['number'];changes.append('create consumer parent #'+str(issue['number']))
     root=config['engineering']['parent_issue']
-    desired_parents={n:root for n,c in classified.items() if c['lane']=='engineering' and n!=root}
+    desired_parents=engineering_parents(classified,config)
     desired_parents.update({n:parents[c['project_id']] for n,c in classified.items() if c['lane']=='operations' and not c.get('parent')})
     for parent in set(desired_parents.values()):
         children={v['number'] for v in pages(f'repos/{repo}/issues/{parent}/sub_issues')}
@@ -118,11 +135,15 @@ def reconcile(*,with_projects=True):
             if expected==parent and number not in children:
                 gh('POST',f'repos/{repo}/issues/{parent}/sub_issues',{'sub_issue_id':issues[number]['id'],'replace_parent':True})
                 changes.append('parent #'+str(number)+' -> #'+str(parent))
+    blockers_by_issue={}
     for number,required in config['engineering']['dependencies'].items():
-        number=int(number);existing={v['number'] for v in pages(f'repos/{repo}/issues/{number}/dependencies/blocked_by')}
+        number=int(number)
+        existing={v['number']:v for v in pages(f'repos/{repo}/issues/{number}/dependencies/blocked_by')}
+        blockers_by_issue[number]=[n for n,v in existing.items() if v['state']!='closed']
         for blocker in required:
             if blocker not in existing:
                 gh('POST',f'repos/{repo}/issues/{number}/dependencies/blocked_by',{'issue_id':issues[blocker]['id']})
+                if issues[blocker]['state']!='closed':blockers_by_issue[number].append(blocker)
                 changes.append('dependency #'+str(number)+' blocked by #'+str(blocker))
     for number,classification in classified.items():
         desired={classification['lane']}
@@ -135,7 +156,7 @@ def reconcile(*,with_projects=True):
             changes.append('classify #'+str(number))
     # Lifecycle is native issue state; resource closure remains the provisioner's
     # responsibility. Only managed parent issues are closed/reopened here.
-    for parent in [root,*parents.values()]:
+    for parent in [*map(int,config['engineering'].get('groups',{})),root,*parents.values()]:
         children=[n for n,p in desired_parents.items() if p==parent]
         if not children:continue
         # Include existing native sub-issues, so a new organizational rule cannot
@@ -156,7 +177,8 @@ def reconcile(*,with_projects=True):
             if lane=='operations':
                 project=ensure_select(project,'Consumer',consumers,changes)
                 project=ensure_select(project,'Category',['consumer',*config['operations']['categories'].values()],changes)
-                visible=['Title','Consumer','Category','Status','Milestone']
+                project=ensure_select(project,'Environment',['development','production','conformance'],changes)
+                visible=['Title','Consumer','Category','Environment','Status','Milestone']
                 project=ensure_view(owner['login'],project,'Por consumidor','BOARD_LAYOUT','',visible,['Consumer'],['Status'],changes)
                 project=ensure_view(owner['login'],project,'Aprovações','TABLE_LAYOUT','Status:"Awaiting approval"',visible,['Consumer'],[],changes)
                 project=ensure_view(owner['login'],project,'Por categoria','TABLE_LAYOUT','is:open',visible,['Category'],[],changes)
@@ -168,11 +190,14 @@ def reconcile(*,with_projects=True):
             items=project_items(project['id'])
             for number,classification in {**classified,**pull_classified}.items():
                 if classification['lane']!=lane:continue
-                blockers=[v['number'] for v in pages(f'repos/{repo}/issues/{number}/dependencies/blocked_by') if v['state']!='closed'] if number in issues else []
+                blockers=blockers_by_issue.get(number,[])
+                if number in issues and number not in blockers_by_issue and issues[number]['state']=='open':
+                    blockers=[v['number'] for v in pages(f'repos/{repo}/issues/{number}/dependencies/blocked_by') if v['state']!='closed']
                 item=issues.get(number,pulls.get(number))
                 values={'Status':status_for(item,classification,blockers)}
                 if lane=='operations':values.update(Consumer=classification['project_id'],Category=classification['category'])
                 else:values['Area']=classification['area']
+                if 'environment' in classification:values['Environment']=classification['environment']
                 set_issue_fields(project,item,values,items,changes)
             project_report.append({'lane':lane,'id':project['id'],'number':project['number'],'url':project['url']})
     return {'status':'PASS','projects':project_report,'consumer_parents':parents,'issues':sorted(classified),'pull_requests':sorted(pulls),'changes':changes,'mutations':len(changes)}

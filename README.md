@@ -1,5 +1,7 @@
 # Airflow-Management
 
+[Auditoria Platform v2 e limites de ativação](docs/AUDIT-V2.md) · [Onboarding](INTEGRATION.md)
+
 Infraestrutura central de engenharia de dados da estação. Repositório **público por decisão do proprietário em 13-12-2026**
 exclusivo da configuração, manutenção e deployment Airflow e dos runtimes dlt/dbt.
 Nenhum código de negócio dos consumidores vive aqui.
@@ -32,7 +34,7 @@ verificadas pelo fluxo Issue → PR → merge → reconciliação.
   experimental e foi excluído do deployment. Nenhuma flag experimental ativada.
 - GitDagBundle oficial, provider Git **1.1.0**, deploy key SSH só de leitura por
   repositório, known_hosts obtido pelo endpoint HTTPS oficial do GitHub e verificado.
-- Manifestos permanentes `projects/<project_id>.json`, com exatamente oito
+- Manifestos DEV em `projects/dev/`, PRD em `projects/prd/` e conformidade legada em `projects/`, com oito
   campos administrativos. A configuração técnica GitDagBundle é gerada,
   incluindo SHA imutável. Políticas e autorizações ficam separadas em `policies/`.
   O workflow GitOps pós-merge gera e valida os artefactos, aguarda drain e aplica
@@ -46,7 +48,9 @@ verificadas pelo fluxo Issue → PR → merge → reconciliação.
 
 ```mermaid
 flowchart LR
-  G[Casa Inteligente · branch airflow · SHA] --> B[GitDagBundle oficial]
+  G[Consumidor · air-dev ou main] --> Q[Request Deployment · SHA e aprovação]
+  Q --> C
+  P --> B[GitDagBundle oficial]
   C[Manifestos Git + aprovação por PR + CI] --> P[Workflow GitOps · drain · deployment]
   P --> A[API · scheduler · DAG processor]
   B --> A

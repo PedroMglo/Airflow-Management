@@ -1,0 +1,91 @@
+name: Request Deployment
+on:
+  workflow_dispatch:
+    inputs:
+      project_id:
+        description: Registered project ID (empty selects all)
+        type: string
+      environment:
+        type: choice
+        options: [development, production]
+        default: development
+      commit_sha:
+        description: Optional full SHA on the selected branch for rollback
+        type: string
+  workflow_call:
+  issue_comment:
+    types: [created]
+permissions:
+  contents: read
+jobs:
+  plan:
+    if: >-
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      (github.event_name != 'issue_comment' ||
+      (github.event.issue.user.login == 'github-actions[bot]' &&
+      startsWith(github.event.issue.body, '<!-- platform-deployment ') &&
+      startsWith(github.event.comment.body, '/approve-deployment ')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      enabled: ${{ steps.plan.outputs.enabled }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --require-hashes -r infrastructure/runtime/validation.lock
+      - id: plan
+        env:
+          COMMIT_SHA: ${{ inputs.commit_sha }}
+          PROJECT_ID: ${{ inputs.project_id }}
+          TARGET_ENVIRONMENT: ${{ inputs.environment }}
+        run: python scripts/resource_workflow.py deployment-plan
+  request:
+    needs: plan
+    if: needs.plan.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    concurrency:
+      group: request-deployment-${{ matrix.id }}-${{ matrix.environment }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      actions: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --require-hashes -r infrastructure/runtime/validation.lock
+      - run: validation/security/install-gitleaks.sh "$RUNNER_TEMP/bin"
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: ${{ matrix.repository }}
+          ref: ${{ matrix.revision || matrix.branch }}
+          fetch-depth: ${{ matrix.revision && '0' || '1' }}
+          path: .local/incoming
+          persist-credentials: false
+          ssh-key: ${{ secrets[matrix.source_key_secret] }}
+          submodules: false
+      - name: Validate data and reconcile deployment request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT_SHA: ${{ inputs.commit_sha }}
+          PROJECT_ID: ${{ matrix.id }}
+          TARGET_ENVIRONMENT: ${{ matrix.environment }}
+          RESOURCE_SOURCE_REPOSITORY: ${{ github.workspace }}/.local/incoming
+        run: |
+          export PATH="$RUNNER_TEMP/bin:$PATH"
+          python scripts/resource_workflow.py deployment-request

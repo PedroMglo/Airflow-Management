@@ -68,10 +68,20 @@ def process(project_id,issue_number=None,decision='approve'):
 
 
 if __name__=='__main__':
-    parser=argparse.ArgumentParser();parser.add_argument('action',choices=['plan','source','comment','process'])
+    parser=argparse.ArgumentParser();parser.add_argument('action',choices=['plan','source','comment','process','deployment-plan','deployment-request'])
     parser.add_argument('--issue',type=int);parser.add_argument('--project-id');parser.add_argument('--decision',choices=['approve','reject'],default='approve')
     args=parser.parse_args()
-    if args.action=='plan':
+    if args.action.startswith('deployment-'):
+        import deployment_requests
+        entries=deployment_requests.plan()
+        if args.action=='deployment-plan':
+            result={'include':entries}
+            output('enabled',str(bool(entries)).lower())
+            output('matrix',json.dumps(result,separators=(',',':')))
+        else:
+            if len(entries)!=1:raise ValueError('One registered target required')
+            result=deployment_requests.process(entries[0])
+    elif args.action=='plan':
         result=plan(args.issue)
         output('matrix',json.dumps(result,separators=(',',':')))
     elif args.action=='source':

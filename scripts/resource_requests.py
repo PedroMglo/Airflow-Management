@@ -286,9 +286,13 @@ def decode_issue(issue):
     return item
 
 
-def find_issue(item):
+def issue_inventory():
+    return list(pages(f"repos/{authority()['repository']}/issues?state=all"))
+
+
+def find_issue(item, inventory=None):
     item=normalized(item)
-    for issue in pages(f"repos/{authority()['repository']}/issues?state=all"):
+    for issue in inventory if inventory is not None else issue_inventory():
         if 'pull_request' in issue:continue
         raw=issue.get('body') or ''
         if not any(raw.startswith(m) for m in [MARKER,LEGACY_MARKER]):continue
@@ -316,9 +320,9 @@ def find_pending_issue(item):
     return None
 
 
-def decision_comment(issue,item,comments,permission):
+def decision_comment(issue,item,comments,permission,*,suffix=''):
     for comment in reversed(comments):
-        match=re.fullmatch(r'/(approve|reject) ([0-9a-f]{64})',comment['body'].strip())
+        match=re.fullmatch(r'/(approve|reject)'+re.escape(suffix)+r' ([0-9a-f]{64})',comment['body'].strip())
         if not match or match[2]!=item['request_sha256']:continue
         user=comment['user']
         if user.get('type')!='User' or user['login'] not in authority()['administrators']:continue

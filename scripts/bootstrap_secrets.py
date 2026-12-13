@@ -11,6 +11,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from catalog import load
+
 parser = argparse.ArgumentParser()
 parser.add_argument('--ca-dir', required=True, type=Path)
 args = parser.parse_args()
@@ -38,10 +40,18 @@ if not (s/'client.key').exists():
                     '-set_serial','0x'+secrets.token_hex(16),'-out',str(s/'client.crt'),
                     '-days','365','-sha256','-extfile',str(s/'client.ext')],check=True)
 shutil.copyfile(args.ca_dir/'ca.crt',s/'ca.crt')
-if not (s/'casa-inteligente-git').exists():
-    subprocess.run(['ssh-keygen','-q','-t','ed25519','-N','','-C',
-                    'Airflow-Management read-only Casa Inteligente',
-                    '-f',str(s/'casa-inteligente-git')],check=True)
+sources={}
+for project in load()['projects']:
+    if not project['enabled']:continue
+    key=project['id']+'-git'
+    conn_id=project['git_conn_id']
+    if conn_id in sources:raise ValueError('Duplicate Git Connection ID')
+    if not (s/key).exists():
+        subprocess.run(['ssh-keygen','-q','-t','ed25519','-N','','-C',
+                        'Airflow-Management read-only '+project['id'],'-f',str(s/key)],check=True)
+    sources[conn_id]={'conn_type':'git','host':project['repository'],
+        'extra':{'key_file':'/run/airflow-secrets/'+key,'known_hosts_file':'/run/airflow-secrets/known_hosts',
+                 'strict_host_key_checking':'yes'}}
 p = (s/'database-password').read_text().strip()
 params = 'sslmode=verify-full&sslrootcert=/run/airflow-secrets/ca.crt&sslcert=/run/airflow-secrets/client.crt&sslkey=/run/airflow-secrets/client.key'
 (s/'database-uri').write_text(f'postgresql+psycopg://airflow_metadata:{p}@postgres:5432/airflow_metadata?{params}')
@@ -49,11 +59,7 @@ params = 'sslmode=verify-full&sslrootcert=/run/airflow-secrets/ca.crt&sslcert=/r
 rp = (s/'redis-password').read_text().strip()
 (s/'broker-url').write_text(f'redis://:{rp}@redis:6379/0')
 (s/'redis.conf').write_text(f'bind 0.0.0.0\nprotected-mode yes\nrequirepass {rp}\nappendonly yes\ndir /data\nmaxmemory 192mb\nmaxmemory-policy noeviction\n')
-(s/'connections.json').write_text(json.dumps({'casa_inteligente_git':{
-    'conn_type':'git','host':'git@github.com:PedroMglo/home-infrastructure.git',
-    'extra':{'key_file':'/run/airflow-secrets/casa-inteligente-git',
-             'known_hosts_file':'/run/airflow-secrets/known_hosts',
-             'strict_host_key_checking':'yes'}}}))
+(s/'connections.json').write_text(json.dumps(sources))
 for p in s.iterdir():
     p.chmod(0o600)
 print('Private bootstrap complete. Register public deploy key; provision dedicated DB separately.')

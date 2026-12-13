@@ -27,6 +27,7 @@ from resource_requests import (
     envelope,
     find_issue,
     gh,
+    issue_inventory,
     project,
 )
 
@@ -87,6 +88,7 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
     states=expire_and_revoke(current_states(state_path),now)
     previous=states['resources'].copy()
     requested=[]
+    inventory=issue_inventory() if records else []
     for record in records:
         source_commit=record.get('source_commit') or (subprocess.check_output(['git','-C',str(ROOT),'rev-parse','origin/main'],text=True).strip() if record['kind']=='security_exception' else commit)
         from resource_requests import fetch_request
@@ -100,9 +102,9 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
         state={'project_id':project_id,'kind':item['kind'],'id':item['id'],
             'request_sha256':item['request_sha256'],'status':'PENDING_APPROVAL',
             'configuration':item['request'][item['kind']]}
-        issue=find_issue(item)
+        issue=find_issue(item, inventory)
         legacy=json.loads((ROOT/'policies/legacy-approvals.json').read_text()).get('approvals',{}).get(item['request_sha256'])
-        if item['kind']=='security_exception' and legacy and legacy.get('migration_only'):
+        if item['kind']=='security_exception' and p['environment']=='conformance' and legacy and legacy.get('migration_only'):
             state['approval']=legacy;state['status']='PENDING_PROVISIONING'
         if issue:
             state['issue']=issue['number']  # Also link an explicitly migrated exception to its verification receipt.
@@ -181,13 +183,12 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
         if item['kind']=='connection':
             states['resources'][key]['ui_visibility']=reconcile_visibility(item,states['resources'][key])
     atomic_json(state_path,states)
-    for item,key in requested:
-        state=states['resources'][key]
-        folder=ROOT/'.local/generated/approved';folder.mkdir(exist_ok=True,parents=True)
-        kind=item['kind']
+    folder=ROOT/'.local/generated/approved'
+    for kind in sorted({item['kind'] for item,_ in requested}):
         snapshot={'schema':1,'resources':{k:v for k,v in states['resources'].items() if v['kind']==kind}}
         atomic_json(folder/(kind+'.json'),snapshot)
-        reconcile_issue(item,state)
+    for item,key in requested:
+        reconcile_issue(item,states['resources'][key])
     return states
 
 

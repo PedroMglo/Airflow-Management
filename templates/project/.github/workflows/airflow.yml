@@ -1,9 +1,9 @@
 name: Validate Airflow source branch
 on:
   push:
-    branches: [airflow]
+    branches: [air-dev, main]
   pull_request:
-    branches: [airflow]
+    branches: [air-dev, main]
 permissions:
   contents: read
 jobs:
