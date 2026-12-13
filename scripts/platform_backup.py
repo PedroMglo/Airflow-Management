@@ -74,7 +74,8 @@ def main():
         shutil.copytree(ROOT/'.local/secrets',payload/'secrets')
         shutil.copytree(ROOT/'.local/generated/authorization',payload/'authorization')
         shutil.copy2(ROOT/'.local/deployments/current.json',payload/'deployment.json')
-        capture(['git','archive','HEAD'],payload/'manager-source.tar')
+        deployed=json.loads((payload/'deployment.json').read_text())['manager_commit']
+        capture(['git','archive',deployed],payload/'manager-source.tar')
         capture(['git','-C',str(ROOT/'.local/resource-inputs/casa-inteligente/repository.git'),'archive','--prefix=consumer/',manifest['bundle_commit'],'airflow'],payload/'consumer-source.tar')
         capture(['docker','exec','airflow-management-worker-1','tar','-C','/opt/airflow','-cf','-',
             'project-state/casa-inteligente','artifacts/casa-inteligente','lineage-events'],payload/'runtime-volumes.tar')
