@@ -5,6 +5,12 @@ Não instala um serviço de backups, não inclui dados de negócio nem restaura 
 bases ativas. O arquivo contém secrets: apenas a cópia cifrada pode sair do
 armazenamento privado do projeto.
 
+Para reconstruir imagens e containers noutro host, consultar o
+[procedimento de portabilidade](PORTABILITY.md). As novas capturas incluem
+runtime.env, release.env e airflow.cfg no payload cifrado e o digest do
+manifest no recibo privado. A recuperação apenas de imagens aceita o payload
+v1 autenticado. O ensaio histórico abaixo continua limitado à referência DEV.
+
 ## Captura coordenada
 
 1. Confirmar os manifests e o recibo `.local/deployments/current.json`, drenar runs
@@ -20,7 +26,7 @@ armazenamento privado do projeto.
    instalado, não à branch de trabalho do operador. Alterações à
    política das roles exigem revisão; não são silenciosamente normalizadas.
 3. Verificar o recibo privado, a integridade GnuPG e o SHA256 do ciphertext. A chave
-   existente é `/home/pmglo/.local/state/postgres-ops/recovery.key`, autorizada pelo
+   existente é `$HOME/.local/state/postgres-ops/recovery.key`, autorizada pelo
    proprietário, privada e fora do Git. Não colocar a chave junto ao arquivo.
 4. Para copiar para armazenamento externo, usar `storage-governance external-run`
    com comando e paths absolutos; o wrapper altera o diretório corrente e verifica
@@ -40,8 +46,8 @@ Executar, dentro do wrapper externo quando o arquivo reside nesse SSD:
 
 ```sh
 storage-governance external-run -- \
- /home/pmglo/Projects/Airflow-Management/.local/tools/bin/python \
- /home/pmglo/Projects/Airflow-Management/tests/restore_platform_backup.py \
+ "$PWD/.local/tools/bin/python" \
+ "$PWD/tests/restore_platform_backup.py" \
  /mnt/sdisk-ssd-ext/airflow-management/ARQUIVO-EXPLICITO.tar.gpg
 ```
 

@@ -71,6 +71,7 @@ class RolloutTests(unittest.TestCase):
             "environment": "conformance",
             "runtime_id": "approved",
             "artifact": "pkg:pypi/example@1",
+            "expires_at": "2099-12-01T00:00:00Z",
             "advisory_ids": ["A"],
             "policy_id": "DEPS-SECURITY",
         }
@@ -81,6 +82,11 @@ class RolloutTests(unittest.TestCase):
             check(self.project, self.config, self.audit)
         self.project["environment"] = "conformance"
         self.assertEqual(check(self.project, self.config, self.audit), "img")
+
+        for invalid in ("2000-01-01T00:00:00Z", "2099-12-01T00:00:00", None):
+            exception["expires_at"] = invalid
+            with self.assertRaises(ValueError):
+                check(self.project, self.config, self.audit)
 
     def test_branch_matrix(self):
         schema = Draft202012Validator(

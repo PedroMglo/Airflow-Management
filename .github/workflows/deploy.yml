@@ -32,18 +32,8 @@ jobs:
           ref: main
           fetch-depth: 0
           persist-credentials: false
-      - name: Attach private deployment state
-        run: |
-          python3 -I - <<'PY'
-          from pathlib import Path
-          source=Path('/home/pmglo/Projects/Airflow-Management/.local')
-          target=Path('.local')
-          if not source.is_dir():raise SystemExit('Administrative state unavailable')
-          if target.is_symlink():
-              if target.resolve()!=source.resolve():raise SystemExit('Unexpected state link')
-          elif target.exists():raise SystemExit('Refuse to replace deployment state')
-          else:target.symlink_to(source,target_is_directory=True)
-          PY
+      - name: Attach private runner state
+        run: python3 -I scripts/runner_state.py --attach
       - name: Install pinned project secret scanner
         run: |
           validation/security/install-gitleaks.sh "$RUNNER_TEMP/bin"
@@ -53,7 +43,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           revision=$(git rev-parse HEAD)
-          /home/pmglo/Projects/Airflow-Management/.local/tools/bin/python scripts/gitops_deploy.py --apply --output ".local/deployments/$revision"
+          "$MANAGER_PYTHON" scripts/gitops_deploy.py --apply --output ".local/deployments/$revision"
       - name: Native deployment alert lifecycle
         if: always()
         env:
@@ -62,4 +52,4 @@ jobs:
         run: |
           event=deployment_success
           if test "$DEPLOYMENT_JOB_STATUS" != success; then event=deployment_failure; fi
-          /home/pmglo/Projects/Airflow-Management/.local/tools/bin/python scripts/platform_observability.py --event "$event" --result-path ".local/deployments/$(git rev-parse HEAD)/result.json"
+          "$MANAGER_PYTHON" scripts/platform_observability.py --event "$event" --result-path ".local/deployments/$(git rev-parse HEAD)/result.json"

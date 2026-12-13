@@ -30,6 +30,7 @@ from resource_requests import (
     git_file,
     source,
 )
+from runtime_policy import checked_runtime
 
 from validation import evidence, governance
 from validation.dags.parse import parse
@@ -51,41 +52,6 @@ def inputs_digest(index):
         'validation','contracts','templates/project','policies','config','runtime').splitlines()
     files=[f for f in files if '\tpolicies/approvals/' not in f]
     return hashlib.sha256(json.dumps({'files':files,'projects':index},sort_keys=True).encode()).hexdigest()
-
-
-def checked_runtime(project, config, audits):
-    """Check each active bundle independently before grouping compatible images."""
-    profile = config['execution_profiles'][config['project_profiles'][project['id']]]
-    if project['id'] not in profile['trusted_projects']:
-        raise ValueError('Project outside execution profile')
-    envelopes = project['resource_envelopes']
-    runtimes = [item for item in envelopes if item['kind'] == 'runtime']
-    if len(runtimes) != 1 or runtimes[0]['id'] != project['runtime_id']:
-        raise ValueError('Exactly one assigned runtime contract is required')
-    runtime = runtimes[0]
-    image = runtime['request']['runtime']['image']
-    audit = audits.get(image)
-    if not audit or image != profile['runtime_image']:
-        raise ValueError('Runtime image outside audited execution profile')
-    digest = project['requirements_lock_sha256']
-    if audit.get('dependencies_sha256') != digest or runtime['bindings'].get('dependencies_sha256') != digest:
-        raise ValueError('Audited runtime, contract and project lock must agree')
-    environment = project['environment']
-    if environment == 'production' and not (profile.get('production_enabled') is True
-                                             and audit.get('production_allowed') is True):
-        raise ValueError('Production requires both profile and runtime approval')
-    exceptions = [item['request']['security_exception'] for item in envelopes
-                  if item['kind'] == 'security_exception']
-    if any(e['environment'] != environment or e['runtime_id'] != project['runtime_id'] for e in exceptions):
-        raise ValueError('Security exception outside assigned environment or runtime')
-    for finding in audit['audit_findings']:
-        artifact = f"pkg:pypi/{finding['name']}@{finding['version']}"
-        if environment != 'conformance' or not any(
-            e['artifact'] == artifact and e['policy_id'] == 'DEPS-SECURITY'
-            and set(e['advisory_ids']) == set(finding['advisory_ids']) for e in exceptions
-        ):
-            raise ValueError('Uncovered runtime audit finding')
-    return image
 
 
 def prepare(output):

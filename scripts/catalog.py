@@ -11,10 +11,13 @@ def load(path=None):
     return {'schema':1,'projects':[project_binding(p) for p in load_manifests(path)]}
 
 
-def render(data, output):
+def render(data, output, *, production=False):
     environments={p['environment'] for p in data['projects'] if p.get('enabled',True)}
+    if production:environments.add('production')
     if 'production' in environments and len(environments)>1:
         raise ValueError('Cannot render PRD and other environments together')
+    production='production' in environments
+    concurrency='4' if production else '2'
     namespace='data-platform-'+('conformance' if 'conformance' in environments else next(iter(environments),'development'))
     bundles = [{'name': p['id'], 'classpath': 'airflow.providers.git.bundles.git.GitDagBundle',
                 'kwargs': {'repo_url': p['repository'], 'git_conn_id': p['git_conn_id'],
@@ -24,7 +27,7 @@ def render(data, output):
     cfg = configparser.ConfigParser(interpolation=None)
     cfg.read_dict({
         'core': {'executor':'CeleryExecutor', 'fernet_key_cmd':'cat /run/airflow-secrets/fernet-key', 'load_examples':'False',
-                 'dag_ignore_file_syntax':'glob', 'dags_are_paused_at_creation':'True', 'parallelism':'2',
+                 'dag_ignore_file_syntax':'glob', 'dags_are_paused_at_creation':'True', 'parallelism':concurrency,
                  'max_active_tasks_per_dag':'2',
                  'auth_manager':'airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager',
                  'execution_api_server_url':'http://api:8080/execution/'},
@@ -32,13 +35,13 @@ def render(data, output):
         'dag_processor': {'dag_bundle_config_list': json.dumps(bundles),
                           'dag_bundle_storage_path':'/opt/airflow/dag_bundles',
                           'parsing_processes':'1', 'refresh_interval':'60'},
-        'celery': {'worker_concurrency':'2', 'broker_url_cmd':'cat /run/airflow-secrets/broker-url',
+        'celery': {'worker_concurrency':concurrency, 'broker_url_cmd':'cat /run/airflow-secrets/broker-url',
                    'result_backend_cmd':'cat /run/airflow-secrets/worker-result-backend'},
         'scheduler': {'enable_health_check':'True'},
         'secrets': {'backend':'airflow.secrets.local_filesystem.LocalFilesystemBackend',
                     'backend_kwargs':json.dumps({'connections_file_path':'/run/airflow-connections/connections.json', 'variables_file_path':'/run/airflow-connections/variables.json'})},
         'api_auth': {'jwt_secret_cmd':'cat /run/airflow-secrets/jwt-secret'},
-        'api': {'secret_key_cmd':'cat /run/airflow-secrets/api-secret', 'base_url':'http://localhost:18880', 'workers':'1'},
+        'api': {'secret_key_cmd':'cat /run/airflow-secrets/api-secret', 'base_url':'http://localhost:19880' if production else 'http://localhost:18880', 'workers':'1'},
         'logging': {'logging_level':'INFO'},
         'openlineage': {'config_path':'/run/openlineage/config.yml',
                         'namespace':namespace,
@@ -53,12 +56,16 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--catalog', default=str(ROOT/'projects'))
     parser.add_argument('--render')
+    parser.add_argument('--render-production',help='Render the separate PRD candidate only, without deployment')
     args = parser.parse_args()
     data = load(args.catalog)
     # Check promotion candidates in CI without including them in the DEV renderer.
     from deployments import load_manifests, project_binding
-    for manifest in load_manifests(args.catalog,production=True):
-        project_binding(manifest)
+    candidates=[project_binding(m) for m in load_manifests(args.catalog,production=True)]
+    if args.render_production:
+        if args.render and Path(args.render).resolve()==Path(args.render_production).resolve():
+            parser.error('Separate DEV and PRD output files required')
+        render({'projects':candidates},args.render_production,production=True)
     if args.render:
         render(data, args.render)
     print('Catalogue valid: ' + ', '.join(p['id'] for p in data['projects']))

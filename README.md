@@ -1,6 +1,9 @@
 # Airflow-Management
 
-[Auditoria Platform v2 e limites de ativação](docs/AUDIT-V2.md) · [Onboarding](INTEGRATION.md)
+[Auditoria Platform v2 e limites de ativação](docs/AUDIT-V2.md) · [Onboarding](INTEGRATION.md) · [Reconstruir DEV e PRD](docs/PORTABILITY.md)
+
+Para inventariar os requisitos da máquina sem criar serviços, executar
+`python3 platform bootstrap --environment all --dry-run`.
 
 Infraestrutura central de engenharia de dados da estação. Repositório **público por decisão do proprietário em 13-12-2026**
 exclusivo da configuração, manutenção e deployment Airflow e dos runtimes dlt/dbt.

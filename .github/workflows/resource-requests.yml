@@ -37,12 +37,14 @@ jobs:
         with:
           ref: main
           persist-credentials: false
+      - name: Locate administrative Python on the runner
+        run: python3 -I scripts/runner_state.py
       - name: Maintain native checks for generated data-only PRs
         # Owner credential stays in the already approved local keyring. Never
         # approve a resource, review/merge a PR, or checkout consumer/PR code.
         run: |
           unset GH_TOKEN GITHUB_TOKEN
-          /home/pmglo/Projects/Airflow-Management/.local/tools/bin/python scripts/authorization_ci.py
+          "$MANAGER_PYTHON" scripts/authorization_ci.py
   requests:
     if: >-
       github.ref == 'refs/heads/main' &&

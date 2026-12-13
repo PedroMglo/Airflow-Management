@@ -74,6 +74,11 @@ def main():
         shutil.copytree(ROOT/'.local/secrets',payload/'secrets')
         shutil.copytree(ROOT/'.local/generated/authorization',payload/'authorization')
         shutil.copy2(ROOT/'.local/deployments/current.json',payload/'deployment.json')
+        # These private inputs belong only inside the encrypted recovery payload.
+        for item in ('runtime.env','release.env','generated/airflow.cfg'):
+            source=ROOT/'.local'/item
+            if source.is_symlink() or not source.is_file():raise RuntimeError('Missing private release configuration')
+            shutil.copy2(source,payload/source.name)
         deployed=json.loads((payload/'deployment.json').read_text())['manager_commit']
         capture(['git','archive',deployed],payload/'manager-source.tar')
         capture(['git','-C',str(ROOT/'.local/resource-inputs/casa-inteligente/repository.git'),'archive','--prefix=consumer/',manifest['bundle_commit'],'airflow'],payload/'consumer-source.tar')
@@ -109,6 +114,7 @@ def main():
         result=subprocess.run([*common,'--output',os.devnull,'--decrypt',str(encrypted)],capture_output=True,check=False)
         if result.returncode:raise RuntimeError('Native GnuPG integrity check failed')
     receipt={'status':'LOCAL_CAPTURE_PASS','archive':str(encrypted),'archive_sha256':digest(encrypted),
+        'manifest_sha256':digest(payload/'manifest.json'),
         'archive_bytes':encrypted.stat().st_size,'manifest':manifest,'independent_copy':False,
         'key_custody':'Existing PostgreSQL Ops key; independent custody must be confirmed by owner',
         'plaintext_retention':'Private capture retained for isolated restore review; not copied to the external drive'}

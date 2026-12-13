@@ -1,12 +1,18 @@
 # Operação
 
+## Reconstruir uma release existente
+
+Usar [portabilidade DEV/PRD](docs/PORTABILITY.md) e o arquivo autorizado.
+Os passos de primeira instalação abaixo pertencem à referência de conformidade.
+Não os executar sobre um restauro.
+
 ## Bootstrap da máquina
 
 Pré-requisitos já presentes: Docker/Compose, Tailscale, PostgreSQL central com
 CA local, Git/gh, Python/uv, assinatura YubiKey e gitleaks. Não reinstalar os
 serviços existentes. Consultar a governação de armazenamento em sysworkspace.
 
-1. Clonar o gestor privado para `~/Projects/Airflow-Management`; configurar
+1. Clonar o manager num diretório administrativo protegido; configurar
    `git config core.hooksPath .githooks`. Manter assinatura e hooks ativos.
 2. Gerar secrets: `python3 scripts/bootstrap_secrets.py --ca-dir CAMINHO_DA_CA`.
    O CA é usado apenas no host; a chave da CA nunca é montada em containers.
