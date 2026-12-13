@@ -83,8 +83,20 @@ Não elimina dados, recursos partilhados ou checkpoints automaticamente.
 
 ## Estado da implementação
 
-Schemas, descoberta, PRs e reconciliação estão em integração no PR de plataforma.
-Testes locais e fixtures não provam ativação dos workflows: isso só ocorre após
-merge revisto na branch default. A evidência de provisionamento/aprovação real
-será registada separadamente; não declarar prontidão de produção a partir deste
-documento.
+O PR #16 ativou os workflows na main protegida. Os pedidos #6/#7 geraram os PRs
+#23/#24 através do GitHub Actions App, com commits verificados pelo GitHub e CI
+curto. A aprovação efetiva continua a depender do merge pelo administrador; o
+resultado do provisionamento é registado separadamente no issue.
+
+A descoberta precisa dos objetos completos dos commits históricos: um checkout
+parcial pode tentar obter blobs depois de a action retirar a chave read-only.
+Os jobs administrativos de origem usam fetch completo e não executam o código.
+
+O GitHub também pode exigir autorização para executar CI de PRs criados pelo
+bot. O job `managed-authorization-ci` usa exclusivamente código de main e a
+credencial já autorizada no keyring local, sem a exportar. Só autoriza esse CI
+quando o PR pertence ao bot do manager, ao mesmo repositório, e altera um único
+registo JSON limitado e válido. Compara SHAs imutáveis e exige código herdado
+da main protegida; se necessário pede primeiro a atualização nativa da branch.
+Nunca aprova recursos, deixa reviews ou faz merge. PRs com código ou origem
+externa não são admitidos por este mecanismo.
