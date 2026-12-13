@@ -1,0 +1,38 @@
+{
+  "status": "DRAIN_PASS_ROLLBACK_PENDING",
+  "drain": {
+    "status": "PASS",
+    "case": "native input-independent drain guard with an active opt-out run",
+    "deployment_result": {
+      "status": "DEFERRED_DRAIN",
+      "manager_commit": "d2ea8fdc8d1e78735a913474361adbc98e4c2d22",
+      "services_changed": false
+    },
+    "run_id": "platform_conformance_20261213T082920859415Z",
+    "effective_commit": "23d4475e4f26db40749e95ad3b33c1c18ed72326",
+    "worker_preserved": true
+  },
+  "concurrency": {
+    "run_id": "platform_concurrency_optout_20261213T075755Z",
+    "first_run_id": "platform_conformance_20261213T075325463010Z",
+    "first_state": "running",
+    "initial_second_state": "queued",
+    "opt_in": false,
+    "created_at": "2026-12-13T07:57:55.943057+00:00",
+    "held_first_state": "running",
+    "held_second_state": "queued",
+    "checks": {
+      "only_one_running": true
+    },
+    "cleanup_state": "failed",
+    "cleanup": "operator failed the unstarted opt-out probe; no task or dataset execution"
+  },
+  "initial_timed_hold": {
+    "status": "WINDOW_EXPIRED",
+    "pool_restored": true,
+    "observation_claimed": false
+  },
+  "source_a": "4c7172d8f95309192e8f7cbb94fdd2a0933cec0d",
+  "source_b": "23d4475e4f26db40749e95ad3b33c1c18ed72326",
+  "runtime_image": "sha256:584a16df1f39f334e99e58db7b2924f79ba09f71ad87fe3ad00bc3a63dbe2fd0"
+}
