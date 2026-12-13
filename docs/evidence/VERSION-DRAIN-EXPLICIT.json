@@ -1,0 +1,25 @@
+{
+  "status": "PASS",
+  "hold": {
+    "started_at": "2026-12-13T11:16:22.666583+00:00",
+    "worker_before": "f221e91cdb602847f08239bb9048c535f1b4694b7467b7e53b47c2751b37ddc4 sha256:e76bf6b5d5b94b704b5a66c97f8b6d70e7d4ced7315504989f4e3ec948c9c33b",
+    "effective_commit": "4c7172d8f95309192e8f7cbb94fdd2a0933cec0d",
+    "pool_restored": true,
+    "run_id": "platform_conformance_20261213T111623063510Z",
+    "worker_after_a": "f221e91cdb602847f08239bb9048c535f1b4694b7467b7e53b47c2751b37ddc4 sha256:e76bf6b5d5b94b704b5a66c97f8b6d70e7d4ced7315504989f4e3ec948c9c33b",
+    "completed_at": "2026-12-13T11:18:15.774915+00:00"
+  },
+  "promotion_observation": {
+    "status": "PASS",
+    "deployment_result": {
+      "status": "DEFERRED_DRAIN",
+      "manager_commit": "1893e2314010785d546b4d165aa0854be81d3db5",
+      "services_changed": false
+    },
+    "run_id": "platform_conformance_20261213T111623063510Z",
+    "effective_commit": "4c7172d8f95309192e8f7cbb94fdd2a0933cec0d",
+    "desired_commit": "23d4475e4f26db40749e95ad3b33c1c18ed72326",
+    "worker_preserved": true
+  },
+  "scope": "Execução A opt-out ativa durante promoção de B; drain preservou worker e bundle até terminar. Não demonstra runtimes incompatíveis simultâneos."
+}
