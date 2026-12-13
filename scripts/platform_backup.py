@@ -10,7 +10,7 @@ import tarfile
 from datetime import UTC, datetime
 from pathlib import Path
 
-ROOT=Path.cwd()
+ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'scripts'))
 from airflow_api import client
 from gitops_deploy import active_runs
@@ -67,6 +67,12 @@ def main():
             capture(['docker','exec','-u','postgres','pmglo-postgresql','pg_dump','--format=custom',
                 '--create','--serializable-deferrable','--dbname',db],payload/(db+'.dump'))
         quoted=','.join("'"+role+"'" for role in ROLES)
+        guard="SELECT count(*)=4 AND bool_and(rolcanlogin AND NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole AND NOT rolreplication AND NOT rolbypassrls AND rolvaliduntil IS NULL) FROM pg_roles WHERE rolname IN ("+quoted+");"
+        policy=subprocess.check_output(['docker','exec','-u','postgres','pmglo-postgresql','psql','-X','-qAt','-d','postgres','-c',guard],text=True).strip()
+        settings="SELECT (SELECT count(*) FROM pg_db_role_setting s JOIN pg_roles r ON r.oid=s.setrole WHERE r.rolname IN ("+quoted+")) + (SELECT count(*) FROM pg_auth_members m JOIN pg_roles r ON r.oid=m.member WHERE r.rolname IN ("+quoted+"));"
+        extras=subprocess.check_output(['docker','exec','-u','postgres','pmglo-postgresql','psql','-X','-qAt','-d','postgres','-c',settings],text=True).strip()
+        if policy!='t' or extras!='0':raise RuntimeError('Role policy/settings drift requires explicit native role capture review')
+        manifest['bounded_role_policy_verified']=True
         # Native SQL formatting quotes identifiers/password verifiers. Output is
         # private and encrypted, never returned as tool output or committed.
         statement="SELECT format('CREATE ROLE %I WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION CONNECTION LIMIT %s PASSWORD %L;',rolname,rolconnlimit,rolpassword) FROM pg_authid WHERE rolname IN ("+quoted+") ORDER BY rolname;"
@@ -79,11 +85,11 @@ def main():
         if not resume:capture(['git','-C',str(ROOT/'.local/resource-inputs/casa-inteligente/repository.git'),'archive','--prefix=consumer/',manifest['bundle_commit'],'airflow'],payload/'consumer-source.tar')
         if resume and (payload/'runtime-volumes.tar.gz').exists():
             (payload/'runtime-volumes.tar.gz').rename(payload/('runtime-volumes-incomplete-'+stamp+'.tar.gz'))
-        capture(['docker','exec','airflow-management-worker-1','tar','-C','/opt/airflow','-czf','-',
-            'project-state/casa-inteligente','artifacts/casa-inteligente','lineage-events'],payload/'runtime-volumes.tar.gz')
-        log_path=payload/'task-logs.tar.gz';log_path.touch(mode=0o600)
+        capture(['docker','exec','airflow-management-worker-1','tar','-C','/opt/airflow','-cf','-',
+            'project-state/casa-inteligente','artifacts/casa-inteligente','lineage-events'],payload/'runtime-volumes.tar')
+        log_path=payload/'task-logs.tar';log_path.touch(mode=0o600)
         with log_path.open('wb') as stream:
-            logs=subprocess.run(['docker','exec','airflow-management-worker-1','tar','-C','/opt/airflow','-czf','-','logs'],stdout=stream,stderr=subprocess.PIPE,check=False)
+            logs=subprocess.run(['docker','exec','airflow-management-worker-1','tar','-C','/opt/airflow','-cf','-','logs'],stdout=stream,stderr=subprocess.PIPE,check=False)
         warnings=logs.stderr.decode(errors='replace')
         if logs.returncode and not (logs.returncode==1 and 'file changed as we read it' in warnings):raise RuntimeError('Native task log capture failed')
         manifest['live_log_snapshot']='best effort; native tar detected concurrent log growth' if logs.returncode else 'captured successfully'

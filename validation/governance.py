@@ -46,7 +46,7 @@ def identity(kind,value):
 def validate(kind,value,filename,project_id,*,manager=False,now=None):
     if kind not in KINDS:return ['Unsupported contract type']
     schema=json.loads((ROOT/'contracts/v1'/(kind+'.schema.json')).read_text())
-    errors=[('/'.join(map(str,e.path))+': '+e.message)
+    errors=[('/'.join(map(str,e.path))+': schema rule '+str(e.validator))
             for e in Draft202012Validator(schema,format_checker=FormatChecker()).iter_errors(value)]
     if errors:return errors
     item=value[kind]

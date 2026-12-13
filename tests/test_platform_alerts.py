@@ -29,7 +29,8 @@ class AlertBootstrapTests(unittest.TestCase):
             path.write_text(json.dumps({'platform_smtp':value}))
             with patch.object(platform_alerts,'SMTP',path),patch.dict(os.environ,{},clear=True):
                 self.assertTrue(platform_alerts.configure_smtp())
-                self.assertEqual(json.loads(os.environ['AIRFLOW_CONN_PLATFORM_SMTP']),value)
+                expected={**value,'extra':{**value['extra'],'timeout':10,'retry_limit':0}}
+                self.assertEqual(json.loads(os.environ['AIRFLOW_CONN_PLATFORM_SMTP']),expected)
                 value['extra']['disable_tls']=True
                 path.write_text(json.dumps({'platform_smtp':value}))
                 with self.assertRaises(ValueError):platform_alerts.configure_smtp()

@@ -9,7 +9,7 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
-ROOT=Path.cwd()
+ROOT=Path(__file__).resolve().parents[1]
 
 
 def sha(path):
@@ -23,22 +23,33 @@ def main():
     os.umask(0o077)
     archive=Path(sys.argv[1]).resolve()
     if not archive.is_file() or archive.is_symlink():raise ValueError('An explicit encrypted archive is required')
-    folder=ROOT/'.local/recovery-tests'/datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')
-    folder.mkdir(mode=0o700,parents=True,exist_ok=False)
-    plain=folder/'platform.tar'
-    key=Path.home()/'.local/state/postgres-ops/recovery.key'
-    result=subprocess.run(['gpg','--no-options','--homedir',str(ROOT/'.local/backup-gnupg'),'--batch',
-        '--pinentry-mode','loopback','--no-symkey-cache','--passphrase-file',str(key),
-        '--output',str(plain),'--decrypt',str(archive)],capture_output=True,check=False)
-    if result.returncode:raise RuntimeError('Archive integrity/decryption failed')
-    with tarfile.open(plain) as bundle:bundle.extractall(folder,filter='data')
+    resume=Path(sys.argv[3]).resolve() if len(sys.argv)>3 and sys.argv[2]=='--resume' else None
+    if resume:
+        if not resume.is_relative_to((ROOT/'.local/recovery-tests').resolve()):raise ValueError('Resume only a private project recovery capture')
+        previous=json.loads((resume/'report.json').read_text())
+        if not any(c['name']=='all encrypted payload hashes' and c['status']=='PASS' for c in previous['checks']):raise ValueError('Authenticated payload is required')
+        folder=resume
+        (folder/'report.json').rename(folder/('report-before-'+datetime.now(UTC).strftime('%Y%m%dT%H%M%S')+'.json'))
+    else:
+        folder=ROOT/'.local/recovery-tests'/datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')
+        folder.mkdir(mode=0o700,parents=True,exist_ok=False)
+        plain=folder/'platform.tar'
+        key=Path.home()/'.local/state/postgres-ops/recovery.key'
+        result=subprocess.run(['gpg','--no-options','--homedir',str(ROOT/'.local/backup-gnupg'),'--batch',
+            '--pinentry-mode','loopback','--no-symkey-cache','--passphrase-file',str(key),
+            '--output',str(plain),'--decrypt',str(archive)],capture_output=True,check=False)
+        if result.returncode:raise RuntimeError('Archive integrity/decryption failed')
+        with tarfile.open(plain) as bundle:bundle.extractall(folder,filter='data')
     source=folder/'platform';manifest=json.loads((source/'manifest.json').read_text())
     checks=[]
-    for name,value in manifest['files'].items():
-        path=source/name
-        if not path.resolve().is_relative_to(source.resolve()) or sha(path)!=value['sha256']:
-            raise RuntimeError('Restored file hash mismatch')
-    checks.append({'name':'all encrypted payload hashes','status':'PASS','files':len(manifest['files'])})
+    if resume:
+        checks.extend(c for c in previous['checks'] if c['name']=='all encrypted payload hashes')
+    else:
+        for name,value in manifest['files'].items():
+            path=source/name
+            if not path.resolve().is_relative_to(source.resolve()) or sha(path)!=value['sha256']:
+                raise RuntimeError('Restored file hash mismatch')
+        checks.append({'name':'all encrypted payload hashes','status':'PASS','files':len(manifest['files'])})
     fixture='airflow-full-recovery-'+datetime.now(UTC).strftime('%Y%m%dT%H%M%S')
     image=manifest['images']['pmglo-postgresql']
     report={'status':'RUNNING','archive_sha256':sha(archive),'fixture':fixture,'checks':checks,
@@ -56,6 +67,7 @@ def main():
             data=password+'\n'
         result=subprocess.run(args,input=data,text=True,capture_output=True,check=False)
         if (result.returncode==0)!=expect:raise RuntimeError('Restored database permission or query did not match expectation')
+        if not expect and 'permission denied' not in result.stderr.lower():raise RuntimeError('Negative check failed for a reason other than permissions')
         return result.stdout.strip()
     save()
     subprocess.run(['docker','run','-d','--name',fixture,'--label','airflow-management.fixture=full-recovery',
@@ -68,12 +80,14 @@ def main():
         '--env','POSTGRES_HOST_AUTH_METHOD=scram-sha-256',image],check=True,capture_output=True)
     try:
         for _ in range(120):
-            if subprocess.run(['docker','exec',fixture,'pg_isready','-U','postgres'],capture_output=True,check=False).returncode==0:break
+            if subprocess.run(['docker','exec',fixture,'pg_isready','-h','127.0.0.1','-U','postgres'],capture_output=True,check=False).returncode==0:break
             time.sleep(.5)
         else:raise RuntimeError('Isolated PostgreSQL did not become ready')
         roles=(source/'roles.sql').read_bytes()
         result=subprocess.run(['docker','exec','-i',fixture,'psql','-X','-v','ON_ERROR_STOP=1','-U','postgres','-d','postgres'],input=roles,capture_output=True,check=False)
-        if result.returncode:raise RuntimeError('Role restoration failed')
+        if result.returncode:
+            (folder/'roles-restore.stderr').write_bytes(result.stderr)
+            raise RuntimeError('Role restoration failed')
         checks.append({'name':'four original roles and password verifiers restored','status':'PASS'})
         for database in manifest['databases']:
             with (source/(database+'.dump')).open('rb') as stream:
@@ -90,13 +104,14 @@ def main():
         if mart!='11,6.800':raise RuntimeError('Synthetic mart reconciliation failed')
         checks.append({'name':'real SCRAM logins with recovered raw/dbt credentials','status':'PASS','raw_rows':11,'distinct_keys':11,'mart_energy_kwh':'6.800'})
         sql('casa_inteligente_conformance','CREATE TABLE staging.forbidden_recovery_probe(id integer);',role='casa_inteligente_test_raw',password=raw,expect=False)
-        sql('casa_inteligente_conformance','INSERT INTO raw.energy_readings(reading_id) VALUES(99999);',role='casa_inteligente_test_dbt',password=dbt,expect=False)
+        if sql('casa_inteligente_conformance',"SELECT has_table_privilege(current_user,'raw.energy_readings','INSERT');",role='casa_inteligente_test_dbt',password=dbt)!='f':raise RuntimeError('Recovered dbt role unexpectedly grants raw INSERT')
+        sql('casa_inteligente_conformance',"INSERT INTO raw.energy_readings SELECT (jsonb_populate_record(NULL::raw.energy_readings,to_jsonb(t)||jsonb_build_object('reading_id',99999,'_dlt_id','recovery-denied-probe'))).* FROM raw.energy_readings t LIMIT 1;",role='casa_inteligente_test_dbt',password=dbt,expect=False)
         sql('airflow_metadata','SELECT 1;',role='casa_inteligente_test_raw',password=raw,expect=False)
         checks.append({'name':'restored negative schema/raw/cross-database grants','status':'PASS'})
         for database,statement in [('airflow_metadata','select count(*) from dag_run;'),('marquez_metadata','select count(*) from jobs;')]:
             checks.append({'name':'restored metadata '+database,'status':'PASS','count':int(sql(database,statement))})
         volume=folder/'volumes';volume.mkdir(mode=0o700)
-        with tarfile.open(source/'runtime-volumes.tar.gz') as bundle:bundle.extractall(volume,filter='data')
+        with tarfile.open(source/'runtime-volumes.tar') as bundle:bundle.extractall(volume,filter='data')
         for name in ['client','casa_inteligente_test_raw','casa_inteligente_test_dbt','marquez_metadata']:
             cert=source/'secrets'/(name+'.crt')
             if not cert.exists():raise RuntimeError('A platform client certificate is missing')
@@ -135,6 +150,8 @@ print(json.dumps({'version':s.get('_state_version'),'last_values':values}))
         checks.append({'name':'official dlt reads recovered pipeline checkpoint','status':'PASS',**checkpoint})
         report['status']='PASS'
     finally:
+        if report['status']!='PASS':
+            report['status']='FAIL';report['error_type']=getattr(sys.exc_info()[0],'__name__','Unknown')
         subprocess.run(['docker','stop',fixture],check=True,capture_output=True)
         report['fixture_stopped']=True;report['completed_at']=datetime.now(UTC).isoformat();save()
     print(json.dumps(report,indent=2))
