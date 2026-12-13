@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "conformance",
+  "id": "casa_inteligente_legacy_iot_read",
+  "issue_number": 51,
+  "kind": "connection",
+  "project_id": "casa-inteligente",
+  "request_sha256": "f58db3f424147fc6f2e28eee25c745a6bbb616bf174c0d64ac491569619df3be",
+  "source": {
+    "branch": "airflow",
+    "commit_sha": "fa5a03d992630d7f75443b52abe998e26cd4db14",
+    "path": "airflow/contracts/connections/casa_inteligente_legacy_iot_read.yml",
+    "repository": "PedroMglo/home-infrastructure"
+  }
+}
