@@ -1,7 +1,7 @@
 # Airflow-Management
 
 Infraestrutura central de engenharia de dados da estação. Repositório **privado**
-exclusivo da configuração, manutenção e deployment Airflow e dos runtimes dbt.
+exclusivo da configuração, manutenção e deployment Airflow e dos runtimes dlt/dbt.
 Nenhum código de negócio dos consumidores vive aqui.
 
 A evolução Data Platform v1 está integrada na main e acompanhada pela milestone

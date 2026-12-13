@@ -1,0 +1,198 @@
+{
+  "status": "PASS",
+  "started_at": "2026-12-13T09:15:54.108684+00:00",
+  "cases": [
+    {
+      "case": "before",
+      "status": "VERIFIED",
+      "request_sha256": "85e0af24e10c2d0081006334282e5b77db101545cc7068429f7fb73132358087",
+      "issue": 7,
+      "issue_state": "closed",
+      "issue_comments": 4,
+      "bundle_version": "4c7172d8f95309192e8f7cbb94fdd2a0933cec0d",
+      "paused": true,
+      "tags": [
+        "criticality:low",
+        "domain:energy",
+        "project:casa-inteligente",
+        "type:conformance"
+      ],
+      "backend_credentials_unchanged": true
+    },
+    {
+      "case": "invalid_credentials",
+      "status": "PENDING_CONNECTIVITY",
+      "request_sha256": "85e0af24e10c2d0081006334282e5b77db101545cc7068429f7fb73132358087",
+      "issue": 7,
+      "issue_state": "open",
+      "issue_comments": 5,
+      "bundle_version": "4c7172d8f95309192e8f7cbb94fdd2a0933cec0d",
+      "paused": true,
+      "tags": [
+        "connections:pending",
+        "criticality:low",
+        "domain:energy",
+        "project:casa-inteligente",
+        "type:conformance"
+      ],
+      "backend_credentials_unchanged": true
+    },
+    {
+      "case": "restored",
+      "status": "VERIFIED",
+      "request_sha256": "85e0af24e10c2d0081006334282e5b77db101545cc7068429f7fb73132358087",
+      "issue": 7,
+      "issue_state": "closed",
+      "issue_comments": 6,
+      "bundle_version": "4c7172d8f95309192e8f7cbb94fdd2a0933cec0d",
+      "paused": true,
+      "tags": [
+        "criticality:low",
+        "domain:energy",
+        "project:casa-inteligente",
+        "type:conformance"
+      ],
+      "backend_credentials_unchanged": true
+    }
+  ],
+  "premature_trigger": {
+    "run_id": "platform_pending_optout_20261213T091958Z",
+    "run_state": "running",
+    "tasks": [
+      {
+        "task_id": "prepare.authorize_run",
+        "state": "scheduled",
+        "try_number": 1,
+        "pool": "casa_inteligente_resources_pending",
+        "start_date": null,
+        "queued_when": null,
+        "hostname": "",
+        "pid": null
+      },
+      {
+        "task_id": "ingestion.load_readings",
+        "state": null,
+        "try_number": 0,
+        "pool": "casa_inteligente_resources_pending",
+        "start_date": null,
+        "queued_when": null,
+        "hostname": "",
+        "pid": null
+      },
+      {
+        "task_id": "transformation.run_models",
+        "state": null,
+        "try_number": 0,
+        "pool": "casa_inteligente_resources_pending",
+        "start_date": null,
+        "queued_when": null,
+        "hostname": "",
+        "pid": null
+      },
+      {
+        "task_id": "validation.test_models",
+        "state": null,
+        "try_number": 0,
+        "pool": "casa_inteligente_resources_pending",
+        "start_date": null,
+        "queued_when": null,
+        "hostname": "",
+        "pid": null
+      },
+      {
+        "task_id": "validation.check_freshness",
+        "state": null,
+        "try_number": 0,
+        "pool": "casa_inteligente_resources_pending",
+        "start_date": null,
+        "queued_when": null,
+        "hostname": "",
+        "pid": null
+      },
+      {
+        "task_id": "validation.document_models",
+        "state": null,
+        "try_number": 0,
+        "pool": "casa_inteligente_resources_pending",
+        "start_date": null,
+        "queued_when": null,
+        "hostname": "",
+        "pid": null
+      },
+      {
+        "task_id": "publish.publish_dataset",
+        "state": null,
+        "try_number": 0,
+        "pool": "casa_inteligente_resources_pending",
+        "start_date": null,
+        "queued_when": null,
+        "hostname": "",
+        "pid": null
+      }
+    ],
+    "asset_events": 0,
+    "cleanup": "operator terminated only this unstarted opt-out probe; retained native history; no task execution"
+  },
+  "negative_cases_passed": true,
+  "original_credential_bytes_restored": true,
+  "recovery_passed": true,
+  "completed_at": "2026-12-13T09:21:55.115351+00:00",
+  "method": "reviewed main reconciliation entry point used by GitHub Actions + official native provider + public Airflow API",
+  "manager_commit": "cfa0daec7cf153cb61f18d3a43dc11dcfa832eb3",
+  "worker_image": "sha256:e76bf6b5d5b94b704b5a66c97f8b6d70e7d4ced7315504989f4e3ec948c9c33b",
+  "missing_credential_case": {
+    "status_detection": "PASS",
+    "ui_and_issue_transition": "PASS",
+    "recovery": "PASS",
+    "observed": [
+      {
+        "case": "before",
+        "status": "VERIFIED",
+        "issue": 7,
+        "issue_state": "closed",
+        "request_sha256": "85e0af24e10c2d0081006334282e5b77db101545cc7068429f7fb73132358087",
+        "bundle_version": "4c7172d8f95309192e8f7cbb94fdd2a0933cec0d",
+        "paused": true,
+        "tags": [
+          "criticality:low",
+          "domain:energy",
+          "project:casa-inteligente",
+          "type:conformance"
+        ]
+      },
+      {
+        "case": "missing_credentials",
+        "status": "PENDING_CREDENTIALS",
+        "issue": 7,
+        "issue_state": "open",
+        "request_sha256": "85e0af24e10c2d0081006334282e5b77db101545cc7068429f7fb73132358087",
+        "bundle_version": "4c7172d8f95309192e8f7cbb94fdd2a0933cec0d",
+        "paused": true,
+        "tags": [
+          "connections:pending",
+          "criticality:low",
+          "domain:energy",
+          "project:casa-inteligente",
+          "type:conformance"
+        ]
+      },
+      {
+        "case": "restored",
+        "status": "VERIFIED",
+        "issue": 7,
+        "issue_state": "closed",
+        "request_sha256": "85e0af24e10c2d0081006334282e5b77db101545cc7068429f7fb73132358087",
+        "bundle_version": "4c7172d8f95309192e8f7cbb94fdd2a0933cec0d",
+        "paused": true,
+        "tags": [
+          "criticality:low",
+          "domain:energy",
+          "project:casa-inteligente",
+          "type:conformance"
+        ]
+      }
+    ],
+    "initial_probe_harness": "FAIL: incorrectly required try_number=0; scheduled first task had try_number=1 without dispatch. Preserved original evidence; corrected check uses state, start_date, queued_when, hostname and pid in the invalid-credential case."
+  },
+  "scope": "Only synthetic conformance credential reference; PostgreSQL passwords and business credentials untouched. Existing approval reused; no new resource issue or approval PR."
+}

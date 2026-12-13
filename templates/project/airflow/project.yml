@@ -1,8 +1,7 @@
 contract_version: '1.0'
 project_id: example
 name: Example project
-description: Deterministic synthetic energy readings validating the platform; no operational
-  home data.
+description: Substituir pela finalidade concreta do projeto.
 ownership:
   owner: CHANGE_ME
   repository: OWNER/REPOSITORY

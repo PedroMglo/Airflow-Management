@@ -52,28 +52,39 @@ Estas decisões não oferecem sandbox para código arbitrário de terceiros.
 | Ingestão / incremental / deduplicação / falhas / recuperação dlt | PASS: 53 verificações isoladas, [relatório](evidence/REFERENCE-DATA-ISOLATED.json) |
 | Pipeline no Celery real, qualidade e publicação | PASS: [runs reais](evidence/AIRFLOW-REFERENCE-E2E.json); falha dbt produz DAG failed e zero Assets |
 | PostgreSQL / acessos negativos | PASS: 25 verificações reais, [permissões](evidence/POSTGRES-PERMISSIONS.json) |
+| Timeout, branches e cleanup | PASS em fixture isolada pela API/CLI oficiais: [prova](evidence/AIRFLOW-CONTROL-FLOW.json); cleanup bem-sucedido não mascara falha |
+| Logs persistentes | PASS: sete logs de run anterior continuam legíveis após rollouts, [prova](evidence/LOG-PERSISTENCE.json) |
 | Rede / reinício de worker | PASS: [controlos](evidence/NETWORK-CONTROLS.json), [reinício real](evidence/WORKER-RESTART.json) |
 | Promoção, drain e rollback | PASS: [A/B/A](evidence/VERSIONING-ROLLBACK.json); dados/checkpoint preservados, smoke A bem-sucedido |
 | Lineage de datasets e parents | PASS: grafo real com 18 nós/18 arestas/5 datasets, [evidência](evidence/OPENLINEAGE-E2E.json) |
 | Indisponibilidade Marquez | PASS: dados concluídos sem retry, 36 eventos persistidos e reenviados por REST oficial sem repetir ingestão, [prova](evidence/LINEAGE-OUTAGE.json) |
 | Backup/restauro de metadados | PASS no destino isolado: [prova](evidence/METADATA-RESTORE.json); não é DR contra perda do disco |
-| Lifecycle negativo de credenciais | Validação live final em curso; não considerar este caso concluído sem evidência própria |
+| Lifecycle negativo de credenciais | PASS: ausência/ligação inválida→issue reaberta→trigger bloqueado→recuperação sem nova aprovação, [prova](evidence/CONNECTION-RECOVERY.json) |
 | Alertas entregues a um canal real | APPROVED EXCEPTION: canal adiado pelo proprietário; não foi demonstrada receção |
 | Vulnerabilidades orjson | APPROVED EXCEPTION somente conformidade/simplejson até 20-12-2026; produção bloqueada, [auditoria](evidence/DLT-DEPENDENCY-AUDIT.json) |
 | Renderização visual Marquez | WARNING: HTML e proxy do grafo respondem; sessão gráfica bloqueada e browser automatizável indisponível. Renderização não observada |
 | Lineage de colunas | WARNING: staging→intermediate→marts observado; ligação de coluna raw não confirmada. Não se fabricaram relações |
 
+O último deployment administrativo validado é `cfa0daec7cf153cb61f18d3a43dc11dcfa832eb3`
+(PR #63, workflow 49090794181), mantendo o commit consumidor A e os oito recursos
+verificados. A imagem efetiva é
+`sha256:e76bf6b5d5b94b704b5a66c97f8b6d70e7d4ced7315504989f4e3ec948c9c33b`.
+
 Os testes unitários de aprovação não autorizada simulam a fronteira da API;
 não representam um ensaio com uma segunda identidade GitHub real. Uma primeira
 janela temporizada de observação do drain expirou; o teste subsequente independente
-verificou o bloqueio efetivo. As evidências distinguem esses resultados.
+verificou o bloqueio efetivo. Um probe inicial usou uma asserção errada sobre
+try_number; o probe corrigido verificou ausência de dispatch, start e worker.
+As evidências preservam essas falhas do ensaio e distinguem os resultados.
 
 ## Recursos, operação e riscos residuais
 
 Amostra após execução/rollback: worker 468 MiB/2 GiB; scheduler 338 MiB,
 triggerer 237 MiB, processor 224 MiB, API 329 MiB, Marquez 384 MiB, Web 21 MiB,
 Redis 5 MiB. PostgreSQL partilhado: 123 MiB nessa amostra. Não é benchmark nem
-previsão de capacidade. `init: true` mantém o processor em três PIDs nesta amostra;
+previsão de capacidade. CPU/RAM do contrato limitam o worker agregado; as queries
+executam no PostgreSQL partilhado e não recebem quotas SQL por projeto através
+desses limites. As roles de teste têm limite de 12 ligações. `init: true` mantém o processor em três PIDs nesta amostra;
 timeouts DNS nativos evitaram a espera excessiva observada no ensaio de outage.
 
 Instalação de nó único, sem HA. Backups verificados estão no NVMe interno e não
@@ -111,6 +122,6 @@ nem promover produção sem resolver o bloqueio e rever o ambiente autorizado.
 
 Procedimentos: [contrato](../contracts/v1/CONTRACT.md),
 [deployment](GITOPS-DEPLOYMENT.md), [operação/recuperação](../OPERATIONS.md),
-[plano e exceções](EXECUTION-PLAN.md). UI Airflow privada:
+[plano e exceções](EXECUTION-PLAN.md), [observabilidade e diagnóstico](OBSERVABILITY.md). UI Airflow privada:
 `https://fedora.tailbdd92e.ts.net:18443`; local `http://127.0.0.1:18880`.
 Marquez Web local: `http://127.0.0.1:18730`. Credenciais nunca são publicadas aqui.

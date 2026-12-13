@@ -1,6 +1,6 @@
 # Template de onboarding
 
-Copiar apenas `airflow/` para a branch dedicada do consumidor. Substituir os
+Copiar `airflow/`, `.github/` e `.gitignore` para a branch dedicada do consumidor. Substituir os
 identificadores de exemplo, selecionar os componentes necessários e remover
 pastas dlt/dbt quando estiverem inativos. Os diretórios vazios usam `.gitkeep`.
 

@@ -1,0 +1,11 @@
+{
+  "status": "PASS",
+  "method": "read old native task log files through current worker after A/B/A rollout",
+  "run_id": "platform_conformance_20261213T072047255470Z",
+  "worker_image": "sha256:f2abf3f297e044a9ee4d23593ae6a13aa97d4c47baa3d6d3157c989fc9338a3b",
+  "files": 7,
+  "nonempty_files": 7,
+  "bytes": 93373,
+  "current_worker_read_access": true,
+  "repeated_worker_restart": false
+}
