@@ -112,10 +112,13 @@ def reconcile_network(project_id,approved_items):
         return json.loads(docker('exec',worker['Id'],'python','-c',
             "import json,os; from resource_gate import worker_boot_id; print(json.dumps({'network_namespace':os.readlink('/proc/self/ns/net'),'worker_boot_id':worker_boot_id()}))"))
     before=identity()
-    endpoints=set()
+    endpoints=set();warnings=[]
     for service,port in [('api',8080),('redis',6379),('marquez',5000)]:
         ids=docker('ps','--filter','label=com.docker.compose.project=airflow-management',
             '--filter','label=com.docker.compose.service='+service,'--format','{{.ID}}').splitlines()
+        if not ids and service=='marquez':
+            warnings.append('Lineage backend unavailable; native persistent event transport remains enabled')
+            continue
         if len(ids)!=1:raise RuntimeError('Required platform endpoint unavailable: '+service)
         target=json.loads(docker('inspect',ids[0]))[0]
         for network in target['NetworkSettings']['Networks'].values():
@@ -139,4 +142,4 @@ def reconcile_network(project_id,approved_items):
     state=apply_network(worker['Id'],control,sorted(endpoints))
     after=identity()
     if before!=after:raise RuntimeError('Worker restarted during network reconciliation; retry without admitting tasks')
-    return state|after|{'worker_hostname':worker['Config']['Hostname'],'scope':profile['scope']}
+    return state|after|{'worker_hostname':worker['Config']['Hostname'],'scope':profile['scope'],'warnings':warnings}
