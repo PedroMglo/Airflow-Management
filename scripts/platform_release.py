@@ -16,6 +16,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from .runtime_policy import checked_runtime
+from .workload import overlay
 
 ROOT = Path(__file__).resolve().parents[1]
 AIRFLOW = {"api", "worker", "dag-processor", "scheduler", "triggerer"}
@@ -204,6 +205,18 @@ def describe(root, env, revision):
                 checked_runtime(project, authority, policy) == runtime,
                 "Runtime receipt drift",
             )
+    if env == "dev" and (root / "compose.airflow.yaml").exists():
+        mounts = state / "generated/workloads.json"
+        sha(mounts)
+        require(
+            json.loads(mounts.read_text()) == overlay(receipt["projects"], authority),
+            "Workload mounts differ from receipt",
+        )
+    elif env == "prd":
+        require(
+            not any(p["enabled"] for p in receipt["projects"]),
+            "PRD workloads require dedicated bindings",
+        )
     config = json.loads(
         compose(root, env, "config", "--format", "json", "--no-path-resolution")
     )
@@ -342,6 +355,30 @@ def hashes(root, env, override=None):
     return dict(line.split() for line in rows.splitlines())
 
 
+def check_limits(service, obj):
+    """Docker update can change limits without refreshing Compose labels."""
+    host = obj["HostConfig"]
+    for field, key, factor in [
+        ("cpus", "NanoCpus", 10**9),
+        ("mem_limit", "Memory", 1),
+        ("pids_limit", "PidsLimit", 1),
+    ]:
+        if field in service:
+            require(
+                host.get(key) == round(float(service[field]) * factor),
+                "Effective Docker limit drift: " + field,
+            )
+    require(
+        not host.get("Privileged")
+        and not host.get("CapAdd")
+        and not host.get("Devices")
+        and not host.get("DeviceRequests")
+        and bool(host.get("ReadonlyRootfs")) == bool(service.get("read_only"))
+        and set(host.get("CapDrop") or []) == set(service.get("cap_drop") or []),
+        "Unexpected container privileges",
+    )
+
+
 def pack(kit, models, records, revision, architecture, dry_run, root):
     ids = set()
     for env, model in models.items():
@@ -365,6 +402,7 @@ def pack(kit, models, records, revision, architecture, dry_run, root):
                 == expected[name],
                 f"{env}: Compose drift: {name}",
             )
+            check_limits(value, obj)
             services[name] = obj["Image"]
         record = records[env]
         record["services"] = services
@@ -435,6 +473,7 @@ def inspect_target(model, record, digest, expected):
             and obj["HostConfig"]["RestartPolicy"]["Name"] == "no",
             "Destination active, foreign or changed",
         )
+        check_limits(model["services"][name], obj)
     for kind in ("volume", "network"):
         known = set(command("docker", kind, "ls", "--format", "{{.Name}}").splitlines())
         for resource in model.get(kind + "s", {}).values():
@@ -567,6 +606,11 @@ def execute(args):
                 state / "release.env",
                 state / "generated/airflow.cfg",
                 state / "secrets",
+                *(
+                    [state / "generated/workloads.json"]
+                    if env == "dev" and (root / "compose.airflow.yaml").exists()
+                    else []
+                ),
             ):
                 if not path.exists():
                     missing.append(str(path.relative_to(root)))

@@ -271,6 +271,7 @@ class RolloutTests(unittest.TestCase):
                 (local / "generated/airflow.cfg").write_text("old")
                 (output / "previous/airflow.cfg").write_text("old")
                 (output / "airflow.cfg").write_text("new")
+                (output / "workloads.json").write_text("{}")
                 current = local / "deployments/current.json"
                 current.write_text('{"status":"PASS","fingerprint":"old"}')
                 plan = {

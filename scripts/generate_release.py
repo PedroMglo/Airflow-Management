@@ -12,9 +12,10 @@ from pathlib import Path
 
 from catalog import render
 from deployments import load_manifests, project_binding
-from resource_requests import envelope, fetch_request, git_file, source
+from resource_requests import authority, envelope, fetch_request, git_file, source
+from workload import overlay
 
-from validation.governance import discover_security, fingerprint
+from validation.governance import discover_security, fingerprint, load
 
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -29,6 +30,11 @@ def generate(sources,output):
         os.environ['RESOURCE_SOURCE_REPOSITORY']=str(Path(sources[p['id']]).resolve())
         if p['commit'] not in source(p,['rev-list','origin/'+p['branch']]).splitlines():
             raise ValueError('Selected immutable commit is not published on authorized source branch')
+        if p['environment']!='conformance':
+            selected=load(git_file(p,p['commit'],'airflow/project.yml'))['components']
+            if not isinstance(selected,list) or not set(selected)<=set(p['components']):
+                raise ValueError('Component outside administrative registration')
+            p['components']=selected
         names=source(p,['ls-tree','-r','--name-only',p['commit'],'--','airflow/']).splitlines()
         declarations={}
         for name in names:
@@ -65,6 +71,7 @@ def generate(sources,output):
     result={'schema':1,'projects':projects}
     target=Path(output);target.mkdir(parents=True,exist_ok=True)
     (target/'project-index.json').write_text(json.dumps(result,indent=2)+'\n')
+    (target/'workloads.json').write_text(json.dumps(overlay(projects,authority()),indent=2)+'\n')
     render(result,target/'airflow.cfg')
     return result
 

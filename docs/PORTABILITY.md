@@ -39,7 +39,8 @@ python3 platform export --environment all --checkout "$RELEASE" --dry-run
 python3 platform export --environment all --checkout "$RELEASE" --kit "$KIT"
 ```
 
-O comando verifica configuração efetiva pelo hash nativo do Compose, containers,
+O comando compara o hash nativo do Compose e inspeciona os limites de CPU,
+memória e processos declarados, privilégios, dispositivos, modo de leitura,
 imagens e recibos e usa o lock de deployment. O Docker guarda as imagens por ID
 sem tags em `images.tar`, deduplicadas entre serviços, com runtime e controlo
 de rede. O inventário `manifest.json` é um recibo de transporte do manager.
@@ -66,7 +67,10 @@ escolher uma nova para repetir.
    `generated/airflow.cfg`, `generated/authorization/` e o recibo original
    `deployments/current.json`. Na captura v1 o recibo chama-se `deployment.json`,
    o diretório de autorização chama-se `authorization` e `airflow.cfg` fica
-   na raiz do payload das novas capturas. Revalidar a autorização antes da
+   na raiz do payload das novas capturas. Em DEV com `compose.airflow.yaml`
+   repor também `workloads.json` como `generated/workloads.json`. O manager
+   recalcula o modelo antes de o aceitar. PRD só suporta preparação sem
+   consumidores ativos até existirem bindings dedicados. Revalidar a autorização antes da
    retoma. Um recibo histórico não prova a saúde desta máquina.
 3. Definir `RELEASE` para o novo checkout, `KIT` para a cópia protegida e
    `SHA` para o digest independente do inventário. Executar

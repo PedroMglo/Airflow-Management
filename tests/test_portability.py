@@ -112,7 +112,7 @@ class PortableTests(unittest.TestCase):
 
     def test_foreign_active_and_modified_containers_rejected(self):
         record = {"services": {"worker": ID}}
-        model = {"name": "example"}
+        model = {"name": "example", "services": {"worker": {}}}
         obj = {
             "Image": ID,
             "Config": {
@@ -143,6 +143,34 @@ class PortableTests(unittest.TestCase):
             )
             with self.assertRaises(ValueError):
                 release.inspect_target(model, record, "kit", {"worker": "drift"})
+
+    def test_config_label_does_not_override_real_container_limits(self):
+        service = {
+            "cpus": "2.0",
+            "mem_limit": "536870912",
+            "pids_limit": 128,
+            "read_only": True,
+            "cap_drop": ["ALL"],
+        }
+        host = {
+            "Memory": 536870912,
+            "NanoCpus": 2000000000,
+            "PidsLimit": 128,
+            "ReadonlyRootfs": True,
+            "CapDrop": ["ALL"],
+        }
+        release.check_limits(service, {"HostConfig": host})
+        for change in (
+            {"Memory": 0},
+            {"NanoCpus": 1000000000},
+            {"PidsLimit": 0},
+            {"ReadonlyRootfs": False},
+            {"CapDrop": []},
+            {"Privileged": True},
+            {"DeviceRequests": [{}]},
+        ):
+            with self.assertRaises(ValueError):
+                release.check_limits(service, {"HostConfig": host | change})
 
     def test_production_receipt_cannot_override_policy(self):
         state, compose = release.paths(self.root, "prd")
@@ -180,7 +208,7 @@ class PortableTests(unittest.TestCase):
                 release.describe(self.root, "prd", "rev")
 
     def test_live_compose_render_is_separate_and_relocatable(self):
-        for name in ("compose.yaml", "compose.production.yaml"):
+        for name in ("compose.yaml", "compose.airflow.yaml", "compose.production.yaml"):
             shutil.copyfile(ROOT / name, self.root / name)
         shutil.copytree(
             ROOT / "infrastructure/lineage", self.root / "infrastructure/lineage"
@@ -201,6 +229,8 @@ class PortableTests(unittest.TestCase):
                 state / "generated/airflow.cfg",
                 production=env == "prd",
             )
+            if env == "dev":
+                (state / "generated/workloads.json").write_text('{"services":{}}')
             parser = configparser.ConfigParser()
             parser.read(state / "generated/airflow.cfg")
             self.assertEqual(

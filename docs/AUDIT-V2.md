@@ -224,3 +224,26 @@ adicional não foi medido no runner. Testes com Git real temporário e APIs de
 Docker, Airflow e GitHub simuladas. Interrupção, drift e rollback são cobertos
 em [test_rollout.py](../tests/test_rollout.py). O novo comportamento não
 comprova a recuperação de #101.
+
+## Composição e recuperação · #74, #75 e #78
+
+* Dockerfile, Compose base, init dos pools, variáveis privadas e captura
+  deixaram de fixar o ID do primeiro consumidor. Os descriptors históricos
+  #6 a #12, lidos sem alterações, produziram os mesmos 20 mounts do worker
+  da revisão 6df796b, incluindo os dois volumes com os nomes originais.
+  A comparação é de configuração. Não houve deployment. O perfil dbt
+  operacional e o bootstrap PostgreSQL de referência continuam específicos.
+* Dois projetos sintéticos em Compose real, uma combinação só com Airflow,
+  desativação independente, zero mounts do projeto desativado e testes
+  negativos de permissões e colisões. O pool de bloqueio criado no init
+  passa a usar a função gate_pool já aplicada nas tasks.
+* A recuperação do kit sintético de 672 KiB repôs a imagem ausente e criou
+  doze containers parados. Duas verificações sem recriação. Um docker update
+  de pids_limit num dos containers de teste foi detetado apesar do hash de
+  Compose intacto. A imagem e os containers descartáveis foram removidos.
+* Cifra e decifragem reais com GnuPG, chave descartável e 128 KiB aleatórios.
+  Retoma autenticada, deteção de manifesto adulterado, estado modificado e
+  ciphertext truncado. O envio direto ao GnuPG evita uma cópia tar integral
+  em disco. A primeira tentativa na sandbox falhou ao iniciar o agente de
+  cifra. O ensaio com socket local autorizado passou. Não houve utilização
+  de chave real, restauro de dados operacionais ou prova de custódia externa.

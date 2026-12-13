@@ -173,3 +173,30 @@ configuração ativa, admissão e continuidade. A publicação DEV/PRD permanece
 bloqueada. Uma falha anterior à agregação pode terminar apenas no log da etapa.
 Não editar um recibo para completar a matriz. Executar os ensaios numa
 instância descartável e rever o código que observa cada garantia.
+
+## Composição por release
+
+O índice imutável alimenta `scripts/workload.py`. A configuração genérica
+`compose.airflow.yaml` é combinada pelo Compose com `workloads.json` do
+candidato durante a aplicação. O ficheiro ativo fica em `.local/generated/`
+e é incluído por `compose.yaml`. Só instalar o resultado revisto. Em rollback
+recuperar o ficheiro anterior quando existir e o snapshot de serviços da versão
+anterior. Não arrancar o modelo base sozinho.
+
+Registar a deploy key de leitura por ID. Para o worker DEV, o manager só
+aceita destinos TLS individuais, ligados a credential_refs, e volumes de
+estado ou artefactos do próprio projeto com nome, destino e modo permitidos.
+Para coexistência usar destinos de certificados distintos. A CA pública comum
+pode ser partilhada. O modelo não concede acesso. A aprovação do hash,
+a verificação de ACL e a releitura dos recursos continuam necessárias. Um
+pedido incompatível bloqueia o grupo. Não juntar conformance e DEV na mesma
+instância durante a migração. A desativação retira mounts da próxima composição
+sem remover volumes. O acesso entre autores no mesmo processo ou grupo
+Celery requer confiança mútua.
+
+O bootstrap administrativo de variáveis lê o catálogo. A imagem antiga conserva
+os seus caminhos de venv. Rever e migrar os bindings com a próxima imagem
+auditada, preparar os ficheiros privados e verificar o backend efetivo. Não
+trocar apenas o caminho no consumidor. Os scripts de DDL e o perfil operacional
+de conformidade continuam específicos da referência e não são pré-requisitos
+de onboarding de um consumidor genérico.

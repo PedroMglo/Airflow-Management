@@ -19,25 +19,25 @@ x-control: &control
     - lineage-events:/opt/airflow/lineage-events
 services:
   redis:
-    extends: {file: compose.yaml, service: redis}
+    extends: {file: compose.airflow.yaml, service: redis}
     volumes: !override
       - ./.local/environments/prd/secrets/redis.conf:/run/airflow-secrets/redis.conf:ro,z
       - redis:/data
   api:
     <<: *control
-    extends: {file: compose.yaml, service: api}
+    extends: {file: compose.airflow.yaml, service: api}
     ports: !override ['127.0.0.1:19880:8080']
   scheduler:
     <<: *control
-    extends: {file: compose.yaml, service: scheduler}
+    extends: {file: compose.airflow.yaml, service: scheduler}
   dag-processor:
     <<: *control
-    extends: {file: compose.yaml, service: dag-processor}
+    extends: {file: compose.airflow.yaml, service: dag-processor}
   triggerer:
     <<: *control
-    extends: {file: compose.yaml, service: triggerer}
+    extends: {file: compose.airflow.yaml, service: triggerer}
   worker:
-    extends: {file: compose.yaml, service: worker}
+    extends: {file: compose.airflow.yaml, service: worker}
     env_file: !override [./.local/environments/prd/runtime.env]
     environment:
       <<: *environment

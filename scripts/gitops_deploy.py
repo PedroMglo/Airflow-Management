@@ -33,7 +33,7 @@ from resource_requests import (
 )
 from runtime_policy import checked_runtime
 
-from validation import evidence, governance
+from validation import evidence
 from validation.dags.parse import parse
 from validation.project import check_project
 from validation.standard import check_repository
@@ -47,7 +47,7 @@ def inputs_digest(index):
     # Approval records affect grants, not executable image contents. Inserting a
     # data-only approval must not rebuild/restart the Airflow platform.
     files=command('git','-C',str(ROOT),'ls-tree','-r','HEAD','--','Dockerfile','.dockerignore',
-        'scripts','compose.yaml','infrastructure/airflow','infrastructure/lineage',
+        'scripts','compose.yaml','compose.airflow.yaml','infrastructure/airflow','infrastructure/lineage',
         'validation','contracts','templates/project','policies','config','runtime').splitlines()
     files=[f for f in files if '\tpolicies/approvals/' not in f]
     return hashlib.sha256(json.dumps({'files':files,'projects':index},sort_keys=True).encode()).hexdigest()
@@ -74,7 +74,7 @@ def prepare(output):
         images.add(checked_runtime(p,config,audits))
         os.environ['RESOURCE_SOURCE_REPOSITORY']=sources[p['id']]
         if p['environment']!='conformance':
-            components=governance.load(git_file(p,p['commit'],'airflow/project.yml'))['components']
+            components=p['components']
             check_repository(lambda path,p=p:git_file(p,p['commit'],path.as_posix()),components)
         roots=source(p,['ls-tree','--name-only','-z',p['commit']]).split('\0')
         siblings={Path(name).stem for name in roots if name and name!='airflow'}
@@ -146,9 +146,6 @@ def validate_candidate(plan,image,output):
     ids=set();reports=[]
     for p in plan['index']['projects']:
         if not p['enabled']:continue
-        if p['environment']!='conformance':
-            # Validate selected components, not every component the project could use.
-            p=p|{'components':plan['requests'][p['id']]['components']}
         snapshot=Path(plan['snapshots'][p['id']])
         subprocess.run(['gitleaks','dir','--no-banner','--redact',str(snapshot)],check=True)
         report=parse(snapshot,image)
@@ -179,9 +176,9 @@ def validate_candidate(plan,image,output):
 
 
 def compose(env,*args,model=None):
-    model=model or ROOT/'compose.yaml'
+    options=['-f',str(model)] if model else ['-f',str(ROOT/'compose.airflow.yaml'),'-f',str(env.parent/'workloads.json')]
     subprocess.run(['docker','compose','--project-directory',str(ROOT),'--env-file',str(env),
-        '-f',str(model),*args],check=True)
+        *options,*args],check=True)
 
 
 def list_dags(api):
@@ -211,9 +208,10 @@ def verify_resources(project, states, identity=None):
         actual = states['resources'].get(key, {})
         if actual.get('status') != 'VERIFIED' or actual.get('request_sha256') != request['request_sha256']:
             raise RuntimeError('Unverified deployment resource: '+key)
-        expiry = actual.get('expires_at')
-        if expiry and datetime.fromisoformat(expiry) <= datetime.now(UTC):
-            raise RuntimeError('Expired deployment resource: '+key)
+        for field in ('expires_at','verified_until'):
+            expiry = actual.get(field)
+            if expiry and datetime.fromisoformat(expiry) <= datetime.now(UTC):
+                raise RuntimeError('Expired deployment resource: '+key)
         if identity and any(not identity[k] or actual.get(k) != identity[k]
                             for k in ('worker_boot_id','network_namespace')):
             raise RuntimeError('Stale worker authorization: '+key)
@@ -390,6 +388,8 @@ def apply(output):
         destination=ROOT/'.local/generated/airflow.cfg'
         staged=destination.with_suffix('.next')
         shutil.copy2(output/'airflow.cfg',staged)
+        workload=destination.with_name('workloads.json')
+        if workload.exists():shutil.copy2(workload,output/'previous/workloads.json')
         staged.replace(destination)
     except Exception:
         restore_pauses(changed)
@@ -427,6 +427,9 @@ def apply(output):
         staged=release.with_suffix('.next')
         shutil.copy2(env,staged)
         if release.exists():shutil.copy2(release,output/'previous/release.env')
+        private_model=workload.with_suffix('.next')
+        shutil.copy2(output/'workloads.json',private_model)
+        private_model.replace(workload)
         staged.replace(release)
         try:
             atomic_json(current,receipt|{'status':'RESUMING'})
@@ -440,6 +443,9 @@ def apply(output):
         # unavailable, retain APPLYING for reviewed recovery as well.
         if active_runs(client()):
             raise RuntimeError('Active DagRun during rollout. Keep paused for reviewed recovery')
+        old_model=output/'previous/workloads.json'
+        if old_model.exists():shutil.copy2(old_model,workload)
+        elif workload.exists():workload.unlink()
         shutil.copy2(output/'previous/airflow.cfg',destination)
         compose(env,'up','-d','--no-deps','--force-recreate','--wait','--wait-timeout','180',*SERVICES,model=snapshot)
         # Retain paused state on a failed rollout. Restoring infrastructure is
