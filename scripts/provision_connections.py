@@ -1,4 +1,4 @@
-"""Approved GitHub request -> native LocalFilesystemBackend, no metadata DB writes.
+"""Approved GitHub request -> native LocalFilesystemBackend credential provisioning.
 
 Runs only trusted manager code. A changed request is pending even if an old
 Connection exists. Connectivity uses the official PostgresHook SELECT 1 check.

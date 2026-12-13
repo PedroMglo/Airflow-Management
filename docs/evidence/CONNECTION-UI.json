@@ -1,0 +1,17 @@
+{
+  "status": "PASS",
+  "native_public_api": true,
+  "connections": [
+    {
+      "connection_id": "casa_inteligente_test_dbt",
+      "status": "CREATED",
+      "credentials_in_metastore": false
+    },
+    {
+      "connection_id": "casa_inteligente_test_raw",
+      "status": "CREATED",
+      "credentials_in_metastore": false
+    }
+  ],
+  "credential_values_written": false
+}
