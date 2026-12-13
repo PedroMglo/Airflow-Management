@@ -60,7 +60,7 @@ Estas decisões não oferecem sandbox para código arbitrário de terceiros.
 | Indisponibilidade Marquez | PASS: dados concluídos sem retry, 36 eventos persistidos e reenviados por REST oficial sem repetir ingestão, [prova](evidence/LINEAGE-OUTAGE.json) |
 | Backup/restauro delimitado | PASS: três bases, quatro roles/ACLs, secrets/certificados, checkpoint e imagens; cópia cifrada em SSD independente, [prova](evidence/PLATFORM-RECOVERY.json). Sem cold-start bare metal |
 | Lifecycle negativo de credenciais | PASS: ausência/ligação inválida→issue reaberta→trigger bloqueado→recuperação sem nova aprovação, [prova](evidence/CONNECTION-RECOVERY.json) |
-| Alertas num canal real | PASS no teste de canal com receção confirmada; callback real executado, confirmação individual da inbox pendente, [SMTP](evidence/SMTP-ALERTS.json). Health/recovery/deduplicação e falha do canal comprovados |
+| Alertas num canal real | PASS: receção confirmada do teste de canal e do alerta automático do DAG real, [SMTP](evidence/SMTP-ALERTS.json). Health/recovery/deduplicação e falha do canal comprovados |
 | Vulnerabilidades orjson | APPROVED EXCEPTION somente conformidade/simplejson até 20-12-2026; produção bloqueada, [auditoria](evidence/DLT-DEPENDENCY-AUDIT.json) |
 | Renderização visual Marquez | PASS: grafo source→raw→staging→intermediate→marts observado no browser, [prova sanitizada](evidence/MARQUEZ-VISUAL.json); screenshots privadas |
 | Lineage de colunas | WARNING: staging→intermediate→marts observado; ligação de coluna raw não confirmada. Não se fabricaram relações |

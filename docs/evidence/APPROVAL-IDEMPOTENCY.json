@@ -1,0 +1,26 @@
+{
+  "status": "PASS",
+  "workflow_run": "https://github.com/PedroMglo/Airflow-Management/actions/runs/49108239751",
+  "native_action": "ALREADY_AUTHORIZED; redundant empty PRs closed automatically",
+  "closed_redundant_prs": [
+    89,
+    90,
+    91,
+    92,
+    93,
+    94,
+    95
+  ],
+  "original_authorization_prs_reused": [
+    32,
+    33,
+    23,
+    24,
+    34,
+    35,
+    36
+  ],
+  "resources_reapproved": false,
+  "decisions_changed": false,
+  "future_control": "Stale administrative snapshots abort before creating authorization PRs; exact already-authorized no-diff PRs are reconciled automatically."
+}
