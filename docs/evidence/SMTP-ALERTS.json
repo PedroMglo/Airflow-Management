@@ -79,5 +79,6 @@
   "callback_error_logged": false,
   "individual_dag_email_inbox_confirmation": "PENDING_OWNER_REPLY",
   "credential_scope": "Private 0600 file only on control processes; absent from worker mounts/environment/project secrets backend.",
-  "delivery_limits": "Native SMTP callback has no durable resend queue. Manual state changes do not invoke execution callbacks. The original SMTP hook emits no success log; callback completion without logged error is not an inbox delivery receipt."
+  "delivery_limits": "Native SMTP callback has no durable resend queue. Manual state changes do not invoke execution callbacks. The original SMTP hook emits no success log; callback completion without logged error is not an inbox delivery receipt.",
+  "privacy_evidence": "SMTP-PRIVACY.json"
 }
