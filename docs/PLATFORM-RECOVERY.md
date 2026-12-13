@@ -15,7 +15,9 @@ armazenamento privado do projeto.
    o lock nativo de deployment e falha se aparecer uma execução. Captura somente
    airflow_metadata, marquez_metadata e casa_inteligente_conformance, quatro roles
    delimitadas, owners/ACLs, secrets locais do projeto, autorizações, código Git,
-   estado dlt, artefactos dbt/lineage, logs e seis imagens imutáveis. Alterações à
+   estado dlt, artefactos dbt/lineage, logs e seis imagens imutáveis. O código
+   administrativo arquivado corresponde ao commit do recibo efetivamente
+   instalado, não à branch de trabalho do operador. Alterações à
    política das roles exigem revisão; não são silenciosamente normalizadas.
 3. Verificar o recibo privado, a integridade GnuPG e o SHA256 do ciphertext. A chave
    existente é `/home/pmglo/.local/state/postgres-ops/recovery.key`, autorizada pelo
@@ -70,3 +72,9 @@ ou reconstrução bare metal; não atribui um RTO/RPO que não foi medido. Um de
 real exige novo host privado, recuperação segura da chave, imagens/configuração,
 restauro coordenado, validação mTLS e só depois abertura da execução. Nenhuma base
 existente pode ser substituída sem inventário e autorização explícita.
+
+A CA privada e a chave/certificado do servidor PostgreSQL pertencem ao PostgreSQL
+Ops e precisam do seu próprio backup de recuperação. Este arquivo da plataforma
+inclui os quatro certificados de cliente e a CA pública, sem copiar o cofre ou
+a identidade privada de administração. A recuperação comprovada é do ponto B
+registado; não certifica disponibilidade offline de todas as releases históricas.
