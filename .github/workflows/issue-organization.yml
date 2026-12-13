@@ -1,0 +1,43 @@
+name: Maintain native issue organization
+on:
+  issues:
+    types: [opened, edited, closed, reopened, labeled, unlabeled, milestoned, demilestoned]
+  issue_comment:
+    types: [created]
+  pull_request_target:
+    types: [opened, edited, closed, reopened, ready_for_review, converted_to_draft, synchronize]
+  repository_dispatch:
+    types: [issue-organization]
+  workflow_dispatch:
+  workflow_run:
+    workflows: [Validate management release]
+    types: [completed]
+  schedule:
+    - cron: '17,47 * * * *'
+permissions:
+  contents: read
+concurrency:
+  group: airflow-issue-organization
+  cancel-in-progress: false
+jobs:
+  organize:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_run' ||
+       (github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.conclusion == 'success'))
+    runs-on: [airflow-production]
+    timeout-minutes: 10
+    steps:
+      - name: Checkout trusted administrative code only
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Reconcile hierarchy, classification, Projects and lifecycle
+        # GITHUB_TOKEN cannot manage user-owned Projects. gh uses the owner's
+        # approved local keyring credential, never exported to Actions or logs.
+        # No consumer checkout, PR checkout, issue command or provisioner runs.
+        run: |
+          unset GH_TOKEN GITHUB_TOKEN
+          /home/pmglo/Projects/Airflow-Management/.local/tools/bin/python scripts/organize_issues.py --report "$RUNNER_TEMP/issue-organization.json"

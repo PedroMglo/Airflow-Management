@@ -1,0 +1,42 @@
+{
+  "status": "PASS",
+  "projects": [
+    {
+      "lane": "engineering",
+      "id": "PVT_kwHODwVMLs4BvpCr",
+      "number": 2,
+      "url": "https://github.com/users/PedroMglo/projects/2"
+    },
+    {
+      "lane": "operations",
+      "id": "PVT_kwHODwVMLs4BvpDT",
+      "number": 3,
+      "url": "https://github.com/users/PedroMglo/projects/3"
+    }
+  ],
+  "consumer_parents": {
+    "casa-inteligente": 15
+  },
+  "issues": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15
+  ],
+  "changes": [],
+  "mutations": 0,
+  "automation_status": "Workflow prepared; activation awaits reviewed merge into protected main",
+  "scope": "Native private GitHub Projects, parent/sub-issues, labels, fields, views, blocked-by dependencies and parent lifecycle; no approvals or deployments changed",
+  "observed": "Second reconciliation after desired configuration converged: no reported configuration changes; same issue, project and parent identifiers"
+}
