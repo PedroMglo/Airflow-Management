@@ -2,10 +2,10 @@ schema: 1
 exceptions:
 - id: ALERT-CHANNEL-001
   requirement: OPS-ALERT-DELIVERY
-  status: APPROVED EXCEPTION
+  status: RESOLVED
   approved_by: PedroMglo
   approved_on: '2026-12-12'
   scope: platform
-  reason: Owner deferred the real alert channel while investigating options.
-  review_when: Owner selects a notification channel.
+  reason: Canal adiado inicialmente; Gmail SMTP escolhido pelo proprietário e receção do teste técnico confirmada em 13-12-2026.
+  review_when: Resolvido em 13-12-2026; ver docs/evidence/SMTP-ALERTS.json.
   expires: null

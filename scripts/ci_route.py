@@ -14,6 +14,11 @@ def route(paths):
 if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('--base');parser.add_argument('--head',default='HEAD')
     args=parser.parse_args()
+    # A branch-update push may change only approval data while its PR still
+    # contains executable changes. Route the complete branch diff, so a fast
+    # push check cannot replace the required full PR validation.
+    if os.environ.get('GITHUB_EVENT_NAME')=='push' and os.environ.get('GITHUB_REF')!='refs/heads/main':
+        args.base=subprocess.check_output(['git','merge-base',args.head,'origin/main'],text=True).strip()
     paths=subprocess.check_output(['git','diff','--name-only',args.base,args.head],text=True).splitlines() if args.base and set(args.base)!={'0'} else []
     result=route(paths)
     if os.environ.get('GITHUB_OUTPUT'):
