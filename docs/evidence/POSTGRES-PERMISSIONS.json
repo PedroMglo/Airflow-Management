@@ -1,0 +1,205 @@
+{
+  "status": "PASS",
+  "checks": [
+    {
+      "role": "casa_inteligente_test_raw",
+      "database": "casa_inteligente_conformance",
+      "query": "CREATE TABLE IF NOT EXISTS raw.platform_permission_probe(id integer primary key); INSERT INTO raw.platform_permission_probe VALUES(1) ON CONFLICT DO NOTHING;",
+      "expected": "ALLOW",
+      "observed": "ALLOW",
+      "status": "PASS"
+    },
+    {
+      "role": "casa_inteligente_test_raw",
+      "database": "casa_inteligente_conformance",
+      "query": "SELECT count(*) FROM raw.platform_permission_probe;",
+      "expected": "ALLOW",
+      "observed": "ALLOW",
+      "status": "PASS"
+    },
+    {
+      "role": "casa_inteligente_test_raw",
+      "database": "casa_inteligente_conformance",
+      "query": "CREATE TABLE staging.forbidden_raw_write(id integer);",
+      "expected": "DENY",
+      "observed": "DENY",
+      "status": "PASS"
+    },
+    {
+      "role": "casa_inteligente_test_raw",
+      "database": "casa_inteligente_conformance",
+      "query": "CREATE SCHEMA forbidden_new_schema;",
+      "expected": "DENY",
+      "observed": "DENY",
+      "status": "PASS"
+    },
+    {
+      "role": "casa_inteligente_test_dbt",
+      "database": "casa_inteligente_conformance",
+      "query": "SELECT count(*) FROM raw.platform_permission_probe;",
+      "expected": "ALLOW",
+      "observed": "ALLOW",
+      "status": "PASS"
+    },
+    {
+      "role": "casa_inteligente_test_dbt",
+      "database": "casa_inteligente_conformance",
+      "query": "INSERT INTO raw.platform_permission_probe VALUES(2);",
+      "expected": "DENY",
+      "observed": "DENY",
+      "status": "PASS"
+    },
+    {
+      "role": "casa_inteligente_test_dbt",
+      "database": "casa_inteligente_conformance",
+      "query": "CREATE TEMPORARY TABLE platform_temporary_probe(id integer);",
+      "expected": "ALLOW",
+      "observed": "ALLOW",
+      "status": "PASS"
+    },
+    {
+      "role": "casa_inteligente_test_raw",
+      "database": "casa_inteligente_conformance",
+      "query": "CREATE TEMPORARY TABLE platform_temporary_probe(id integer);",
+      "expected": "DENY",
+      "observed": "DENY",
+      "status": "PASS"
+    },
+    {
+      "role": "casa_inteligente_test_dbt",
+      "database": "casa_inteligente_conformance",
+      "query": "CREATE TABLE IF NOT EXISTS staging.platform_permission_probe(id integer);",
+      "expected": "ALLOW",
+      "observed": "ALLOW",
+      "status": "PASS"
+    },
+    {
+      "role": "casa_inteligente_test_dbt",
+      "database": "casa_inteligente_conformance",
+      "query": "CREATE TABLE IF NOT EXISTS intermediate.platform_permission_probe(id integer);",
+      "expected": "ALLOW",
+      "observed": "ALLOW",
+      "status": "PASS"
+    },
+    {
+      "role": "casa_inteligente_test_dbt",
+      "database": "casa_inteligente_conformance",
+      "query": "CREATE TABLE IF NOT EXISTS marts.platform_permission_probe(id integer);",
+      "expected": "ALLOW",
+      "observed": "ALLOW",
+      "status": "PASS"
+    },
+    {
+      "role": "casa_inteligente_test_raw",
+      "database": "casa_inteligente_conformance",
+      "query": "SELECT rolsuper,rolcreatedb,rolcreaterole FROM pg_roles WHERE rolname=current_user;",
+      "expected": "ALLOW",
+      "observed": "ALLOW",
+      "status": "PASS"
+    },
+    {
+      "role": "casa_inteligente_test_raw",
+      "database": "airflow_metadata",
+      "query": "SELECT 1;",
+      "expected": "DENY",
+      "observed": "DENY",
+      "status": "PASS"
+    },
+    {
+      "role": "casa_inteligente_test_raw",
+      "database": "marquez_metadata",
+      "query": "SELECT 1;",
+      "expected": "DENY",
+      "observed": "DENY",
+      "status": "PASS"
+    },
+    {
+      "role": "casa_inteligente_test_raw",
+      "database": "postgres",
+      "query": "SELECT 1;",
+      "expected": "DENY",
+      "observed": "DENY",
+      "status": "PASS"
+    },
+    {
+      "role": "casa_inteligente_test_dbt",
+      "database": "casa_inteligente_conformance",
+      "query": "SELECT rolsuper,rolcreatedb,rolcreaterole FROM pg_roles WHERE rolname=current_user;",
+      "expected": "ALLOW",
+      "observed": "ALLOW",
+      "status": "PASS"
+    },
+    {
+      "role": "casa_inteligente_test_dbt",
+      "database": "airflow_metadata",
+      "query": "SELECT 1;",
+      "expected": "DENY",
+      "observed": "DENY",
+      "status": "PASS"
+    },
+    {
+      "role": "casa_inteligente_test_dbt",
+      "database": "marquez_metadata",
+      "query": "SELECT 1;",
+      "expected": "DENY",
+      "observed": "DENY",
+      "status": "PASS"
+    },
+    {
+      "role": "casa_inteligente_test_dbt",
+      "database": "postgres",
+      "query": "SELECT 1;",
+      "expected": "DENY",
+      "observed": "DENY",
+      "status": "PASS"
+    },
+    {
+      "role": "marquez_metadata",
+      "database": "marquez_metadata",
+      "query": "SELECT rolsuper,rolcreatedb,rolcreaterole FROM pg_roles WHERE rolname=current_user;",
+      "expected": "ALLOW",
+      "observed": "ALLOW",
+      "status": "PASS"
+    },
+    {
+      "role": "marquez_metadata",
+      "database": "airflow_metadata",
+      "query": "SELECT 1;",
+      "expected": "DENY",
+      "observed": "DENY",
+      "status": "PASS"
+    },
+    {
+      "role": "marquez_metadata",
+      "database": "casa_inteligente_conformance",
+      "query": "SELECT 1;",
+      "expected": "DENY",
+      "observed": "DENY",
+      "status": "PASS"
+    },
+    {
+      "role": "marquez_metadata",
+      "database": "postgres",
+      "query": "SELECT 1;",
+      "expected": "DENY",
+      "observed": "DENY",
+      "status": "PASS"
+    },
+    {
+      "role": "airflow_metadata",
+      "database": "casa_inteligente_conformance",
+      "query": "SELECT 1;",
+      "expected": "DENY",
+      "observed": "DENY",
+      "status": "PASS"
+    },
+    {
+      "role": "casa_inteligente_test_dbt",
+      "database": "casa_inteligente_conformance",
+      "query": "SELECT 1;",
+      "expected": "DENY",
+      "observed": "DENY",
+      "status": "PASS"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+transport:
+  type: composite
+  continue_on_failure: true
+  continue_on_success: true
+  transports:
+    file:
+      type: file
+      log_file_path: /opt/airflow/lineage-events/event
+      append: false
+    marquez:
+      type: http
+      url: http://marquez-lineage:5000
+      endpoint: api/v1/lineage
+      timeout: 3
+      verify: true
+      retry:
+        total: 1
+        backoff_factor: 0.2
+# Python-client source location control (SQL filtering belongs to the emitting integration).
+facets:
+  source_code_location:
+    disabled: true

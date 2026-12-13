@@ -9,6 +9,8 @@ from resource_requests import ROOT
 
 def provision_connection(item,action='grant'):
     _,worker=inspect_worker(item['project_id'])
+    if action=='grant' and not (ROOT/'.local/secrets/connection-credentials.json').is_file():
+        return 'PENDING_CREDENTIALS',{'backend':'airflow.secrets.local_filesystem.LocalFilesystemBackend'}
     out=ROOT/'.local/secrets/native-connections';out.mkdir(mode=0o700,parents=True,exist_ok=True)
     if not (out/'connections.json').exists():
         # Preserve platform Git source connection, never import old unapproved data credentials.
@@ -29,5 +31,10 @@ def provision_connection(item,action='grant'):
         text=True,capture_output=True,check=False,timeout=60)
     record=next((json.loads(line) for line in reversed(result.stdout.splitlines()) if line.startswith('{"status"')),None)
     if result.returncode or record is None:raise RuntimeError('Native provider provisioning did not return a valid result')
+    if action=='grant' and record['status']=='VERIFIED':
+        checked=subprocess.run(['docker','exec','-i',worker['Id'],'python','/opt/airflow/management/native_connection.py'],
+            input=json.dumps({'action':'verify','contract':item['request']}),text=True,capture_output=True,check=False,timeout=60)
+        record=next((json.loads(line) for line in reversed(checked.stdout.splitlines()) if line.startswith('{"status"')),None)
+        if checked.returncode or record is None:raise RuntimeError('Effective worker Connection verification failed')
     return record['status'],{'backend':'airflow.secrets.local_filesystem.LocalFilesystemBackend',
         'connectivity':record.get('connectivity'),'worker_hostname':worker['Config']['Hostname']}

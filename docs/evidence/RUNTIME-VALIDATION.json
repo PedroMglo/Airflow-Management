@@ -1,0 +1,29 @@
+{
+  "status": "PASS",
+  "observed_at": "2026-12-13T01:29:22.064071+00:00",
+  "image": "sha256:584a16df1f39f334e99e58db7b2924f79ba09f71ad87fe3ad00bc3a63dbe2fd0",
+  "checks": [
+    {
+      "check": "Airflow environment pip check",
+      "result": "No broken requirements found"
+    },
+    {
+      "check": "dbt environment pip check",
+      "result": "No broken requirements found"
+    },
+    {
+      "check": "dlt environment pip check",
+      "result": "No broken requirements found"
+    },
+    {
+      "check": "dlt official simplejson backend",
+      "result": "dlt.common.json._simplejson"
+    },
+    {
+      "check": "orjson imported by dlt",
+      "result": false
+    }
+  ],
+  "dependency_security": "APPROVED EXCEPTION for synthetic conformance only until 2026-12-20; production blocked",
+  "evidence_log": ".local/runtime-base-validation.log"
+}

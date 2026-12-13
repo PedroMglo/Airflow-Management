@@ -5,6 +5,7 @@ are a fixed set of native operations. Failures close no approval issue and all
 state remains fail-closed. No resource/data deletion is implemented.
 """
 import argparse
+import copy
 import json
 import subprocess
 from datetime import UTC, datetime, timedelta
@@ -87,7 +88,16 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG):
     for key,value in states['resources'].items():
         if value['project_id']==project_id and key not in active_keys:
             value['status']='RETIRED_PENDING_REVIEW'  # Never delete an absent resource.
-    atomic_json(state_path,states)  # Block BEFORE touching credentials/resources.
+    blocking=copy.deepcopy(states)
+    for key,value in blocking['resources'].items():
+        before=previous.get(key,{})
+        if (value['status']=='PENDING_PROVISIONING' and before.get('status')=='VERIFIED'
+            and before.get('request_sha256')==value['request_sha256']
+            and before.get('verified_until') and datetime.fromisoformat(before['verified_until'])>now):
+            # Routine verification must not temporarily fail already admitted
+            # tasks. A changed, revoked or expired authorization never takes this path.
+            blocking['resources'][key]=before
+    atomic_json(state_path,blocking)  # New/changed grants block BEFORE provisioning.
     approved=[item for item,key in requested if states['resources'][key]['status']=='PENDING_PROVISIONING']
     # Native resource operations are invoked only after explicit approval.
     for item,key in requested:
@@ -118,13 +128,16 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG):
             network=reconcile_network(project_id,approved)
             for item,key in requested:
                 state=states['resources'][key]
+                if item in approved and state['status']=='VERIFIED':
+                    state['network_namespace']=network['network_namespace']
+                    state['worker_boot_id']=network['worker_boot_id']
                 if item in approved and (item['kind']=='connection' or (item['kind']=='access' and item['request']['access']['type']=='network')):
                     state['network']=network
                     state['worker_hostname']=network['worker_hostname']
                     if item['kind']=='access':state['status']='VERIFIED'
         except (OSError,ValueError,RuntimeError,subprocess.SubprocessError):
             for item,key in requested:
-                if item in approved and (item['kind']=='connection' or (item['kind']=='access' and item['request']['access']['type']=='network')):
+                if item in approved:
                     states['resources'][key]['status']='PENDING_NETWORK_POLICY'
     atomic_json(state_path,expire_and_revoke(states,datetime.now(UTC)))
     for item,key in requested:

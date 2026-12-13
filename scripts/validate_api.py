@@ -1,10 +1,9 @@
 """Exercise the native authenticated Airflow API without exposing credentials."""
 import argparse
-from datetime import datetime, timezone
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.request import Request, urlopen
-from urllib.error import HTTPError
 
 parser = argparse.ArgumentParser()
 parser.add_argument('action', choices=['start', 'status'])
@@ -31,7 +30,7 @@ assert errors['total_entries'] == 0, 'DAG import errors present'
 if args.action == 'start':
     dag = api('/api/v2/dags/'+dag_id)
     api('/api/v2/dags/'+dag_id, {'is_paused':False}, 'PATCH')
-    run_id = 'infrastructure_validation_'+datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
+    run_id = 'infrastructure_validation_'+datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')
     result = api('/api/v2/dags/'+dag_id+'/dagRuns', {'dag_run_id':run_id,'logical_date':None,'conf':{}}, 'POST')
     (state/'smoke-run-id').write_text(run_id)
 else:

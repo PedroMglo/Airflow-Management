@@ -1,0 +1,222 @@
+{
+  "status": "PASS",
+  "method": "official airflow dags test",
+  "checks": [
+    {
+      "scenario": "pending",
+      "status": "PASS",
+      "dag_state": "failed",
+      "asset_publications": 0,
+      "tasks": [
+        {
+          "task_id": "ingestion.load_readings",
+          "state": "upstream_failed"
+        },
+        {
+          "task_id": "prepare.authorize_run",
+          "state": "failed"
+        },
+        {
+          "task_id": "publish.publish_dataset",
+          "state": "upstream_failed"
+        },
+        {
+          "task_id": "transformation.run_models",
+          "state": "upstream_failed"
+        },
+        {
+          "task_id": "validation.check_freshness",
+          "state": "upstream_failed"
+        },
+        {
+          "task_id": "validation.document_models",
+          "state": "upstream_failed"
+        },
+        {
+          "task_id": "validation.test_models",
+          "state": "upstream_failed"
+        }
+      ]
+    },
+    {
+      "scenario": "expired",
+      "status": "PASS",
+      "dag_state": "failed",
+      "asset_publications": 0,
+      "tasks": [
+        {
+          "task_id": "ingestion.load_readings",
+          "state": "upstream_failed"
+        },
+        {
+          "task_id": "prepare.authorize_run",
+          "state": "failed"
+        },
+        {
+          "task_id": "publish.publish_dataset",
+          "state": "upstream_failed"
+        },
+        {
+          "task_id": "transformation.run_models",
+          "state": "upstream_failed"
+        },
+        {
+          "task_id": "validation.check_freshness",
+          "state": "upstream_failed"
+        },
+        {
+          "task_id": "validation.document_models",
+          "state": "upstream_failed"
+        },
+        {
+          "task_id": "validation.test_models",
+          "state": "upstream_failed"
+        }
+      ]
+    },
+    {
+      "scenario": "revoked",
+      "status": "PASS",
+      "dag_state": "failed",
+      "asset_publications": 0,
+      "tasks": [
+        {
+          "task_id": "ingestion.load_readings",
+          "state": "upstream_failed"
+        },
+        {
+          "task_id": "prepare.authorize_run",
+          "state": "failed"
+        },
+        {
+          "task_id": "publish.publish_dataset",
+          "state": "upstream_failed"
+        },
+        {
+          "task_id": "transformation.run_models",
+          "state": "upstream_failed"
+        },
+        {
+          "task_id": "validation.check_freshness",
+          "state": "upstream_failed"
+        },
+        {
+          "task_id": "validation.document_models",
+          "state": "upstream_failed"
+        },
+        {
+          "task_id": "validation.test_models",
+          "state": "upstream_failed"
+        }
+      ]
+    },
+    {
+      "scenario": "changed_hash",
+      "status": "PASS",
+      "dag_state": "failed",
+      "asset_publications": 0,
+      "tasks": [
+        {
+          "task_id": "ingestion.load_readings",
+          "state": "upstream_failed"
+        },
+        {
+          "task_id": "prepare.authorize_run",
+          "state": "failed"
+        },
+        {
+          "task_id": "publish.publish_dataset",
+          "state": "upstream_failed"
+        },
+        {
+          "task_id": "transformation.run_models",
+          "state": "upstream_failed"
+        },
+        {
+          "task_id": "validation.check_freshness",
+          "state": "upstream_failed"
+        },
+        {
+          "task_id": "validation.document_models",
+          "state": "upstream_failed"
+        },
+        {
+          "task_id": "validation.test_models",
+          "state": "upstream_failed"
+        }
+      ]
+    },
+    {
+      "scenario": "worker_restarted",
+      "status": "PASS",
+      "dag_state": "failed",
+      "asset_publications": 0,
+      "tasks": [
+        {
+          "task_id": "ingestion.load_readings",
+          "state": "upstream_failed"
+        },
+        {
+          "task_id": "prepare.authorize_run",
+          "state": "failed"
+        },
+        {
+          "task_id": "publish.publish_dataset",
+          "state": "upstream_failed"
+        },
+        {
+          "task_id": "transformation.run_models",
+          "state": "upstream_failed"
+        },
+        {
+          "task_id": "validation.check_freshness",
+          "state": "upstream_failed"
+        },
+        {
+          "task_id": "validation.document_models",
+          "state": "upstream_failed"
+        },
+        {
+          "task_id": "validation.test_models",
+          "state": "upstream_failed"
+        }
+      ]
+    },
+    {
+      "scenario": "approved",
+      "status": "PASS",
+      "dag_state": "success",
+      "asset_publications": 0,
+      "tasks": [
+        {
+          "task_id": "ingestion.load_readings",
+          "state": "skipped"
+        },
+        {
+          "task_id": "prepare.authorize_run",
+          "state": "skipped"
+        },
+        {
+          "task_id": "publish.publish_dataset",
+          "state": "skipped"
+        },
+        {
+          "task_id": "transformation.run_models",
+          "state": "skipped"
+        },
+        {
+          "task_id": "validation.check_freshness",
+          "state": "skipped"
+        },
+        {
+          "task_id": "validation.document_models",
+          "state": "skipped"
+        },
+        {
+          "task_id": "validation.test_models",
+          "state": "skipped"
+        }
+      ]
+    }
+  ]
+}

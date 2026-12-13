@@ -1,6 +1,6 @@
 """Explicit first-install DDL, refusing any existing Airflow identity/database."""
-from pathlib import Path
 import subprocess
+from pathlib import Path
 
 command = ['docker','exec','-u','postgres','pmglo-postgresql','psql','-v','ON_ERROR_STOP=1','-d','postgres']
 check = subprocess.run(command+['-Atc',"SELECT rolname FROM pg_roles WHERE rolname='airflow_metadata'; SELECT datname FROM pg_database WHERE datname='airflow_metadata';"],capture_output=True,text=True,check=True)

@@ -103,6 +103,10 @@ def provision_exception(item):
 
 def reconcile_network(project_id,approved_items):
     profile,worker=inspect_worker(project_id)
+    def identity():
+        return json.loads(docker('exec',worker['Id'],'python','-c',
+            "import json,os; from resource_gate import worker_boot_id; print(json.dumps({'network_namespace':os.readlink('/proc/self/ns/net'),'worker_boot_id':worker_boot_id()}))"))
+    before=identity()
     endpoints=set()
     for service,port in [('api',8080),('redis',6379),('marquez',5000)]:
         ids=docker('ps','--filter','label=com.docker.compose.project=airflow-management',
@@ -128,4 +132,6 @@ def reconcile_network(project_id,approved_items):
             if network['IPAddress']:endpoints.add((network['IPAddress'],port))
     control=authority()['network_control_image']
     state=apply_network(worker['Id'],control,sorted(endpoints))
-    return state|{'worker_hostname':worker['Config']['Hostname'],'scope':profile['scope']}
+    after=identity()
+    if before!=after:raise RuntimeError('Worker restarted during network reconciliation; retry without admitting tasks')
+    return state|after|{'worker_hostname':worker['Config']['Hostname'],'scope':profile['scope']}

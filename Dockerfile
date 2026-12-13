@@ -1,5 +1,6 @@
 ARG AIRFLOW_BASE=apache/airflow:3.4.1-python3.12@sha256:b988b8debfe3aa993395fb5d276547e50c0e4dd38f53ecac457cb38586b8e3e7
-FROM ${AIRFLOW_BASE}
+ARG PLATFORM_RUNTIME_IMAGE=runtime
+FROM ${AIRFLOW_BASE} AS runtime
 USER airflow
 COPY runtime/airflow.lock /tmp/airflow.lock
 RUN pip install --no-cache-dir --require-hashes -r /tmp/airflow.lock && pip check
@@ -8,8 +9,15 @@ COPY runtime/dbt.lock /tmp/dbt.lock
 RUN /opt/airflow/runtimes/casa-inteligente/bin/pip install --no-cache-dir --require-hashes -r /tmp/dbt.lock \
  && /opt/airflow/runtimes/casa-inteligente/bin/pip check
 RUN python -m venv /opt/airflow/runtimes/casa-inteligente-dlt
-COPY runtime/dlt.lock /tmp/dlt.lock
+COPY --from=project_dependencies requirements.lock /tmp/dlt.lock
 RUN /opt/airflow/runtimes/casa-inteligente-dlt/bin/pip install --no-cache-dir --require-hashes -r /tmp/dlt.lock \
  && /opt/airflow/runtimes/casa-inteligente-dlt/bin/pip check
+FROM ${PLATFORM_RUNTIME_IMAGE} AS platform
 COPY --chown=airflow:root scripts /opt/airflow/management
-COPY --chown=airflow:root catalog /opt/airflow/catalog
+COPY --chown=airflow:root projects /opt/airflow/projects
+COPY --chown=airflow:root policies /opt/airflow/policies
+COPY --chown=airflow:root infrastructure/airflow /opt/airflow/config
+COPY --from=manager_configuration --chown=airflow:root project-index.json /opt/airflow/config/approved.json
+COPY --chown=airflow:root validation /opt/airflow/validation
+COPY --chown=airflow:root contracts /opt/airflow/contracts
+ENV PYTHONPATH=/opt/airflow/config:/opt/airflow

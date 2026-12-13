@@ -1,0 +1,53 @@
+{
+  "status": "PASS",
+  "test": "Real scheduler premature execution blocked",
+  "observed_at": "2026-12-13T01:01:23.987484+00:00",
+  "run_id": "connection_gate_negative_20261213T010048Z",
+  "dag_state": "running",
+  "pool": "casa_inteligente_connections_pending",
+  "slots": 0,
+  "tasks": [
+    {
+      "task_id": "prepare.authorize_run",
+      "state": "scheduled",
+      "start_date": null,
+      "pool": "casa_inteligente_connections_pending"
+    },
+    {
+      "task_id": "ingestion.load_readings",
+      "state": null,
+      "start_date": null,
+      "pool": "casa_inteligente_connections_pending"
+    },
+    {
+      "task_id": "transformation.run_models",
+      "state": null,
+      "start_date": null,
+      "pool": "casa_inteligente_connections_pending"
+    },
+    {
+      "task_id": "validation.test_models",
+      "state": null,
+      "start_date": null,
+      "pool": "casa_inteligente_connections_pending"
+    },
+    {
+      "task_id": "validation.check_freshness",
+      "state": null,
+      "start_date": null,
+      "pool": "casa_inteligente_connections_pending"
+    },
+    {
+      "task_id": "validation.document_models",
+      "state": null,
+      "start_date": null,
+      "pool": "casa_inteligente_connections_pending"
+    },
+    {
+      "task_id": "publish.publish_dataset",
+      "state": null,
+      "start_date": null,
+      "pool": "casa_inteligente_connections_pending"
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "status": "PASS",
+  "fixture": "airflow-governance-net-test",
+  "scope": "disposable container network namespace only",
+  "checks": [
+    "baseline endpoints reachable",
+    "approved API reachable",
+    "Redis endpoint denied",
+    "internet endpoint denied",
+    "no workload capabilities/host mounts",
+    "atomic idempotent reconciliation"
+  ],
+  "native_policy": {
+    "container_id": "4a507697f89e241550726523fb9748598423cb6643069b6f01330acbb223c083",
+    "configuration_sha256": "552d775da82b7c384dcd7f1e4b5d7f5dd0de82082f76bb6321572fbb3318142c",
+    "endpoints": [
+      {
+        "host": "192.168.32.2",
+        "port": 8080
+      }
+    ],
+    "default_policy": "drop"
+  }
+}

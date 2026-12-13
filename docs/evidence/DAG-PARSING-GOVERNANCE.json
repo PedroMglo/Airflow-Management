@@ -1,0 +1,14 @@
+{
+  "status": "PASS",
+  "dags": [
+    {
+      "dag_id": "casa-inteligente.energy.conformance",
+      "fileloc": "/candidate/airflow/dags/ingestion/energy_conformance.py",
+      "owners": "casa-inteligente",
+      "is_paused": null,
+      "bundle_name": null,
+      "bundle_version": null
+    }
+  ],
+  "import_errors": []
+}

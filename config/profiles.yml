@@ -1,16 +1,16 @@
 casa_inteligente:
-  target: validation
+  target: conformance
   outputs:
-    validation:
+    conformance:
       type: postgres
-      host: "{{ env_var('DBT_HOST', 'postgres') }}"
+      host: postgres
       port: 5432
-      user: "{{ env_var('DBT_USER', 'airflow_metadata') }}"
-      password: "{{ env_var('DBT_ENV_SECRET_PASSWORD', 'validation-only') }}"
-      dbname: "{{ env_var('DBT_DATABASE', 'airflow_metadata') }}"
-      schema: airflow_validation
+      user: casa_inteligente_test_dbt
+      password: "{{ env_var('DBT_ENV_SECRET_CASA_PASSWORD') }}"
+      dbname: casa_inteligente_conformance
+      schema: staging
       threads: 1
       sslmode: verify-full
-      sslrootcert: /run/airflow-secrets/ca.crt
-      sslcert: /run/airflow-secrets/client.crt
-      sslkey: /run/airflow-secrets/client.key
+      sslrootcert: /run/project-secrets/ca.crt
+      sslcert: /run/project-secrets/dbt.crt
+      sslkey: /run/project-secrets/dbt.key
