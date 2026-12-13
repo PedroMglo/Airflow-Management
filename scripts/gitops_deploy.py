@@ -31,9 +31,8 @@ from resource_requests import (
     source,
 )
 
-from validation.dags.parse import UNIT, isolated, parse
-from validation.evidence import report, static_checks
-from validation.governance import load
+from validation import evidence, governance
+from validation.dags.parse import parse
 from validation.project import check_project
 from validation.standard import check_repository
 
@@ -110,14 +109,14 @@ def prepare(output):
         images.add(checked_runtime(p,config,audits))
         os.environ['RESOURCE_SOURCE_REPOSITORY']=sources[p['id']]
         if p['environment']!='conformance':
-            components=load(git_file(p,p['commit'],'airflow/project.yml'))['components']
+            components=governance.load(git_file(p,p['commit'],'airflow/project.yml'))['components']
             check_repository(lambda path,p=p:git_file(p,p['commit'],path.as_posix()),components)
         roots=source(p,['ls-tree','--name-only','-z',p['commit']]).split('\0')
         siblings={Path(name).stem for name in roots if name and name!='airflow'}
         results=check_project(snapshots[p['id']],p,siblings=siblings)
         failures=[r for r in results if r['status']=='FAIL']
         if p['environment']!='conformance':
-            proofs,_=static_checks(results,repository=True)
+            proofs,_=evidence.static_checks(results,repository=True)
             proofs.update(origin='registration + Git',manifest='deployment.schema.json',snapshot='Git blobs',
                           runtime='checked_runtime',approval='protected PR')
             requests[p['id']].update(components=components,proofs=proofs)
@@ -178,9 +177,13 @@ def validate_candidate(plan,image,output):
         if value['status']=='PASS' and value['image']==image and value.get('fingerprint')==plan['fingerprint']:
             atomic_json(Path(output)/'validation.json',value)
             return value['projects']
+    from validation.dags.parse import UNIT, isolated
     ids=set();reports=[]
     for p in plan['index']['projects']:
         if not p['enabled']:continue
+        if p['environment']!='conformance':
+            # Validate selected components, not every component the project could use.
+            p=p|{'components':plan['requests'][p['id']]['components']}
         snapshot=Path(plan['snapshots'][p['id']])
         subprocess.run(['gitleaks','dir','--no-banner','--redact',str(snapshot)],check=True)
         report=parse(snapshot,image)
@@ -196,7 +199,7 @@ def validate_candidate(plan,image,output):
                 raise ValueError('Consumer unit tests failed or no runnable tests found')
             row['unit']='isolated unittest'
         reports.append(row)
-        if 'dbt' in plan.get('requests',{}).get(p['id'],{}).get('components',p['components']):
+        if 'dbt' in p['components']:
             subprocess.run(['docker','run','--rm','--network','none','--user','1000:0',
                 '--cap-drop','ALL','--security-opt','no-new-privileges','--read-only',
                 '--tmpfs','/tmp:rw,size=128m','--memory','512m','--cpus','1','--pids-limit','128',
@@ -308,7 +311,7 @@ def rollout_checks(plan, validation, revision, output, *, observed=None, api=Non
                 proofs['image']='docker inspect'
             else:
                 failed.add('POST-02')
-        matrix=report(request['manifest'],request['components'],proofs,revision=revision,
+        matrix=evidence.report(request['manifest'],request['components'],proofs,revision=revision,
                       run=os.environ.get('GITHUB_RUN_ID'),runtime=plan['runtime_image'],
                       fingerprint=plan['fingerprint'],failures=failed,post=post)
         summary(matrix)
@@ -336,7 +339,7 @@ def apply(output):
     if plan['pending']:
         for request in plan.get('requests',{}).values():
             from deployment_requests import summary
-            summary(report(request['manifest'],request['components'],request['proofs'],revision=revision,
+            summary(evidence.report(request['manifest'],request['components'],request['proofs'],revision=revision,
                            run=os.environ.get('GITHUB_RUN_ID'),runtime=plan['runtime_image'],
                            fingerprint=plan['fingerprint'],pending={'PRE-11','PRE-12'}))
         return {'status':'PENDING_APPROVAL','resources':plan['pending'],'services_changed':False}

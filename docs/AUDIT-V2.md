@@ -107,7 +107,9 @@ de qualidade paralelo. Ver [operação e rollback](GITOPS-DEPLOYMENT.md).
 
 O [CLI](CONSUMER-STANDARD.md) foi instalado com uv tool offline em diretório
 isolado. Duas builds do wheel 1.1.0 em árvores limpas produziram o mesmo
-SHA-256 `8d6f4e546bb286c76ea8625b75c91fd684eef316d83679eb50a2b411eaf52a0d`.
+SHA-256 `8c0dd809c4bfd07276bad15d22406b945546ef3b8f9d5edf291248ade1da5b05`.
+Após observar diferenças entre os modos 0600 e 0644 no ZIP, reproduzimos o
+hash do CI 49127660292 com umask 022 num diretório privado.
 79 entradas, lista de providers limitada a postgres, sem grants. Git e
 validação locais reais, serviços GitHub simulados. O ensaio do comando de
 testes unitários verificou sucesso, erro, conjunto vazio e inteiramente

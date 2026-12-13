@@ -20,11 +20,15 @@ set -eu
 test "$(git rev-parse "$SHA^{commit}")" = "$SHA"
 test "$(gh api "repos/PedroMglo/Airflow-Management/commits/$SHA" --jq .commit.verification.verified)" = true
 work=$(mktemp -d)
+(
+umask 022
 git archive "$SHA" | tar -x -C "$work"
 cd "$work"
 python3.12 -m venv .venv
 .venv/bin/python -m pip install --require-hashes -r infrastructure/runtime/consumer-build.lock
 SOURCE_DATE_EPOCH=1704067200 .venv/bin/python -m pip wheel --no-build-isolation --no-index --no-deps . -w dist
+)
+cd "$work"
 wheel=dist/airflow_manager-1.1.0-py3-none-any.whl
 printf '%s  %s\n' "$WHEEL_SHA256" "$wheel" | sha256sum -c -
 .venv/bin/python -m pip download --only-binary=:all: --require-hashes -r infrastructure/runtime/validation.lock -d deps
@@ -32,6 +36,8 @@ uv tool install --no-index --find-links deps "$wheel"
 airflow-manager --version
 ```
 
+A umask 022 aplica-se apenas à subshell de build no diretório privado.
+As permissões dos ficheiros entram no hash do wheel.
 O último download prepara um conjunto de wheels que pode ser reutilizado.
 O consumidor só necessita do artefacto verificado, dependências e uv. Pode
 instalar offline. Para atualizar, repetir a verificação com a nova revisão

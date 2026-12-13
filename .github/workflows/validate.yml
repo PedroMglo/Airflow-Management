@@ -58,6 +58,7 @@ jobs:
           SOURCE_DATE_EPOCH: '1704067200'
         run: |
           python -m pip install --require-hashes -r infrastructure/runtime/consumer-build.lock
+          umask 022
           python -m pip wheel --no-build-isolation --no-index --no-deps . -w "$RUNNER_TEMP/consumer"
           sha256sum "$RUNNER_TEMP"/consumer/*.whl
           python -m pip install --no-index --no-deps --force-reinstall "$RUNNER_TEMP"/consumer/*.whl
