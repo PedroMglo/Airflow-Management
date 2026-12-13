@@ -17,6 +17,7 @@ from resource_requests import (
     decode_issue,
     envelope,
     find_issue,
+    find_pending_issue,
 )
 
 from validation.connections import request_hash, validate_request
@@ -31,6 +32,24 @@ def request():
 
 
 class ConnectionContractTests(unittest.TestCase):
+    @patch('approval_registry.approved_decision',return_value=None)
+    @patch('resource_requests.pages')
+    def test_pending_issue_reuse_only_for_same_technical_scope(self, pages, approved):
+        project={'id':'example','repository_slug':'owner/example','branch':'airflow'}
+        old=envelope(project,'a'*40,'airflow/contracts/connections/example_postgres_raw.yml',request())
+        issue={'number':42,'state':'open','body':body(old)}
+        changed=request();changed['request']['justification']='Justificação administrativa revista em português'
+        localized=envelope(project,'b'*40,'airflow/contracts/connections/example_postgres_raw.yml',changed)
+        pages.return_value=iter([issue])
+        self.assertEqual(find_pending_issue(localized),issue)
+        changed['connection']['host']='other'
+        different=envelope(project,'b'*40,'airflow/contracts/connections/example_postgres_raw.yml',changed)
+        pages.return_value=iter([issue])
+        self.assertIsNone(find_pending_issue(different))
+        approved.return_value={'decision':'approve'}
+        pages.return_value=iter([issue])
+        self.assertIsNone(find_pending_issue(localized))
+
     def test_valid_and_all_fields_required(self):
         value=request()
         self.assertEqual(validate_request(value,'example_postgres_raw.yml','example'),[])

@@ -295,7 +295,12 @@ def find_pending_issue(item):
         raw=issue.get('body') or ''
         if 'pull_request' in issue or not any(raw.startswith(m) for m in [MARKER,LEGACY_MARKER]):continue
         previous=normalized(marker_item(issue))
-        if all(previous.get(k)==item.get(k) for k in ['kind','id','project_id','repository','branch']) and approved_decision(previous) is None:
+        def technical_scope(value):
+            contract=json.loads(json.dumps(value['request']))
+            contract['request'].pop('justification',None)
+            return contract,value.get('bindings',{})
+        if (all(previous.get(k)==item.get(k) for k in ['kind','id','project_id','repository','branch'])
+            and technical_scope(previous)==technical_scope(item) and approved_decision(previous) is None):
             return issue
     return None
 
