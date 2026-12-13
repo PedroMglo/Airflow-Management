@@ -1,0 +1,109 @@
+{
+  "recorded_at": "2026-12-13T05:03:13.392422+00:00",
+  "project_id": "casa-inteligente",
+  "scope": "Native authorization PR generation and automated CI admission; resource provisioning is recorded separately.",
+  "workflow_url": "https://github.com/PedroMglo/Airflow-Management/actions/runs/49069088909",
+  "expected": "Five data-only authorization PRs, verified App commits, automatic native CI approval, no resource approval or automatic merge",
+  "observed": "Five PRs created; trusted-main managed-authorization-ci job approved native checks for all five; required checks passed before administrator merges.",
+  "pull_requests": [
+    {
+      "pull_request": 32,
+      "url": "https://github.com/PedroMglo/Airflow-Management/pull/32",
+      "author": "github-actions[bot]",
+      "state": "closed",
+      "head_sha": "7979cde7f2713efee0c8dd045fbbd3ffdbbaff85",
+      "required_checks": [
+        {
+          "name": "platform-required",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "platform-required",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "pull_request": 33,
+      "url": "https://github.com/PedroMglo/Airflow-Management/pull/33",
+      "author": "github-actions[bot]",
+      "state": "open",
+      "head_sha": "25d0c1a8d977c3fb72c564b3ee9a783ea514cc07",
+      "required_checks": [
+        {
+          "name": "platform-required",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "platform-required",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "pull_request": 34,
+      "url": "https://github.com/PedroMglo/Airflow-Management/pull/34",
+      "author": "github-actions[bot]",
+      "state": "open",
+      "head_sha": "b7b7857e71b8ec0a8fac3cfb841d0a825815da01",
+      "required_checks": [
+        {
+          "name": "platform-required",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "platform-required",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "pull_request": 35,
+      "url": "https://github.com/PedroMglo/Airflow-Management/pull/35",
+      "author": "github-actions[bot]",
+      "state": "open",
+      "head_sha": "2fd0c025717b5776a442f258cdfba21f055b31f0",
+      "required_checks": [
+        {
+          "name": "platform-required",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "platform-required",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "pull_request": 36,
+      "url": "https://github.com/PedroMglo/Airflow-Management/pull/36",
+      "author": "github-actions[bot]",
+      "state": "closed",
+      "head_sha": "86c1f5c22e128a79401e387b0e23e9d5e7d29779",
+      "required_checks": [
+        {
+          "name": "platform-required",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "platform-required",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    }
+  ],
+  "status": "PASS",
+  "limits": [
+    "Only CI admission and PR generation covered here. Rejection, revocation, expiry and production deployment are separate acceptance tests."
+  ]
+}

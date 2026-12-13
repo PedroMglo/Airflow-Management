@@ -7,6 +7,7 @@ import unittest
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT),str(ROOT/'scripts'),str(ROOT/'infrastructure/airflow')]
@@ -31,6 +32,30 @@ def sample(kind):
 
 
 class GovernanceTests(unittest.TestCase):
+    @patch('resource_provisioning.inspect_worker')
+    @patch('resource_provisioning.client')
+    def test_existing_pool_is_updated_in_place_and_reconciliation_is_idempotent(self,client,inspect):
+        from resource_provisioning import provision_resource
+        inspect.return_value=({'max_concurrent_tasks':2,'scope':'fixture'}, {'Config':{'Hostname':'fixture'}})
+        value=sample('resource')
+        value['resource'].update(cpu=None,memory_mb=None,gpu_count=None,max_concurrent_tasks=1)
+        pool={'name':'example_tasks','slots':1,'include_deferred':False};mutations=[]
+        def api(path,body=None,method='GET'):
+            if method=='PATCH':
+                # Actual Airflow 3.4.1 validation requires this native field,
+                # even though its OpenAPI schema advertises it as nullable.
+                self.assertEqual(body['pool'],pool['name'])
+                mutations.append(body)
+                pool.update({k:v for k,v in body.items() if k!='pool'})
+            self.assertNotEqual(method,'POST','Existing pools must not be recreated')
+            return {'pools':[pool]} if '?' in path else pool
+        client.return_value=api
+        item={'project_id':'example','request':value,'request_sha256':'a'*64}
+        self.assertEqual(provision_resource(item)[0],'VERIFIED')
+        self.assertTrue(pool['include_deferred'])
+        self.assertEqual(provision_resource(item)[0],'VERIFIED')
+        self.assertEqual(len(mutations),1)
+
     def test_disabled_project_remains_blocked_even_with_no_missing_resources(self):
         project={'id':'example','enabled':False,'resource_requirements':[]}
         dag=SimpleNamespace(dag_id='example.domain.test',tags=[],tasks=[SimpleNamespace(pool='default')])

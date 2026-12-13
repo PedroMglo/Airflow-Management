@@ -78,7 +78,7 @@ def provision_resource(item):
     requested={'name':name,'slots':slots,'description':'Approved project resource '+item['request_sha256'],'include_deferred':True}
     if name not in existing:api('/api/v2/pools',requested,'POST')
     elif existing[name]['slots']!=slots or not existing[name]['include_deferred']:
-        api('/api/v2/pools/'+name,{k:v for k,v in requested.items() if k!='name'},'PATCH')
+        api('/api/v2/pools/'+name,{'pool':name,**{k:v for k,v in requested.items() if k!='name'}},'PATCH')
     observed=api('/api/v2/pools/'+name)
     if observed['slots']!=slots or not observed['include_deferred']:return 'DRIFT',{'reason':'Pool control not effective'}
     return 'VERIFIED',{'configuration':value,'scope':profile['scope'],'worker_hostname':worker['Config']['Hostname']}
