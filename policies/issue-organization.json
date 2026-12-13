@@ -6,7 +6,7 @@
     "project_title": "Airflow-Management — Engineering",
     "parent_issue": 1,
     "issues": {"1":"Governance", "2":"Runtime and CI", "3":"Reference data", "4":"Lineage", "5":"Validation"},
-    "groups": {"70":[73,74,75,76,77,78]},
+    "groups": {"70":[73,74,75,76,77,78,104]},
     "dependencies": {"3":[2], "4":[3], "5":[2,3,4], "74":[21,73], "75":[73,74], "76":[73,74,75], "77":[74,75], "78":[73,74,75,76,77]}
   },
   "operations": {

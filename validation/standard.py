@@ -1,6 +1,7 @@
 """The tracked consumer template defines the minimum tree for each component."""
 
 import ast
+import json
 import re
 import tomllib
 from pathlib import Path, PurePosixPath
@@ -9,34 +10,66 @@ from packaging.requirements import InvalidRequirement, Requirement
 from packaging.utils import canonicalize_name
 from packaging.version import InvalidVersion, Version
 
-from validation.governance import load
+from . import SHARED_SKILLS
+from .governance import load
 
 TEMPLATE = Path(__file__).resolve().parents[1] / "templates/project"
 
 
+SPECIALISTS = {
+    "ingestion-engineer": "dlt",
+    "dlt-ingestion": "dlt",
+    "transformation-engineer": "dbt",
+    "dbt-modeling": "dbt",
+}
+
+
+SHARED = {Path(".agents/skills") / name / "SKILL.md" for name in SHARED_SKILLS}
+
+
+def template_source(rel):
+    return (TEMPLATE.parents[1] if rel in SHARED else TEMPLATE) / rel
+
+
 def files(components):
+    for rel in sorted(SHARED):
+        component = SPECIALISTS.get(rel.parent.name)
+        if not component or component in components:
+            yield rel
     for path in sorted(TEMPLATE.rglob("*")):
         if path.is_symlink():
             raise ValueError("Template must contain regular files only")
         if not path.is_file() or "__pycache__" in path.parts:
             continue
         rel = path.relative_to(TEMPLATE)
+        if rel in SHARED:
+            raise ValueError(f"Duplicate shared skill {rel}")
         if (
             rel.parts[0] == "airflow"
             and rel.parts[1] in ("dlt", "dbt")
             and rel.parts[1] not in components
         ):
             continue
+        if rel.parts[0] in (".codex", ".agents"):
+            component = SPECIALISTS.get(
+                rel.parent.name if rel.name == "SKILL.md" else rel.stem
+            )
+            if component and component not in components:
+                continue
         yield rel
 
 
-def repository_files():
-    return [p for p in files([]) if p.parts[0] not in ("airflow", "contract-examples")]
+def repository_files(components):
+    return [
+        p
+        for p in files(components)
+        if p.parts[0] not in ("airflow", "contract-examples")
+    ]
 
 
-def check_repository(read):
+def check_repository(read, components):
     """Read only manager-required blobs, never execute a consumer workflow."""
-    for rel in repository_files():
+    for rel in repository_files(components):
         content = read(rel).strip()
         if not content:
             raise ValueError(f"Empty required file: {rel}")
@@ -46,8 +79,40 @@ def check_repository(read):
         ):
             raise ValueError(f"Managed workflow differs from standard: {rel}")
 
+        if rel.suffix == ".toml":
+            agent = tomllib.loads(content.decode())
+            if agent.get("name") != rel.stem or not all(
+                isinstance(agent.get(k), str) and agent[k].strip()
+                for k in ("description", "developer_instructions")
+            ):
+                raise ValueError(f"Invalid agent: {rel}")
+        elif rel.name == "SKILL.md":
+            header, sep, body = (
+                content.decode().removeprefix("---\n").partition("\n---\n")
+            )
+            meta = load(header) if sep and content.startswith(b"---\n") else None
+            if (
+                not isinstance(meta, dict)
+                or meta.get("name") != rel.parent.name
+                or not isinstance(meta.get("description"), str)
+                or not meta["description"].strip()
+                or not body.strip()
+            ):
+                raise ValueError(f"Invalid skill: {rel}")
+        elif rel.name == "hooks.json.example" and json.loads(content) != json.loads(
+            (TEMPLATE / rel).read_bytes()
+        ):
+            raise ValueError(f"Unexpected hook example: {rel}")
+
 
 def check_structure(root, components, record):
+    for optional in ("dlt", "dbt"):
+        if optional not in components and (root / optional).exists():
+            record(
+                "STRUCT-02",
+                False,
+                f"Declare {optional} in project.yml or keep it outside airflow/",
+            )
     for rel in files(components):
         if rel.parts[0] != "airflow":
             continue
@@ -55,7 +120,11 @@ def check_structure(root, components, record):
         rule = "STRUCT-02" if name.parts[0] in ("dlt", "dbt") else "STRUCT-01"
         path = root / name
         if name.name == ".gitkeep":
-            record(rule, path.parent.is_dir(), "directory " + str(name.parent))
+            record(
+                rule,
+                path.parent.is_dir() and any(path.parent.iterdir()),
+                "directory " + str(name.parent) + " requires .gitkeep when empty",
+            )
         else:
             record(
                 rule,

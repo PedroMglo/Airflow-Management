@@ -186,9 +186,9 @@ class DeploymentRequestTests(unittest.TestCase):
             self.assertEqual(
                 (data["lane"], data["environment"]), ("operations", "development")
             )
-        classified = {n: {"lane": "engineering"} for n in (1, 21, 70, 75)}
+        classified = {n: {"lane": "engineering"} for n in (1, 21, 70, 75, 104)}
         self.assertEqual(
-            engineering_parents(classified, config), {21: 1, 70: 1, 75: 70}
+            engineering_parents(classified, config), {21: 1, 70: 1, 75: 70, 104: 70}
         )
 
     def test_real_git_candidate_and_modified_cache(self):

@@ -69,6 +69,8 @@ sensíveis. A perda do backend não pode repetir dados já carregados; consultar
 
 ## Gerar e atualizar a estrutura
 
+Consultar [CLI e workflows de consumidor](docs/CONSUMER-STANDARD.md) para instalação, bootstrap e migração.
+
 Na raiz do manager com o lock de validação instalado, o validador existente
 apresenta o plano por defeito. Exemplo para um worktree novo de DEV com dbt.
 
@@ -85,7 +87,6 @@ bloqueado fora da exceção de conformidade. Para preparar a outra branch usar
 durante a promoção. Nunca promover estado, referências de secrets ou aprovações
 de DEV. Usar `--mode update --previous-manager-sha <SHA>` com uma versão ancestral
 do manager para atualizar um workflow inalterado. Acrescentar `--apply` só num
-worktree de proposta. Ficheiros novos podem ficar nessa árvore se a verificação
-final falhar. Rever o diff, corrigir conflitos e submeter PR no consumidor.
+worktree de proposta. O gerador desfaz as suas gravações em falhas normais. Após uma interrupção, inspecionar o estado. Rever o diff, corrigir conflitos e submeter PR no consumidor.
 Um lock existente, regras de negócio e documentação local nunca são reescritos.
 A aprovação de deployment é independente deste PR.

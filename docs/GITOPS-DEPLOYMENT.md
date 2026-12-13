@@ -119,3 +119,38 @@ filhos órfãos. O diagnóstico de 13-12 encontrou 252 processos zombie no DAG
 processor e 254/256 entradas no cgroup, impedindo os health checks. A correção
 mantém o limite de processos e é aplicada pelo rollout normal após drain. Os
 snapshots preservam também esta opção para recuperação.
+
+## Matriz de publicação v1
+
+A ordem e os requisitos estão em `validation/evidence.py`. A importação
+publica um comentário do manager com duas tabelas e JSON compacto no issue,
+além do Job Summary. O comentário não é uma autorização. O corpo imutável
+do pedido e os oito campos do manifesto mantêm-se separados. Uma repetição
+com as mesmas entradas e estados não repete o comentário apenas por mudar
+o run. A revisão do manager, o artefacto, a política e o perfil entram na
+identificação de evidência. Na importação, o runtime pode ainda ser desconhecido.
+
+O manager agrega regras estruturais, Git, contratos e scanner antes da
+aprovação. A decisão permite propor o manifesto. Para aplicar, recalcula
+os requisitos com dados administrativos, validação isolada e estado atual.
+O novo caminho DEV/PRD exige evidência positiva para todos os PRE antes de
+pausar DAGs. Ver os subchecks em falta em validation.json e no Job Summary.
+A ausência de testes unitários não aprova a versão. O comando unittest em
+airflow/tests/unit exige pelo menos um teste executado. PRD requer ainda
+integração, regressões, qualidade e verificação de continuidade adicional.
+Só a ausência declarada de dlt ou dbt dispensa as linhas respetivas.
+O catálogo v1 não permite substituir provas por WARNING ou APPROVED_EXCEPTION.
+
+POST fica pendente até haver rollout. O código compara o GitDagBundle,
+as versões observadas pela API, os erros de importação, o worker e as
+imagens. Guarda a matriz no recibo de sucesso. Só após POST completo e
+retoma é admissível fechar o issue. A referência legada conformance mantém
+a verificação anterior e não obtém estes estados DEV/PRD.
+
+**Estado de implementação** — os produtores de evidência ainda não cobrem
+a disponibilidade de todos os providers, auditoria da imagem final, políticas
+efetivas, isolamento de recursos, incrementalidade dlt, qualidade PRD,
+configuração ativa, admissão e continuidade. A publicação DEV/PRD permanece
+bloqueada. Uma falha anterior à agregação pode terminar apenas no log da etapa.
+Não editar um recibo para completar a matriz. Executar os ensaios numa
+instância descartável e rever o código que observa cada garantia.

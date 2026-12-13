@@ -52,7 +52,21 @@ jobs:
       - run: python -m pip install --require-hashes -r infrastructure/runtime/validation.lock
       - run: python scripts/catalog.py --render .local/ci/airflow.cfg
       - run: python -m unittest discover -s tests -p 'test_*.py' -v
-      - run: ruff check scripts validation infrastructure tests
+      - run: ruff check scripts validation infrastructure tests setup.py
+      - name: Build and verify the consumer wheel offline from the reviewed checkout
+        env:
+          SOURCE_DATE_EPOCH: '1704067200'
+        run: |
+          python -m pip install --require-hashes -r infrastructure/runtime/consumer-build.lock
+          python -m pip wheel --no-build-isolation --no-index --no-deps . -w "$RUNNER_TEMP/consumer"
+          sha256sum "$RUNNER_TEMP"/consumer/*.whl
+          python -m pip install --no-index --no-deps --force-reinstall "$RUNNER_TEMP"/consumer/*.whl
+          cd "$RUNNER_TEMP"
+          mkdir consumer-fixture
+          cd consumer-fixture
+          airflow-manager init --project-id fixture --repository group/fixture --components airflow,dlt,dbt
+          airflow-manager validate --json
+          airflow-manager update --dry-run --json
       - run: python -m compileall -q scripts validation infrastructure
       - uses: gitleaks/gitleaks-action@dcedce43c6f43de0b836d1fe38946645c9c638dc
         env:

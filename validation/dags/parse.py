@@ -30,7 +30,19 @@ PYCODE
 '''
 
 
-def parse(project,image):
+# Each invocation has a fresh filesystem. Never run these tests in the manager.
+UNIT = r'''
+cd /candidate/airflow || exit 1
+python -B - <<'PYCODE'
+import unittest
+suite = unittest.defaultTestLoader.discover("tests/unit")
+result = unittest.TextTestRunner().run(suite)
+raise SystemExit(0 if result.wasSuccessful() and result.testsRun > len(result.skipped) else 1)
+PYCODE
+'''
+
+
+def isolated(project,image,script):
     command=['docker','run','--rm','--network','none','--read-only',
              '--tmpfs','/tmp:rw,size=512m','--cap-drop','ALL','--security-opt','no-new-privileges',
              '--memory','1g','--cpus','2','--pids-limit','128','--user','1000:0','--entrypoint','bash',
@@ -40,7 +52,11 @@ def parse(project,image):
               'AIRFLOW__OPENLINEAGE__DISABLED':'true',
               'AIRFLOW__DAG_PROCESSOR__DAG_BUNDLE_CONFIG_LIST':json.dumps([{'name':'candidate','classpath':'airflow.dag_processing.bundles.local.LocalDagBundle','kwargs':{'path':'/candidate/airflow'}}])}
     for key,value in settings.items():command+=['-e',key+'='+value]
-    result=subprocess.run(command+[image,'-c',CHECK],capture_output=True,text=True,timeout=90,check=False)
+    return subprocess.run(command+[image,'-c',script],capture_output=True,text=True,timeout=90,check=False)
+
+
+def parse(project,image):
+    result=isolated(project,image,CHECK)
     lines=result.stdout.splitlines()
     report=next((json.loads(x) for x in reversed(lines) if x.startswith('{"status"')),None)
     if report is None:report={'status':'FAIL','reason':'No official parser report','stderr':result.stderr[-3000:]}

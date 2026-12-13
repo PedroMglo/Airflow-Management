@@ -12,15 +12,15 @@ from pathlib import Path
 import yaml
 from jsonschema import Draft202012Validator
 
-from validation.governance import load as load_contract
-from validation.standard import check_dependencies, check_references, check_structure
+from .governance import load as load_contract
+from .standard import check_dependencies, check_references, check_structure
 
 ROOT = Path(__file__).resolve().parents[1]
 FORBIDDEN_IMPORTS = ('airflow.models', 'airflow.settings', 'airflow.utils.session',
                      'airflow.decorators', 'airflow.operators')
 
 
-def check_project(path, approval=None, *, siblings=None):
+def check_project(path, approval=None, *, siblings=None, local=False):
     project = Path(path)
     root = project/'airflow' if (project/'airflow').is_dir() else project
     results = []
@@ -34,6 +34,10 @@ def check_project(path, approval=None, *, siblings=None):
             raise ValueError('Bundle must contain only regular files and directories')
         manifest = load_contract((root/'project.yml').read_text(encoding='utf-8'))
         schema = json.loads((ROOT/'contracts/v1/project.schema.json').read_text())
+        if local and approval is None:
+            # Offline scaffold only. Deployment always uses the unmodified schema.
+            for field in schema['properties']['ownership']['properties'].values():
+                field['type'] = ['string', 'null']
         Draft202012Validator.check_schema(schema)
         errors = sorted(Draft202012Validator(schema).iter_errors(manifest), key=lambda x:str(x.path))
         record('CONTRACT-01', not errors, '; '.join('Schema rule '+str(x.validator) for x in errors) or 'JSON Schema2020-12 valid')
@@ -89,7 +93,7 @@ def check_project(path, approval=None, *, siblings=None):
                 name=statement.value.func
                 if isinstance(name,ast.Attribute) and name.attr in ['run','connect','get','get_connection','check_call','system','urlopen']:
                     record('DAG-02',False,'import-time I/O call '+name.attr)
-    from validation.connections import discover
+    from .connections import discover
     try:
         requests = discover(root, manifest['project_id'])
         ids = {x['connection']['conn_id'] for x in requests}
@@ -118,7 +122,7 @@ if __name__ == '__main__':
     parser.add_argument("--apply", action="store_true")
     args=parser.parse_args()
     if args.mode:
-        from validation.consumer_standard import manage
+        from .consumer_standard import manage
         manage(args,parser)
         raise SystemExit(0)
     approval=json.loads(Path(args.approval).read_text()) if args.approval else None

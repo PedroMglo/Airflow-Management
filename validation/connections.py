@@ -50,5 +50,5 @@ def validate_request(value, filename, project_id):
 
 def discover(root, project_id):
     # Legacy API, shared discovery accepts both locations and deduplicates aliases.
-    from validation.governance import discover as discover_all
+    from .governance import discover as discover_all
     return [record['contract'] for record in discover_all(root, project_id) if record['kind']=='connection']

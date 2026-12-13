@@ -31,7 +31,9 @@ from resource_requests import (
     source,
 )
 
-from validation.dags.parse import parse
+from validation.dags.parse import UNIT, isolated, parse
+from validation.evidence import report, static_checks
+from validation.governance import load
 from validation.project import check_project
 from validation.standard import check_repository
 
@@ -90,8 +92,10 @@ def checked_runtime(project, config, audits):
 def prepare(output):
     output=Path(output);sources={};snapshots={}
     from deployment_requests import verify_promotion
+    requests={}
     for manifest in load_manifests():
-        verify_promotion(manifest)
+        number=verify_promotion(manifest)
+        if number:requests[manifest['project_id']]={'manifest':manifest,'issue':number}
         p=project_binding(manifest)
         if not p['enabled']:continue
         snapshots[p['id']]=prepare_source(p)
@@ -106,10 +110,17 @@ def prepare(output):
         images.add(checked_runtime(p,config,audits))
         os.environ['RESOURCE_SOURCE_REPOSITORY']=sources[p['id']]
         if p['environment']!='conformance':
-            check_repository(lambda path,p=p:git_file(p,p['commit'],path.as_posix()))
+            components=load(git_file(p,p['commit'],'airflow/project.yml'))['components']
+            check_repository(lambda path,p=p:git_file(p,p['commit'],path.as_posix()),components)
         roots=source(p,['ls-tree','--name-only','-z',p['commit']]).split('\0')
         siblings={Path(name).stem for name in roots if name and name!='airflow'}
-        failures=[r for r in check_project(snapshots[p['id']],p,siblings=siblings) if r['status']=='FAIL']
+        results=check_project(snapshots[p['id']],p,siblings=siblings)
+        failures=[r for r in results if r['status']=='FAIL']
+        if p['environment']!='conformance':
+            proofs,_=static_checks(results,repository=True)
+            proofs.update(origin='registration + Git',manifest='deployment.schema.json',snapshot='Git blobs',
+                          runtime='checked_runtime',approval='protected PR')
+            requests[p['id']].update(components=components,proofs=proofs)
         if failures:raise ValueError('Project compliance failed: '+json.dumps(failures))
         for request in p['resource_envelopes']:
             kind=request['kind'];identity=request['id'];digest=request['request_sha256']
@@ -125,7 +136,7 @@ def prepare(output):
         # Only a disabled group can retain its previous administrative base.
         images={config['execution_profiles'][config['project_profiles'][p['id']]]['runtime_image'] for p in index['projects']}
     if len(images)!=1:raise ValueError('This execution group requires one compatible audited dependency image')
-    return {'index':index,'snapshots':{k:str(v) for k,v in snapshots.items()},
+    return {'index':index,'requests':requests,'snapshots':{k:str(v) for k,v in snapshots.items()},
         'runtime_image':images.pop(),'pending':pending,'fingerprint':inputs_digest(index)}
 
 
@@ -164,7 +175,9 @@ def validate_candidate(plan,image,output):
     cached=ROOT/'.local/deployments/validated'/(plan['fingerprint']+'.json')
     if cached.exists():
         value=json.loads(cached.read_text())
-        if value['status']=='PASS' and value['image']==image:return value['projects']
+        if value['status']=='PASS' and value['image']==image and value.get('fingerprint')==plan['fingerprint']:
+            atomic_json(Path(output)/'validation.json',value)
+            return value['projects']
     ids=set();reports=[]
     for p in plan['index']['projects']:
         if not p['enabled']:continue
@@ -174,9 +187,16 @@ def validate_candidate(plan,image,output):
         if report['status']!='PASS':raise ValueError('Official isolated DAG parsing failed: '+json.dumps(report))
         for dag in report['dags']:
             if dag['dag_id'] in ids:raise ValueError('Duplicate DAG ID across bundles: '+dag['dag_id'])
+            if not dag['dag_id'].startswith(p['id']+'.'):
+                raise ValueError('DAG belongs to another bundle')
             ids.add(dag['dag_id'])
-        reports.append({'project_id':p['id'],'dag_ids':[d['dag_id'] for d in report['dags']]})
-        if 'dbt' in p['components']:
+        row={'project_id':p['id'],'dag_ids':[d['dag_id'] for d in report['dags']]}
+        if p['environment']!='conformance' and any((snapshot/'airflow/tests/unit').rglob('test*.py')):
+            if isolated(snapshot,image,UNIT).returncode:
+                raise ValueError('Consumer unit tests failed or no runnable tests found')
+            row['unit']='isolated unittest'
+        reports.append(row)
+        if 'dbt' in plan.get('requests',{}).get(p['id'],{}).get('components',p['components']):
             subprocess.run(['docker','run','--rm','--network','none','--user','1000:0',
                 '--cap-drop','ALL','--security-opt','no-new-privileges','--read-only',
                 '--tmpfs','/tmp:rw,size=128m','--memory','512m','--cpus','1','--pids-limit','128',
@@ -230,11 +250,80 @@ def matches_receipt(receipt, plan, api):
         return False
     if receipt.get('runtime_image') != plan['runtime_image']:
         return False
+    # A previous success is not current authorization, resource or isolation evidence.
+    for name in plan.get('requests',{}):
+        if receipt.get('deployment_checks',{}).get(name,{}).get('status')!='PASS':
+            return False
     expected = receipt['observed_versions']
     dags = list_dags(api)
     if not expected and any(p['enabled'] for p in plan['index']['projects']):
         return False
     return all(dags.get(key, {}).get('bundle_version') == value for key, value in expected.items())
+
+
+def rollout_checks(plan, validation, revision, output, *, observed=None, api=None, image=None):
+    """No externally supplied attestation can complete a missing check."""
+    from deployment_requests import publish_report, summary
+    matrices = {}
+    post = observed is not None
+    for project in plan['index']['projects']:
+        if not project['enabled'] or project['environment']=='conformance':
+            continue
+        name = project['id']
+        request = plan['requests'][name]
+        proofs = request['proofs'].copy()
+        failed = set()
+        rows=[row for row in validation if row['project_id']==name]
+        parsed = [row['dag_ids'] for row in rows]
+        if len(parsed)==1 and parsed[0]:
+            proofs.update(parse='validation.json',secrets='gitleaks',isolation='isolated parse')
+            if rows[0].get('unit')=='isolated unittest':
+                proofs['unit']='validation.json'
+            if 'dbt' in request['components']:
+                proofs['dbt_parse']='dbt parse'
+        else:
+            failed.add('PRE-07')
+        if not plan['pending']:
+            proofs['grants']='approval registry'
+        if (output/'previous/compose.json').is_file():
+            proofs['rollback']='previous/compose.json'
+        if api and not active_runs(api):
+            proofs['drain']='Airflow API'
+        if post:
+            # Reached only after worker GitDagBundle readback and reconciliation.
+            proofs.update(bundle='GitDagBundle',worker='validate_bundle',effective_resources='verify_resources',
+                          health='compose --wait')
+            if parsed and parsed[0] and all(observed.get(k)==project['commit'] for k in parsed[0]):
+                proofs.update(observed='bundle_version',inventory='Airflow API')
+            else:
+                failed.add('POST-01')
+            if api('/api/v2/importErrors')['total_entries']==0:
+                proofs['imports']='importErrors'
+            else:
+                failed.add('POST-03')
+            containers=command('docker','compose','--project-directory',str(ROOT),'--env-file',
+                               str(output/'release.env'),'ps','-q',*SERVICES).splitlines()
+            if len(containers)==len(SERVICES) and all(
+                    command('docker','inspect','--format','{{.Image}}',cid)==image for cid in containers):
+                proofs['image']='docker inspect'
+            else:
+                failed.add('POST-02')
+        matrix=report(request['manifest'],request['components'],proofs,revision=revision,
+                      run=os.environ.get('GITHUB_RUN_ID'),runtime=plan['runtime_image'],
+                      fingerprint=plan['fingerprint'],failures=failed,post=post)
+        summary(matrix)
+        matrices[name]=matrix
+    if matrices:
+        path=output/'validation.json'
+        prior=json.loads(path.read_text())
+        atomic_json(path,prior|{'deployment_checks':matrices})
+        if any(not m['pre_ready'] or (post and m['status']!='PASS') for m in matrices.values()):
+            if os.environ.get('GITHUB_ACTIONS')=='true':
+                for name,matrix in matrices.items():
+                    if plan['requests'][name].get('issue'):
+                        publish_report(authority()['repository'], plan['requests'][name]['issue'],matrix)
+            raise RuntimeError('Incomplete mandatory deployment checks. See validation.json')
+    return matrices
 
 
 def apply(output):
@@ -244,7 +333,13 @@ def apply(output):
     api=client()
     if active_runs(api):return {'status':'DEFERRED_DRAIN','manager_commit':revision,'services_changed':False}
     plan=prepare(output)
-    if plan['pending']:return {'status':'PENDING_APPROVAL','resources':plan['pending'],'services_changed':False}
+    if plan['pending']:
+        for request in plan.get('requests',{}).values():
+            from deployment_requests import summary
+            summary(report(request['manifest'],request['components'],request['proofs'],revision=revision,
+                           run=os.environ.get('GITHUB_RUN_ID'),runtime=plan['runtime_image'],
+                           fingerprint=plan['fingerprint'],pending={'PRE-11','PRE-12'}))
+        return {'status':'PENDING_APPROVAL','resources':plan['pending'],'services_changed':False}
     current=ROOT/'.local/deployments/current.json'
     receipt=json.loads(current.read_text()) if current.exists() else {}
     if receipt.get('status')=='RESUMING':
@@ -256,6 +351,11 @@ def apply(output):
     if reviewed_main()!=revision:raise ValueError('Main changed during preparation; retry a fresh snapshot')
     api=client()
     if active_runs(api):return {'status':'DEFERRED_DRAIN','manager_commit':revision,'services_changed':False}
+    # Collect rollback state and evaluate v2 before mutating any DAG or service.
+    snapshot=capture(output/'previous')
+    rollout_checks(plan,validation,revision,output,api=api)
+    if plan.get('requests') and reviewed_main()!=revision:
+        raise ValueError('Main changed before drain')
     # Pause only after drain, so existing runs can finish. Recheck for a trigger
     # racing this transition before changing any service or resource.
     dags=list_dags(api)
@@ -270,7 +370,6 @@ def apply(output):
         if active_runs(api):
             restore_pauses(changed)
             return {'status':'DEFERRED_DRAIN','services_changed':False}
-        snapshot=capture(output/'previous')
         # This pinned ancillary image is unchanged by an Airflow deployment.
         redis=json.loads(command('docker','inspect','airflow-management-redis-1'))[0]['Config']['Image']
         if '@sha256:' not in redis:raise ValueError('Pinned Redis digest required')
@@ -302,8 +401,9 @@ def apply(output):
                 states=reconcile(p['id'],p['commit'],plan['snapshots'][p['id']])
                 verify_resources(p,states)
         if reviewed_main()!=revision:raise ValueError('Main changed before deployment commit')
+        matrices=rollout_checks(plan,validation,revision,output,observed=observed,api=api,image=image)
         final_pauses={d:paused or any(not p['enabled'] and d.startswith(p['id']+'.') for p in plan['index']['projects']) for d,paused in intended.items()}
-        receipt={'status':'PASS','fingerprint':plan['fingerprint'],'manager_commit':revision,
+        receipt={'status':'PASS','deployment_checks':matrices,'fingerprint':plan['fingerprint'],'manager_commit':revision,
             'image':image,'runtime_image':plan['runtime_image'],'projects':plan['index']['projects'],
             'observed_versions':expected,'previous_snapshot':str(snapshot),'paused_intent':intended}
         release=ROOT/'.local/release.env'
@@ -331,6 +431,13 @@ def apply(output):
     restore_pauses(final_pauses)
     atomic_json(current,receipt)
     atomic_json(output/'receipt.json',receipt)
+    if matrices:
+        from deployment_requests import publish_report
+        repo=authority()['repository']
+        for name,matrix in matrices.items():
+            issue=plan['requests'][name]['issue']
+            publish_report(repo,issue,matrix)
+            gh('PATCH',f'repos/{repo}/issues/{issue}',{'state':'closed','state_reason':'completed'})
     gh('POST',f"repos/{authority()['repository']}/actions/workflows/issue-organization.yml/dispatches",{'ref':'main'})
     return {k:receipt[k] for k in ['status','manager_commit','image','runtime_image','observed_versions']}
 

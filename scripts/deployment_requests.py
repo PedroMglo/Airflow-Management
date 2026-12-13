@@ -21,6 +21,7 @@ from resource_requests import (
     source,
 )
 
+from validation.evidence import markdown, report, static_checks
 from validation.governance import load
 from validation.project import check_project
 from validation.standard import check_repository
@@ -98,7 +99,7 @@ def plan():
     return entries
 
 
-def validate_candidate(target, checkout, manifest):
+def validate_candidate(target, checkout, manifest, evidence=None):
     """Check only immutable data on the hosted runner. Never import consumer code."""
     project = {"repository_slug": target["repository"]}
     sha = manifest["commit_sha"]
@@ -110,8 +111,14 @@ def validate_candidate(target, checkout, manifest):
         )
     elif source(project, ["rev-parse", "origin/" + target["branch"]]).strip() != sha:
         raise ValueError("Not the selected branch tip")
+    if evidence is None:
+        evidence = {}
+    evidence["proofs"] = {"manifest": "deployment.schema.json"}
+    proofs = evidence["proofs"]
+    evidence["stage"] = "PRE-04"
     verify_snapshot(checkout, bundle_tree(checkout, sha))
-    check_repository(lambda path: git_file(project, sha, path.as_posix()))
+    proofs["snapshot"] = "Git blobs"
+    evidence["stage"] = "PRE-03"
     value = load(git_file(project, sha, "airflow/project.yml"))
     if (
         value["project_id"] != target["id"]
@@ -119,13 +126,19 @@ def validate_candidate(target, checkout, manifest):
         or value["ownership"]["repository"] != target["repository"]
     ):
         raise ValueError("Source identity or environment mismatch")
+    proofs["origin"] = "registration + Git SHA"
+    evidence["stage"] = "PRE-02"
+    check_repository(
+        lambda path: git_file(project, sha, path.as_posix()), value["components"]
+    )
     roots = source(project, ["ls-tree", "--name-only", "-z", sha]).split("\0")
     siblings = {Path(name).stem for name in roots if name and name != "airflow"}
-    failures = {
-        r["requirement"]
-        for r in check_project(checkout, siblings=siblings)
-        if r["status"] == "FAIL"
-    }
+    results = check_project(checkout, siblings=siblings)
+    passed, failures = static_checks(results, repository=True)
+    proofs.update(passed)
+    if "contracts" in passed:
+        evidence["components"] = value["components"]
+    evidence["stage"] = "PRE-06"
     if subprocess.run(
         [
             "gitleaks",
@@ -141,6 +154,8 @@ def validate_candidate(target, checkout, manifest):
         timeout=90,
     ).returncode:
         failures.add("SEC-01")
+    else:
+        proofs["secrets"] = "gitleaks"
     return sorted(failures)
 
 
@@ -225,7 +240,7 @@ def verify_promotion(manifest):
         if issue["user"]["login"] == BOT and issue["body"] == body:
             decision = approval(prefix, issue, digest)
             if decision and decision["decision"] == "approve":
-                return
+                return int(match[1])
     raise ValueError("Missing approved manager deployment PR")
 
 
@@ -337,16 +352,61 @@ def process(target):
         ).strip()
         or "initial"
     )
+    evidence = {}
     try:
-        failures = validate_candidate(target, checkout, manifest)
+        failures = validate_candidate(target, checkout, manifest, evidence)
     except (
         OSError,
         ValueError,
         TypeError,
         KeyError,
-        subprocess.CalledProcessError,
+        subprocess.SubprocessError,
+        AttributeError,
         yaml.YAMLError,
     ):
-        failures = ["SOURCE"]
+        failures = [evidence.get("stage", "SOURCE")]
     require_current_main(repo)
-    return reconcile_request(repo, target, manifest, previous, failures)
+    matrix = report(
+        manifest,
+        evidence.get("components"),
+        evidence.get("proofs", {}),
+        revision=os.environ["GITHUB_SHA"],
+        run=os.environ["GITHUB_RUN_ID"],
+        failures=failures,
+        pending={"PRE-11", "PRE-12"},
+        fingerprint=previous,
+    )
+    summary(matrix)
+    result = reconcile_request(repo, target, manifest, previous, failures)
+    if result.get("issue") and result["status"] in {
+        "REQUESTED",
+        "INVALID",
+        "NOT_APPROVED",
+        "BLOCKED",
+    }:
+        publish_report(repo, result["issue"], matrix)
+    return result
+
+
+def summary(matrix):
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+            print(markdown(matrix), file=out)
+
+
+def publish_report(repo, number, matrix):
+    # Keep mutable evidence outside the immutable approval body. A comment
+    # cannot authorize anything. Retain one durable record per distinct result.
+    prefix = f"repos/{repo}/issues/{number}/comments"
+    payload = json.dumps(matrix, sort_keys=True, separators=(",", ":"))
+    digest = hashlib.sha256(
+        json.dumps(matrix | {"run": None}, sort_keys=True).encode()
+    ).hexdigest()
+    marker = f"<!-- deployment-matrix {digest} -->"
+    if any(
+        c["user"]["login"] == BOT and (c["body"] or "").startswith(marker)
+        for c in pages(prefix)
+    ):
+        return
+    body = f"{marker}\n{markdown(matrix)}\n<details><summary>JSON</summary>\n\n```json\n{payload}\n```\n</details>"
+    gh("POST", prefix, {"body": body})

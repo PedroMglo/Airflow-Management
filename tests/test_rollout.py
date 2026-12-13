@@ -164,7 +164,8 @@ class RolloutTests(unittest.TestCase):
                 current = local / "deployments/current.json"
                 current.write_text('{"status":"PASS","fingerprint":"old"}')
                 plan = {
-                    "index": {"projects": [self.project]},
+                    # Existing conformance lane exercises rollback independently of the v2 gate.
+                    "index": {"projects": [self.project | {"environment": "conformance"}]},
                     "fingerprint": "new",
                     "runtime_image": "img",
                     "snapshots": {"alpha": str(root / "source")},

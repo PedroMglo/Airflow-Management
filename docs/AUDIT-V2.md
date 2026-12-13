@@ -12,7 +12,7 @@ A instalação e os dados operacionais ficaram fora do ensaio.
 | #73 | Main pública protegida, platform-required, sem rulesets devolvidos. API de detalhes devolveu 403 | Confirmar reviews, bypass, assinaturas, escopos de Apps e isolamento do runner antes de PRD. Comentários comuns deixam de chamar jobs administrativos. O keyring humano permanece um risco. |
 | #74 e #21 | Git, PostgresHook, volumes, certificados e testes ligados à referência | Bootstrap Git lê o catálogo. SDK resolve o hook oficial e requer correspondência com política e schema. PostgreSQL continua o único tipo autorizado. Compose, rede, paths de venv, perfil operacional, backups e testes de aceitação precisam de migração. |
 | #75 | Branch única, inventário limitado a 100 DAGs, fallback sem contrato de runtime e risco de rollback depois de reabrir execução | Descoberta por leitura, JSON de oito campos, PR interno, gates por imagem, lock, ambiente, hash e exceção, paginação e transição RESUMING. Ainda existe um único grupo Celery e drain global. Nenhuma ativação PRD. |
-| #76 | Estrutura copiada em listas, um hash satisfazia várias linhas, apenas DAGs analisados | A árvore do template serve geração, atualização e validação. Cache conferida com blobs Git. Bootstrap e atualização locais, sem autorização para criar repositórios ou escrever no consumidor. |
+| #76 | Estrutura copiada em listas, um hash satisfazia várias linhas, apenas DAGs analisados | A árvore do template serve geração, atualização e validação. Cache conferida com blobs Git. CLI e workflows partilham a implementação. A escrita remota foi simulada. |
 | #77 | Evidência v1 de qualidade, Asset e lineage de datasets, incompleta para colunas | Guias de arquitetura, dicionário e recuperação por produto. Requer ensaio de lineage, alertas, outage e SCD com dois consumidores reais de teste. |
 | #78 | Reconciliação relia o inventário por recurso e podia substituir grants antes de validar o candidato | Uma leitura paginada por projeto. Manter a versão efetiva do worker enquanto a nova aguarda rollout. DR bare metal, custódia da chave e capacidade continuam por testar. |
 
@@ -49,7 +49,7 @@ necessitam de provas por grupo antes de coexistência operacional.
 
 ## Ensaios desta branch
 
-* Python 3.12.14 e ferramentas do lock de validação. Baseline de 70 testes e 93 após implementação.
+* Python 3.12.14 e ferramentas do lock de validação. Baseline de 70 testes, 93 na primeira revisão e 110 após #75, #76 e #104.
   A bateria alargada inclui quatro combinações de componentes, um repositório
   Git descartável, alterações da cache e verificação de todos os schemas.
 * GitHub, PRs e operações de rollout simulados. Um inventário de 101 DAGs
@@ -102,3 +102,17 @@ mantêm versionamento nativo. [Cursor incremental dlt](https://dlthub.com/docs/g
 e [dbt parse](https://docs.getdbt.com/reference/commands/parse) foram ensaiados
 nas versões acima. Não introduzir scheduler, serviço de publicação ou motor
 de qualidade paralelo. Ver [operação e rollback](GITOPS-DEPLOYMENT.md).
+
+## Revisão de #75, #76 e #104
+
+O [CLI](CONSUMER-STANDARD.md) foi instalado com uv tool offline em diretório
+isolado. Duas builds do wheel 1.1.0 em árvores limpas produziram o mesmo
+SHA-256 `8d6f4e546bb286c76ea8625b75c91fd684eef316d83679eb50a2b411eaf52a0d`.
+79 entradas, lista de providers limitada a postgres, sem grants. Git e
+validação locais reais, serviços GitHub simulados. O ensaio do comando de
+testes unitários verificou sucesso, erro, conjunto vazio e inteiramente
+ignorado em Python local. As opções de isolamento Docker foram verificadas
+por simulação. O ensaio não demonstrou execução na imagem de produção.
+Ver [clientes, hooks e limites](AGENT-HARNESS.md) e
+[matriz de publicação](GITOPS-DEPLOYMENT.md). A associação de #104 a #70
+foi confirmada pela API. A integração não devolveu a lista dos Projects.
