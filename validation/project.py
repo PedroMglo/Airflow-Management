@@ -13,6 +13,8 @@ from pathlib import Path
 import yaml
 from jsonschema import Draft202012Validator
 
+from validation.governance import load as load_contract
+
 ROOT = Path(__file__).resolve().parents[1]
 BASE_DIRS = ['dags/ingestion', 'dags/transformation', 'dags/maintenance',
              'dags/monitoring', 'scripts', 'tests/unit', 'tests/integration', 'tests/dags', 'docs']
@@ -35,7 +37,7 @@ def check_project(path, approval=None):
     def record(rule, ok, reason):
         results.append({'requirement':rule, 'status':'PASS' if ok else 'FAIL', 'reason':reason})
     try:
-        manifest = yaml.safe_load((root/'project.yml').read_text())
+        manifest = load_contract((root/'project.yml').read_text(encoding='utf-8'))
         schema = json.loads((ROOT/'contracts/v1/project.schema.json').read_text())
         Draft202012Validator.check_schema(schema)
         errors = sorted(Draft202012Validator(schema).iter_errors(manifest), key=lambda x:str(x.path))

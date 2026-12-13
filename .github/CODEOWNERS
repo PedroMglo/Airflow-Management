@@ -1,0 +1,4 @@
+# Owner of the administrative trust boundary, including this file.
+# Enforcement requires native GitHub branch protection/rulesets.
+# Consumers may propose changes but do not own administrative paths.
+* @PedroMglo

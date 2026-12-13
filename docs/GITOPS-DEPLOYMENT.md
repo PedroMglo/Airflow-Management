@@ -46,7 +46,14 @@ não confere acesso, e estes controlos não são uma sandbox para autores arbitr
 
 Para integrar outro projeto: preencher o template, publicar os contratos, propor
 o manifesto e registar administrativamente a identidade read-only de origem e o
-perfil de execução. Novos providers/runtimes precisam de suporte e auditoria
+perfil de execução. O campo `repository_slug` em
+`policies/project-bindings.json` é o vínculo administrativo do projeto à sua
+origem autorizada. O campo `repository` do manifesto deve coincidir com esse
+vínculo; alterar apenas o manifesto não permite redirecionar a chave de leitura
+ou o deployment para outro repositório. Um novo projeto exige registo explícito;
+não existe fallback para origens não registadas. A mudança legítima de origem
+exige revisão administrativa do vínculo e da identidade de leitura. Os JSONs
+administrativos rejeitam chaves duplicadas, constantes não JSON e symlinks. Novos providers/runtimes precisam de suporte e auditoria
 explícitos. O grupo atual exige uma imagem de dependências compatível; não
 instalar packages nas tasks para contornar incompatibilidades. Segredos em falta
 mantêm o pedido pendente.
