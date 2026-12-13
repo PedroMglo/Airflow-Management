@@ -50,3 +50,12 @@ jobs:
         run: |
           revision=$(git rev-parse HEAD)
           /home/pmglo/Projects/Airflow-Management/.local/tools/bin/python scripts/gitops_deploy.py --apply --output ".local/deployments/$revision"
+      - name: Native deployment alert lifecycle
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOYMENT_JOB_STATUS: ${{ job.status }}
+        run: |
+          event=deployment_success
+          if test "$DEPLOYMENT_JOB_STATUS" != success; then event=deployment_failure; fi
+          /home/pmglo/Projects/Airflow-Management/.local/tools/bin/python scripts/platform_observability.py --event "$event" --result-path ".local/deployments/$(git rev-parse HEAD)/result.json"

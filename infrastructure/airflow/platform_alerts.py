@@ -46,3 +46,6 @@ def apply_failure_notifier(dag,project):
     if not isinstance(callbacks,list):callbacks=[callbacks]
     if not any(getattr(c,'smtp_conn_id',None)=='platform_smtp' for c in callbacks):
         dag.on_failure_callback=[*callbacks,notifier]
+    # SDK 3.4 computes this public field only at construction. Cluster Policies
+    # run afterwards, so synchronise it with the public callback attribute.
+    dag.has_on_failure_callback=bool(dag.on_failure_callback)
