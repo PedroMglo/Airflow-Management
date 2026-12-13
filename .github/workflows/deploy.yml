@@ -44,6 +44,10 @@ jobs:
           elif target.exists():raise SystemExit('Refuse to replace deployment state')
           else:target.symlink_to(source,target_is_directory=True)
           PY
+      - name: Install pinned project secret scanner
+        run: |
+          validation/security/install-gitleaks.sh "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: Generate, validate and apply reviewed immutable deployments
         env:
           GH_TOKEN: ${{ github.token }}

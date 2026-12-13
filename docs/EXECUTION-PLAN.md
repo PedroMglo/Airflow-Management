@@ -98,3 +98,24 @@ main de eventos/schedule e pelos pedidos gerados; sem código consumidor ou
 conteúdo de issues executado. Estado administrativo não concede aprovações.
 Projects pessoais exigem scope project; credencial fica no keyring local do
 runner administrativo, nunca no Git, nas tasks ou em secrets Actions amplos.
+
+## Adenda confirmada: DEV automático, promoção explícita para PROD
+
+O proprietário confirmou a separação em 13-12-2026: a instância existente é
+DEV/conformidade; PROD será nova, vazia e isolada. Mesmas versões, imagens,
+providers, executor e políticas; DEV terá menos CPU/RAM/concorrência. Identidades,
+URLs, metadados, brokers, volumes e secrets são separados por necessidade de
+isolamento. PostgreSQL e Marquez centrais são reutilizados; sem duplicar outra
+stack de observabilidade ou instalar um orquestrador diferente.
+
+DEV recebe deployments automáticos. PROD conserva a última versão autorizada
+até PR explícito de promoção no manifesto permanente de oito campos. CI não
+recebe credenciais de produção; código externo não aprovado fica nos testes
+isolados. A configuração GitDagBundle continua gerada. Nenhuma DAG sintética
+pode entrar em PROD. O bloqueio do runtime dlt com orjson continua em vigor.
+
+Aceitação adicional obrigatória: paridade de imagens/versões, recursos menores
+em DEV, metadados e broker distintos, acessos cruzados rejeitados, secrets não
+partilhados, DEV automático sem alteração de PROD, promoção exclusivamente por
+PR, preservação dos runs e rollback independente. Até à execução dessas provas,
+a existência das duas instâncias e do fluxo de promoção não está concluída.

@@ -50,6 +50,7 @@ Estas decisões não oferecem sandbox para código arbitrário de terceiros.
 | Estrutura, hashes, dependências, políticas | PASS nos casos registados: [parsing](evidence/DAG-PARSING-GOVERNANCE.json), [runtime](evidence/RUNTIME-LAYER-BINDING.json) |
 | Bloqueio de execução pendente | PASS nas fronteiras testadas: [gate](evidence/RESOURCE-EXECUTION-GATE.json), [Connections](evidence/CONNECTION-GATE.json) |
 | Ingestão / incremental / deduplicação / falhas / recuperação dlt | PASS: 53 verificações isoladas, [relatório](evidence/REFERENCE-DATA-ISOLATED.json) |
+| Concorrência da identidade de pipeline | PASS: dois runs reais serializados por max_active_runs=1, Pool dlt de um slot, sem operações de dados; [prova](evidence/PIPELINE-CONCURRENCY.json) |
 | Pipeline no Celery real, qualidade e publicação | PASS: [runs reais](evidence/AIRFLOW-REFERENCE-E2E.json); falha dbt produz DAG failed e zero Assets |
 | PostgreSQL / acessos negativos | PASS: 25 verificações reais, [permissões](evidence/POSTGRES-PERMISSIONS.json) |
 | Timeout, branches e cleanup | PASS em fixture isolada pela API/CLI oficiais: [prova](evidence/AIRFLOW-CONTROL-FLOW.json); cleanup bem-sucedido não mascara falha |

@@ -173,7 +173,14 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
             for item,key in requested:
                 if item in approved:
                     states['resources'][key]['status']='PENDING_NETWORK_POLICY'
-    atomic_json(state_path,expire_and_revoke(states,datetime.now(UTC)))
+    expire_and_revoke(states,datetime.now(UTC))
+    # Native metastore records make approved resources visible without copying
+    # credentials. The backend remains first in official lookup precedence.
+    from connection_visibility import reconcile_visibility
+    for item,key in requested:
+        if item['kind']=='connection':
+            states['resources'][key]['ui_visibility']=reconcile_visibility(item,states['resources'][key])
+    atomic_json(state_path,states)
     for item,key in requested:
         state=states['resources'][key]
         folder=ROOT/'.local/generated/approved';folder.mkdir(exist_ok=True,parents=True)
