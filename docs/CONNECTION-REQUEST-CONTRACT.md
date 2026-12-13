@@ -87,6 +87,10 @@ O PR #16 ativou os workflows na main protegida. Os pedidos #6/#7 geraram os PRs
 #23/#24 através do GitHub Actions App, com commits verificados pelo GitHub e CI
 curto. A aprovação efetiva continua a depender do merge pelo administrador; o
 resultado do provisionamento é registado separadamente no issue.
+Os dois pedidos sintéticos foram aprovados pelo proprietário, provisionados e
+validados no worker; os issues fecharam automaticamente com comprovativos.
+Evidência: `docs/evidence/CONNECTION-APPROVAL-E2E.json`. Isto não aprova os
+restantes recursos nem demonstra o deployment integral de produção.
 
 A descoberta precisa dos objetos completos dos commits históricos: um checkout
 parcial pode tentar obter blobs depois de a action retirar a chave read-only.
