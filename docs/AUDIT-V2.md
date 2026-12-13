@@ -278,3 +278,27 @@ comprova a recuperação de #101.
   deixam de ser necessárias a autenticação e as duas consultas globais de
   DagRuns para classificar o estado. Os controlos de drain no rollout e na
   desativação continuam obrigatórios.
+
+## Política de execução do manager · #73 e #74
+
+O contrato atribuía ao manager a verificação de tasks já enfileiradas.
+A configuração anterior só registava a política de DAG e o hook de scheduler.
+A função de verificação existia, mas a execução dependia da colaboração do DAG.
+Com o estado alterado para pendente após o parsing, uma task sintética sem
+hooks terminou com sucesso e publicou um Asset no ensaio inicial.
+
+O [novo ensaio](../validation/dags/guard.py) usa BundleDagBag e DAG.test do
+Airflow 3.4.1 com as bibliotecas montadas em container efémero isolado. Após
+registar a política de task e verificar o contexto de parsing no worker,
+sete cenários falharam com AirflowFailException sem executar o corpo nem
+publicar Assets. Foram exercitados pedido pendente, expiração, revogação,
+hash divergente, reinício, namespace de rede e ambiente divergentes. A tarefa
+autorizada publicou um Asset e o outro projeto publicou durante a revogação
+do primeiro. Um terceiro projeto com expansão dinâmica foi rejeitado e depois
+admitido ao simular apenas o contexto de parsing do worker. Falta a integração
+com Celery e GitDagBundle na imagem de destino. Estes controlos mantêm o
+pressuposto de autores de confiança.
+
+O antigo script validate_api ativava o smoke já retirado. Não tinha chamadores
+no repositório. A prova histórica usa o ensaio de referência documentado em
+OPERATIONS.md. A verificação nova prescinde de credenciais e de DAGs externos.

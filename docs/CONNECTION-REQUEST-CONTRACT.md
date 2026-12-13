@@ -134,9 +134,29 @@ Aprovações permanentes não recebem uma lease periódica artificial; boot do
 worker e namespace de rede continuam a exigir provas efetivas atuais. Estado ausente/corrupto,
 expirado, revogado ou divergente bloqueia novas tasks. A tag `connections:pending`
 mostra a pendência. O Pool nativo zero slots e o hook de scheduler complementam
-o `pre_execute` público que falha antes da task, incluindo tasks já enfileiradas.
-Callbacks `on_execute` não constituem bloqueio: a versão instalada pode absorver
-essas exceções. Pausa e tags são apenas apresentação.
+a [política do manager](../infrastructure/airflow/airflow_local_settings.py).
+O worker Python do Airflow 3.4.1 importa o bundle com o contexto da task.
+A `dag_policy` verifica novamente o pedido no DAG selecionado, incluindo
+tarefas mapeadas. A `task_policy` envolve o método público `pre_execute`
+dos operadores concretos para verificar o estado imediatamente antes da
+execução, preservando o método próprio. O consumidor não tem de instalar um
+callback. Um operador mapeado ainda sem método concreto depende da verificação
+no carregamento pelo worker. Uma alteração posterior a essa verificação pode
+exigir drenagem. Callbacks `on_execute` podem absorver exceções. Pausa e tags
+são apenas apresentação.
+
+Para verificar a política num ambiente isolado, indicar a imagem Airflow 3.4.1
+local previamente auditada e identificada pelo ID Docker. O ensaio usa código
+administrativo do checkout com três projetos sintéticos e SQLite temporário.
+
+```sh
+python3 validation/dags/guard.py --image "$AIRFLOW_IMAGE_ID"
+```
+
+O antigo argumento para a pasta de um consumidor deixou de ser necessário.
+O ensaio exige que não se execute o corpo da task nem se publique o Asset
+nos casos negativos. O parsing mapeado usa contexto simulado. Confirmar no
+worker real antes de promover, em especial após mudança de versão do SDK.
 
 Estes controlos destinam-se a autores de DAG de confiança. Não constituem uma
 sandbox contra código arbitrário ou administração privilegiada. Se os controlos
