@@ -1,0 +1,17 @@
+{
+  "status": "PASS",
+  "checked_at": "2026-12-13T12:11:43.459915+00:00",
+  "checks": {
+    "tracked_files_secret_matches": 0,
+    "persisted_logs_events_scanned": 335,
+    "persisted_logs_events_secret_matches": 0,
+    "scheduler_container_logs_secret_matches": 0,
+    "dag-processor_container_logs_secret_matches": 0,
+    "worker_scope": {
+      "smtp_file": false,
+      "smtp_env": false,
+      "smtp_in_project_backend": false
+    }
+  },
+  "scope": "New Gmail application password only; existing data secrets not retested. No credential values or fingerprints published."
+}

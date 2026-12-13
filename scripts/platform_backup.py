@@ -41,11 +41,10 @@ def main():
     if not KEY.is_file() or KEY.is_symlink() or KEY.stat().st_uid!=os.getuid() or KEY.stat().st_mode & 0o077:
         raise RuntimeError('Existing private PostgreSQL Ops recovery key is required')
     stamp=datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')
-    resume=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else None
-    if resume and (not resume.is_relative_to((ROOT/'.local/backups').resolve()) or not (resume/'capture/deployment.json').is_file()):raise ValueError('Resume only an explicitly identified private incomplete capture')
-    out=resume or ROOT/'.local/backups'/('platform-'+stamp)
-    out.mkdir(mode=0o700,parents=True,exist_ok=bool(resume))
-    payload=out/'capture';payload.mkdir(mode=0o700,exist_ok=bool(resume))
+    if len(sys.argv)>1:raise ValueError('Start a fresh capture; retain incomplete archives for review')
+    out=ROOT/'.local/backups'/('platform-'+stamp)
+    out.mkdir(mode=0o700,parents=True,exist_ok=False)
+    payload=out/'capture';payload.mkdir(mode=0o700,exist_ok=False)
     manifest={'contract_version':1,'created_at':datetime.now(UTC).isoformat(),'owner':'Airflow-Management',
         'retention':'T1 recovery archive; retain until explicit recovery review; no automatic deletion',
         'scope':'Only platform metadata and synthetic conformance database, four owned roles, project secrets/state/artifacts/logs and immutable images',
@@ -57,13 +56,7 @@ def main():
         dag=api('/api/v2/dags/casa-inteligente.energy.conformance')
         if not dag['is_paused']:raise RuntimeError('Preserve an explicitly paused reference before capture')
         manifest['bundle_commit']=dag['bundle_version']
-        if resume:
-            previous=json.loads((payload/'deployment.json').read_text())
-            current=json.loads((ROOT/'.local/deployments/current.json').read_text())
-            if previous['fingerprint']!=current['fingerprint']:raise ValueError('Cannot resume across different effective deployments')
-            manifest['resumed_capture']=True
         for db in DATABASES:
-            if resume and (payload/(db+'.dump')).is_file():continue
             capture(['docker','exec','-u','postgres','pmglo-postgresql','pg_dump','--format=custom',
                 '--create','--serializable-deferrable','--dbname',db],payload/(db+'.dump'))
         quoted=','.join("'"+role+"'" for role in ROLES)
@@ -76,15 +69,13 @@ def main():
         # Native SQL formatting quotes identifiers/password verifiers. Output is
         # private and encrypted, never returned as tool output or committed.
         statement="SELECT format('CREATE ROLE %I WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION CONNECTION LIMIT %s PASSWORD %L;',rolname,rolconnlimit,rolpassword) FROM pg_authid WHERE rolname IN ("+quoted+") ORDER BY rolname;"
-        if not resume:capture(['docker','exec','-u','postgres','pmglo-postgresql','psql','-X','-qAt','-v','ON_ERROR_STOP=1',
+        capture(['docker','exec','-u','postgres','pmglo-postgresql','psql','-X','-qAt','-v','ON_ERROR_STOP=1',
             '-d','postgres','-c',statement],payload/'roles.sql')
-        if not resume:shutil.copytree(ROOT/'.local/secrets',payload/'secrets')
-        if not resume:shutil.copytree(ROOT/'.local/generated/authorization',payload/'authorization')
+        shutil.copytree(ROOT/'.local/secrets',payload/'secrets')
+        shutil.copytree(ROOT/'.local/generated/authorization',payload/'authorization')
         shutil.copy2(ROOT/'.local/deployments/current.json',payload/'deployment.json')
-        if not resume:capture(['git','archive','HEAD'],payload/'manager-source.tar')
-        if not resume:capture(['git','-C',str(ROOT/'.local/resource-inputs/casa-inteligente/repository.git'),'archive','--prefix=consumer/',manifest['bundle_commit'],'airflow'],payload/'consumer-source.tar')
-        if resume and (payload/'runtime-volumes.tar.gz').exists():
-            (payload/'runtime-volumes.tar.gz').rename(payload/('runtime-volumes-incomplete-'+stamp+'.tar.gz'))
+        capture(['git','archive','HEAD'],payload/'manager-source.tar')
+        capture(['git','-C',str(ROOT/'.local/resource-inputs/casa-inteligente/repository.git'),'archive','--prefix=consumer/',manifest['bundle_commit'],'airflow'],payload/'consumer-source.tar')
         capture(['docker','exec','airflow-management-worker-1','tar','-C','/opt/airflow','-cf','-',
             'project-state/casa-inteligente','artifacts/casa-inteligente','lineage-events'],payload/'runtime-volumes.tar')
         log_path=payload/'task-logs.tar';log_path.touch(mode=0o600)
