@@ -75,6 +75,7 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG):
         if item['kind']=='security_exception' and legacy and legacy.get('migration_only'):
             state['approval']=legacy;state['status']='PENDING_PROVISIONING'
         if issue:
+            state['issue']=issue['number']  # Also link an explicitly migrated exception to its verification receipt.
             approved_item=decode_issue(issue)
             if approved_item['request']!=item['request'] or approved_item['bindings']!=item['bindings']:
                 raise ValueError('Deployment content differs from immutable approval request')
