@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "started_at": "2026-12-13T13:26:59.977058+00:00",
+  "data_operations": false,
+  "runs": [
+    {
+      "run_id": "platform_concurrency_20261213T132700401360Z_1",
+      "path": "/api/v2/dags/casa-inteligente.energy.conformance/dagRuns/platform_concurrency_20261213T132700401360Z_1",
+      "state": "success",
+      "start_date": "2026-12-13T13:27:01.247960Z",
+      "end_date": "2026-12-13T13:27:22.609621Z",
+      "bundle_version": "23d4475e4f26db40749e95ad3b33c1c18ed72326",
+      "asset_events": 0
+    },
+    {
+      "run_id": "platform_concurrency_20261213T132702836239Z_2",
+      "path": "/api/v2/dags/casa-inteligente.energy.conformance/dagRuns/platform_concurrency_20261213T132702836239Z_2",
+      "state": "success",
+      "start_date": "2026-12-13T13:27:23.690699Z",
+      "end_date": "2026-12-13T13:27:27.673677Z",
+      "bundle_version": "23d4475e4f26db40749e95ad3b33c1c18ed72326",
+      "asset_events": 0
+    }
+  ],
+  "first_active": "running",
+  "observation": {
+    "first": "running",
+    "second": "queued",
+    "second_task_states": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "second_start_date": null
+  },
+  "pool_restored": true,
+  "pause_restored": true,
+  "non_overlapping": true,
+  "completed_at": "2026-12-13T13:27:28.815177+00:00",
+  "scope": "Native Airflow max_active_runs=1 serializes two opt-out runs for the sole DAG owning this pipeline; dlt Pool is one slot. No library-level lock or untrusted-author sandbox claimed."
+}
