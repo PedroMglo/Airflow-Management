@@ -65,8 +65,9 @@ validação efetiva. Aprovação de recurso não aprova código de consumidores.
 
 ## Bloqueio e recuperação
 
-O estado efetivo pertence ao manager. Hash, projeto, validade, lease de
-verificação e runtime devem corresponder à execução. Estado ausente/corrupto,
+O estado efetivo pertence ao manager. Hash, projeto, validade explícita e runtime devem corresponder à execução.
+Aprovações permanentes não recebem uma lease periódica artificial; boot do
+worker e namespace de rede continuam a exigir provas efetivas atuais. Estado ausente/corrupto,
 expirado, revogado ou divergente bloqueia novas tasks. A tag `connections:pending`
 mostra a pendência. O Pool nativo zero slots e o hook de scheduler complementam
 o `pre_execute` público que falha antes da task, incluindo tasks já enfileiradas.
