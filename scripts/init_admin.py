@@ -1,7 +1,10 @@
 """Idempotent FAB admin bootstrap; password stays in a mounted private file."""
+import json
+import subprocess
 from pathlib import Path
 
 from airflow.providers.fab.www.app import create_app
+from resource_gate import gate_pool
 
 app = create_app(enable_plugins=False)
 with app.app_context():
@@ -13,3 +16,10 @@ with app.app_context():
         if not user:
             raise RuntimeError('FAB user creation failed')
 print('FAB administrator ready')
+
+
+# Only the zero-slot gate is structural. Resource pools require independent grants.
+projects=json.loads(Path('/opt/airflow/config/approved.json').read_text())['projects']
+for project in projects:
+    if project['enabled']:
+        subprocess.run(['airflow','pools','set',gate_pool(project['id']),'0','Pending resource approvals'],check=True)

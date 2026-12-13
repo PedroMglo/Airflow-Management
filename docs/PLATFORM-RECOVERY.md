@@ -5,23 +5,33 @@ Não instala um serviço de backups, não inclui dados de negócio nem restaura 
 bases ativas. O arquivo contém secrets: apenas a cópia cifrada pode sair do
 armazenamento privado do projeto.
 
+Para reconstruir imagens e containers noutro host, consultar o
+[procedimento de portabilidade](PORTABILITY.md). As novas capturas incluem
+runtime.env, release.env, airflow.cfg e workloads.json para releases com mounts gerados no payload cifrado e o digest do
+manifest no recibo privado. A recuperação apenas de imagens aceita o payload
+v1 autenticado. O ensaio histórico abaixo continua limitado à referência DEV.
+
 ## Captura coordenada
 
 1. Confirmar os manifests e o recibo `.local/deployments/current.json`, drenar runs
    queued/running e manter a referência sintética pausada. Reservar espaço interno
-   para as imagens e para duas cópias temporárias do payload. Não apagar artefactos
+   para o payload privado e o arquivo cifrado. O tar é enviado diretamente ao GnuPG. Não apagar artefactos
    ou imagens para abrir espaço sem inventário/autorização.
 2. Executar `.local/tools/bin/python scripts/platform_backup.py`. O comando toma
    o lock nativo de deployment e falha se aparecer uma execução. Captura somente
-   airflow_metadata, marquez_metadata e casa_inteligente_conformance, quatro roles
-   delimitadas, owners/ACLs, secrets locais do projeto, autorizações, código Git,
+   metadados Airflow e Marquez e bases sintéticas de conformance delimitadas
+   pelos credential_refs administrativos. O recibo PASS determina os bundles
+   e os volumes. O manager compara o inventário e as pausas antes e depois
+   da captura. Outros ambientes exigem plano próprio e revisão do DBA.
+   Inclui roles, owners/ACLs, secrets locais do projeto, autorizações, código Git,
    estado dlt, artefactos dbt/lineage, logs e seis imagens imutáveis. O código
    administrativo arquivado corresponde ao commit do recibo efetivamente
    instalado, não à branch de trabalho do operador. Alterações à
    política das roles exigem revisão; não são silenciosamente normalizadas.
 3. Verificar o recibo privado, a integridade GnuPG e o SHA256 do ciphertext. A chave
-   existente é `/home/pmglo/.local/state/postgres-ops/recovery.key`, autorizada pelo
-   proprietário, privada e fora do Git. Não colocar a chave junto ao arquivo.
+   existente é `$HOME/.local/state/postgres-ops/recovery.key`, autorizada pelo
+   proprietário, privada e fora do Git. Para outra localização protegida usar
+   `AIRFLOW_RECOVERY_KEY` com caminho absoluto. Não colocar a chave junto ao arquivo.
 4. Para copiar para armazenamento externo, usar `storage-governance external-run`
    com comando e paths absolutos; o wrapper altera o diretório corrente e verifica
    UUID/mount. Criar pasta 0700, ciphertext 0600, copiar sem sobrescrever arquivos
@@ -40,8 +50,8 @@ Executar, dentro do wrapper externo quando o arquivo reside nesse SSD:
 
 ```sh
 storage-governance external-run -- \
- /home/pmglo/Projects/Airflow-Management/.local/tools/bin/python \
- /home/pmglo/Projects/Airflow-Management/tests/restore_platform_backup.py \
+ "$PWD/.local/tools/bin/python" \
+ "$PWD/tests/restore_platform_backup.py" \
  /mnt/sdisk-ssd-ext/airflow-management/ARQUIVO-EXPLICITO.tar.gpg
 ```
 
@@ -52,7 +62,11 @@ certificados e checkpoint oficial dlt. A fixture é parada no finally. Nunca apo
 este teste para um servidor ativo. Os ficheiros privados desencriptados ficam no
 projeto para revisão; não são publicados. `--resume PATH` reaproveita somente uma
 extração previamente autenticada do mesmo arquivo, revalidando todos os hashes e
-preservando o relatório de falha anterior.
+preservando o relatório de falha anterior. A retoma volta a decifrar o arquivo,
+compara o manifesto autenticado e rejeita ficheiros adicionais, links e
+alterações dos hashes. Não há ficheiro tar intermédio do payload completo.
+As consultas de aceitação de dados e do checkpoint são específicas da fixture
+histórica. Não extrapolar para outro projeto ou ambiente.
 
 O ensaio [PLATFORM-RECOVERY.json](evidence/PLATFORM-RECOVERY.json) recuperou 11 chaves,
 6.800 kWh e cursor 131, incluindo owners/GRANTs e credenciais. Foram corrigidos dois

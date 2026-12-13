@@ -37,3 +37,31 @@ class ConcurrencyTests(unittest.TestCase):
         self.assertEqual(close_redundant_prs('owner/manager','marker'),[1])
         patches=[c for c in gh.call_args_list if c.args[0]=='PATCH']
         self.assertEqual([c.args[1] for c in patches],['repos/owner/manager/pulls/1'])
+
+    def test_approval_scope_preserves_old_records_without_lending_grants(self):
+        from approval_registry import marker, proposal, record_path
+        from resource_requests import body, find_issue
+
+        from validation.approval import validate_record
+
+        item={"kind":"access","id":"alpha_state","project_id":"alpha","request_sha256":"a"*64,
+              "repository":"group/alpha","branch":"air-dev","commit":"c"*40,
+              "path":"airflow/contracts/access/alpha_state.yml",
+              "request":{"access":{},"request":{"project_id":"alpha"}},"display_version":5}
+        dev=item|{"environment":"development"}
+        prod=item|{"environment":"production","branch":"main"}
+        self.assertEqual(len({record_path(i) for i in [item,dev,prod]}),3)
+        self.assertIn("approvals/alpha/",record_path(item))
+        self.assertIn("approvals/dev/alpha/",record_path(dev))
+        self.assertNotEqual(marker(dev,"approve"),marker(prod,"approve"))
+        with self.assertRaises(ValueError):
+            proposal(dev,1,"production")
+        record=proposal(dev,1,"development")
+        with patch("validation.approval.project",return_value={"environment":"development"}):
+            self.assertEqual(validate_record(record,record_path(dev),dev),[])
+            self.assertTrue(validate_record(record,record_path(prod),dev))
+            self.assertTrue(validate_record(record,record_path(dev),prod))
+        issue={"number":1,"user":{"login":"github-actions[bot]"},"body":body(dev)}
+        self.assertEqual(find_issue(dev,[issue]),issue)
+        self.assertIsNone(find_issue(dev,[issue|{"user":{"login":"visitor"}}]))
+        self.assertIsNone(find_issue(dev,[issue|{"body":body(item)}]))

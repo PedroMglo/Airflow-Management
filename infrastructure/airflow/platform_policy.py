@@ -62,7 +62,13 @@ def dag_policy(dag):
     if errors:
         raise AirflowClusterPolicyViolation('; '.join(errors))
     project = next(p for p in approvals['projects'] if dag.dag_id.startswith(p['id']+'.'))
-    from resource_gate import apply_gate, read_states
+    from airflow.sdk import get_parsing_context
+    from resource_gate import apply_gate, assert_resources_ready, read_states
+    # Airflow 3.4.1 loads the bundle again with the target task context on
+    # Python workers. Cover mapped tasks and consumer-supplied pre_execute.
+    target = get_parsing_context()
+    if target.task_id is not None and target.dag_id == dag.dag_id:
+        assert_resources_ready({"dag": dag})
     apply_gate(dag, project, read_states())
     from platform_alerts import apply_failure_notifier
     apply_failure_notifier(dag,project)

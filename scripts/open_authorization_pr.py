@@ -9,7 +9,8 @@ import os
 import subprocess
 from pathlib import Path
 
-from approval_registry import approved_decision, proposal, record_path
+from approval_registry import approved_decision, proposal, record_path, scope
+from approval_registry import marker as authorization_marker
 from request_presentation import yaml_block
 from resource_requests import authority, decode_issue, gh, pages, project, risk_notes
 
@@ -45,7 +46,7 @@ def open_pr(issue_number,*,dry_run=False,decision='approve'):
     legacy=json.loads(migrated.read_text()).get('approvals',{}).get(item['request_sha256']) if migrated.exists() else None
     if item['kind']=='security_exception' and legacy and legacy.get('migration_only') and decision=='approve':
         return {'status':'MIGRATED_AUTHORIZATION_PENDING_VERIFICATION','issue':issue_number}
-    marker='<!-- resource-authorization '+item['project_id']+':'+item['kind']+':'+item['id']+':'+item['request_sha256']+':'+decision+' -->'
+    marker=authorization_marker(item,decision)
     existing=approved_decision(item)
     if existing and existing['decision']==decision:
         closed=close_redundant_prs(repo,marker) if not dry_run and os.environ.get('GITHUB_ACTIONS')=='true' else []
@@ -53,7 +54,7 @@ def open_pr(issue_number,*,dry_run=False,decision='approve'):
     if existing and existing['decision']=='reject' and decision=='approve':
         return {'status':'REJECTED','pull_request':existing.get('pull_request')}
     record=proposal(item,issue_number,project(item['project_id'])['environment'],decision)
-    path=record_path(item)
+    path=record_path(record)
     for pr in pages(f'repos/{repo}/pulls?state=open'):
         if marker in (pr.get('body') or ''):
             return {'status':'EXISTING_PR','number':pr['number'],'url':pr['html_url']}
@@ -70,29 +71,39 @@ def open_pr(issue_number,*,dry_run=False,decision='approve'):
     if dry_run:return {'path':path,'record':record,'body':body}
     if os.environ.get('GITHUB_ACTIONS')!='true':
         raise ValueError('Automatic authorization PRs must use the scoped GitHub Actions App token; use --dry-run locally')
+    branch='resource-authorization/'+scope(record)+item['project_id']+'/'+item['kind']+'/'+decision+'/'+item['request_sha256'][:12]
+    title=decision.title()+' '+item['kind']+' / '+item['id']
+    return verified_pr(repo,branch,path,record,title,body,mode='authorization')
+
+
+def verified_pr(repo,branch,path,record,title,body,*,mode):
+    if os.environ.get('GITHUB_ACTIONS')!='true':
+        raise ValueError('Scoped GitHub Actions identity required')
     base=require_current_main(repo)
+    branch+='-'+base[:8]
     tree=gh('GET',f'repos/{repo}/git/commits/{base}')['tree']['sha']
     content=json.dumps(record,sort_keys=True,indent=2)+'\n'
     blob=gh('POST',f'repos/{repo}/git/blobs',{'content':content,'encoding':'utf-8'})['sha']
     tree=gh('POST',f'repos/{repo}/git/trees',{'base_tree':tree,'tree':[{'path':path,'mode':'100644','type':'blob','sha':blob}]})['sha']
     # No custom author, committer or signature: GitHub verifies App-authenticated bot commits.
-    commit=gh('POST',f'repos/{repo}/git/commits',{'message':decision+' '+item['kind']+' '+item['id'],
+    commit=gh('POST',f'repos/{repo}/git/commits',{'message':title,
         'tree':tree,'parents':[base]})
     if not commit.get('verification',{}).get('verified'):
         raise RuntimeError('GitHub did not verify the App commit; no branch or PR published')
-    branch='resource-authorization/'+item['project_id']+'/'+item['kind']+'/'+decision+'/'+item['request_sha256'][:12]+'-'+base[:8]
     refs=gh('GET',f'repos/{repo}/git/matching-refs/heads/{branch}')
+    refs=[ref for ref in refs if ref['ref']=='refs/heads/'+branch]
     if refs:
         existing_commit=gh('GET',f"repos/{repo}/git/commits/{refs[0]['object']['sha']}")
-        if existing_commit['tree']['sha']!=tree:
+        if (existing_commit['tree']['sha']!=tree or not existing_commit['verification']['verified']
+                or [p['sha'] for p in existing_commit['parents']]!=[base]):
             raise ValueError('Authorization branch already exists with different content; do not overwrite')
     else:gh('POST',f'repos/{repo}/git/refs',{'ref':'refs/heads/'+branch,'sha':commit['sha']})
-    result=gh('POST',f'repos/{repo}/pulls',{'title':decision.title()+' '+item['kind']+' / '+item['id'],
+    result=gh('POST',f'repos/{repo}/pulls',{'title':title,
         'body':body,'head':branch,'base':'main','maintainer_can_modify':False})
     # App-created PR events may be suppressed or await workflow approval.
-    # Explicit native dispatch runs only the data-only fast validation lane.
+    # Manifest PRs take full validation. Only approvals may use the short lane.
     gh('POST',f'repos/{repo}/actions/workflows/validate.yml/dispatches',
-        {'ref':branch,'inputs':{'mode':'authorization','base_sha':base}})
+        {'ref':branch,'inputs':{'mode':mode,'base_sha':base}})
     return {'status':'OPENED_PR','number':result['number'],'url':result['html_url']}
 
 

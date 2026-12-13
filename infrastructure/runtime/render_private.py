@@ -1,20 +1,19 @@
 """Render native private connection/config files from platform-owned secrets."""
-import json
+import os
+import sys
 from pathlib import Path
 
 import yaml
 
 ROOT=Path(__file__).resolve().parents[2]
 SECRET=ROOT/'.local/secrets'
-PRIVATE=ROOT/'.local/generated'
-PRIVATE.mkdir(parents=True,exist_ok=True)
-runtime={'environment':'conformance','runtime_id':'casa-inteligente-py312-v1',
-         'dlt_python':'/opt/airflow/runtimes/casa-inteligente-dlt/bin/python',
-         'dbt_binary':'/opt/airflow/runtimes/casa-inteligente/bin/dbt',
-         'dbt_profiles':'/opt/airflow/dbt-profiles',
-         'artifact_root':'/opt/airflow/artifacts/casa-inteligente',
-         'state_dir':'/opt/airflow/project-state/casa-inteligente/conformance'}
-(SECRET/'variables.json').write_text(json.dumps({'casa_inteligente_runtime':json.dumps(runtime)}))
+sys.path.insert(0,str(ROOT/'scripts'))
+from catalog import load
+from provision_connections import atomic_json
+from workload import variables
+
+os.umask(0o077)
+atomic_json(SECRET/'variables.json',variables(load()['projects']))
 marquez={'server':{'applicationConnectors':[{'type':'http','port':5000,'bindHost':'marquez-lineage'}],
                    'adminConnectors':[{'type':'http','port':5001,'bindHost':'127.0.0.1'}]},
          'db':{'driverClass':'org.postgresql.Driver',

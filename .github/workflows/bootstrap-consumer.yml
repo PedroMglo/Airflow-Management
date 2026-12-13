@@ -1,0 +1,63 @@
+name: Bootstrap Consumer
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        required: true
+        type: string
+      project_id:
+        required: true
+        type: string
+      description:
+        required: true
+        type: string
+      dlt:
+        type: boolean
+        default: false
+      dbt:
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: consumer-${{ inputs.project_id }}
+  cancel-in-progress: false
+jobs:
+  standard:
+    if: github.ref == 'refs/heads/main' && github.ref_protected
+    environment: consumer-bootstrap
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    env:
+      PROJECT_ID: ${{ inputs.project_id }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --require-hashes -r infrastructure/runtime/validation.lock
+      - id: target
+        run: python scripts/consumer_workflow.py authorize bootstrap
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CONSUMER_ORG: ${{ vars.CONSUMER_ORG }}
+          REPOSITORY_NAME: ${{ inputs.name }}
+      - id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.CONSUMER_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CONSUMER_APP_PRIVATE_KEY }}
+          owner: ${{ steps.target.outputs.owner }}
+          permission-contents: write
+          permission-workflows: write
+          permission-administration: write
+      - run: python scripts/consumer_workflow.py bootstrap
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPOSITORY: ${{ steps.target.outputs.repository }}
+          BOT: ${{ steps.app.outputs.app-slug }}[bot]
+          DESCRIPTION: ${{ inputs.description }}
+          DLT: ${{ inputs.dlt }}
+          DBT: ${{ inputs.dbt }}

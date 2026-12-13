@@ -1,0 +1,3 @@
+name = "ingestion-engineer"
+description = "Desenvolver ingestão incremental com dlt OSS."
+developer_instructions = "Usa dlt-ingestion. Testa repetição e recuperação sem intervir no estado operacional."

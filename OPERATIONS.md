@@ -1,12 +1,18 @@
 # Operação
 
+## Reconstruir uma release existente
+
+Usar [portabilidade DEV/PRD](docs/PORTABILITY.md) e o arquivo autorizado.
+Os passos de primeira instalação abaixo pertencem à referência de conformidade.
+Não os executar sobre um restauro.
+
 ## Bootstrap da máquina
 
 Pré-requisitos já presentes: Docker/Compose, Tailscale, PostgreSQL central com
 CA local, Git/gh, Python/uv, assinatura YubiKey e gitleaks. Não reinstalar os
 serviços existentes. Consultar a governação de armazenamento em sysworkspace.
 
-1. Clonar o gestor privado para `~/Projects/Airflow-Management`; configurar
+1. Clonar o manager num diretório administrativo protegido; configurar
    `git config core.hooksPath .githooks`. Manter assinatura e hooks ativos.
 2. Gerar secrets: `python3 scripts/bootstrap_secrets.py --ca-dir CAMINHO_DA_CA`.
    O CA é usado apenas no host; a chave da CA nunca é montada em containers.
@@ -28,14 +34,24 @@ serviços existentes. Consultar a governação de armazenamento em sysworkspace.
    O checkout deve conter o commit fixado no manifesto e o histórico da branch
    autorizada. BuildKit necessita dos contextos nomeados:
    `docker build --build-context project_dependencies=/checkout/revisto/airflow --build-context manager_configuration=.local/generated/release --tag airflow-management:bootstrap --iidfile .local/image.id .`.
+   Novas imagens usam os venvs `/opt/airflow/runtimes/dbt` e
+   `/opt/airflow/runtimes/dlt`. Esta build é apenas candidata. Exige auditoria,
+   bindings de caminhos correspondentes e aprovação do digest. A instalação de
+   referência continua vinculada aos caminhos da imagem histórica.
    Na instalação existente, usar o workflow GitOps, que reutiliza a imagem
    auditada e prepara automaticamente estes contextos; não refazer o bootstrap.
    Criar `.local/release.env` com `AIRFLOW_RUNTIME_IMAGE=sha256:...` do iidfile
    e `REDIS_IMAGE=redis@sha256:...` do digest da imagem oficial 7.2-bookworm.
-7. `docker compose --env-file .local/release.env config --quiet`;
+7. Na primeira instalação autorizada, confirmar que os dois destinos ainda
+   não existem. Instalar `airflow.cfg` e `workloads.json` da pasta de release
+   revista em `.local/generated/` com modo 0600. A composição requer ambos.
+   O primeiro ficheiro configura o Airflow e o segundo contém os mounts
+   derivados dos recursos. Nunca usar ficheiros fornecidos pelo consumidor.
+   Executar `docker compose --env-file .local/release.env config --quiet`;
    `docker compose --env-file .local/release.env run --rm --no-deps volume-init`;
    `docker compose --env-file .local/release.env run --rm --no-deps init`.
-   Migra só a base Airflow nova e cria o administrador FAB; não imprime password.
+   A inicialização prepara o FAB e os pools de bloqueio a zero slots. O
+   provisionador gere a capacidade dos restantes pools após autorização.
 8. Só numa instalação nova, preparar também as identidades/CA/secrets Marquez e
    do workload de conformidade seguindo `infrastructure/postgres/provision.py`
    e a baseline. Confirmar os nomes/destinos antes de qualquer criação; estes

@@ -61,6 +61,9 @@
           "dbt",
           "openlineage"
         ]
+      },
+      "contains": {
+        "const": "airflow"
       }
     },
     "environment": {

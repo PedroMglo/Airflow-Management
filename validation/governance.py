@@ -11,7 +11,7 @@ from pathlib import Path
 import yaml
 from jsonschema import Draft202012Validator, FormatChecker
 
-from validation.connections import request_hash, validate_request
+from .connections import request_hash, validate_request
 
 ROOT=Path(__file__).resolve().parents[1]
 FOLDERS={'connections':'connection','runtimes':'runtime','resources':'resource','access':'access'}

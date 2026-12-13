@@ -107,6 +107,28 @@ class GovernanceTests(unittest.TestCase):
             records[-1]['user']['login']='attacker'
             self.assertEqual(decision_comment({},item,records,lambda _: 'admin')['decision'],'reject')
 
+    def test_policy_rechecks_before_original_operator_hook_on_execution_copy(self):
+        from airflow_local_settings import task_policy
+        calls=[]
+        class Task:
+            def pre_execute(self, context):
+                calls.append(self)
+        task=Task()
+        task_policy(task)
+        task_policy(task)
+        execution=copy.copy(task)
+        context={"task":execution}
+        with (
+            patch("resource_gate.assert_resources_ready",side_effect=RuntimeError("revoked")),
+            self.assertRaisesRegex(RuntimeError,"revoked"),
+        ):
+            execution.pre_execute(context)
+        self.assertEqual(calls,[])
+        with patch("resource_gate.assert_resources_ready") as check:
+            execution.pre_execute(context)
+            check.assert_called_once_with(context)
+        self.assertEqual(calls,[execution])
+
     def test_pending_revoked_drift_and_expiry_block_all_types(self):
         now=datetime(2026,12,13,tzinfo=UTC)
         requests=[{'kind':kind,'id':kind,'request_sha256':'a'*64,'required_by':['example.domain.test']}
@@ -114,6 +136,8 @@ class GovernanceTests(unittest.TestCase):
         project={'id':'example','resource_requirements':requests}
         states={'resources':{'example:'+r['kind']+':'+r['id']:{'project_id':'example','status':'VERIFIED','request_sha256':'a'*64} for r in requests}}
         self.assertEqual(pending_resources('example.domain.test',project,states,now),[])
+        for environment in ('development','production'):
+            self.assertEqual(len(pending_resources('example.domain.test',project|{'environment':environment},states,now)),5)
         for status in ['PENDING_APPROVAL','PENDING_PROVISIONING','REJECTED','DRIFT','REVOKED']:
             changed=copy.deepcopy(states)
             for record in changed['resources'].values():record['status']=status

@@ -19,7 +19,7 @@ if __name__=='__main__':
     # push check cannot replace the required full PR validation.
     if os.environ.get('GITHUB_EVENT_NAME')=='push' and os.environ.get('GITHUB_REF')!='refs/heads/main':
         args.base=subprocess.check_output(['git','merge-base',args.head,'origin/main'],text=True).strip()
-    paths=subprocess.check_output(['git','diff','--name-only',args.base,args.head],text=True).splitlines() if args.base and set(args.base)!={'0'} else []
+    paths=subprocess.check_output(['git','diff','--no-renames','--name-only',args.base,args.head],text=True).splitlines() if args.base and set(args.base)!={'0'} else []
     result=route(paths)
     if os.environ.get('GITHUB_OUTPUT'):
         with Path(os.environ['GITHUB_OUTPUT']).open('a') as stream:stream.write('approvals_only='+str(result['approvals_only']).lower()+'\n')

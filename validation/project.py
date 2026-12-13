@@ -7,69 +7,55 @@ import argparse
 import ast
 import hashlib
 import json
-import re
 from pathlib import Path
 
 import yaml
 from jsonschema import Draft202012Validator
 
+from .governance import load as load_contract
+from .standard import check_dependencies, check_references, check_structure
+
 ROOT = Path(__file__).resolve().parents[1]
-BASE_DIRS = ['dags/ingestion', 'dags/transformation', 'dags/maintenance',
-             'dags/monitoring', 'scripts', 'tests/unit', 'tests/integration', 'tests/dags', 'docs']
-BASE_FILES = ['project.yml', 'README.md', '.airflowignore', 'requirements.txt',
-              'requirements.lock', 'docs/architecture.md', 'docs/data_dictionary.md', 'docs/runbook.md']
-COMPONENT_DIRS = {
-    'dlt': ['dlt/.dlt', 'dlt/sources', 'dlt/pipelines'],
-    'dbt': ['dbt/models/staging', 'dbt/models/intermediate', 'dbt/models/marts',
-            'dbt/macros', 'dbt/snapshots', 'dbt/seeds', 'dbt/tests', 'dbt/analyses'],
-}
-COMPONENT_FILES = {'dlt': ['dlt/.dlt/config.toml', 'dlt/README.md'], 'dbt': ['dbt/dbt_project.yml']}
 FORBIDDEN_IMPORTS = ('airflow.models', 'airflow.settings', 'airflow.utils.session',
                      'airflow.decorators', 'airflow.operators')
 
 
-def check_project(path, approval=None):
-    project = Path(path).resolve()
+def check_project(path, approval=None, *, siblings=None, local=False):
+    project = Path(path)
     root = project/'airflow' if (project/'airflow').is_dir() else project
     results = []
     def record(rule, ok, reason):
         results.append({'requirement':rule, 'status':'PASS' if ok else 'FAIL', 'reason':reason})
     try:
-        manifest = yaml.safe_load((root/'project.yml').read_text())
+        if root != project and (root/'airflow').exists():
+            raise ValueError('Ambiguous nested bundle root')
+        if project.is_symlink() or root.is_symlink() or any(
+                p.is_symlink() or p.name == '.git' or not (p.is_file() or p.is_dir()) for p in root.rglob('*')):
+            raise ValueError('Bundle must contain only regular files and directories')
+        manifest = load_contract((root/'project.yml').read_text(encoding='utf-8'))
         schema = json.loads((ROOT/'contracts/v1/project.schema.json').read_text())
+        if local and approval is None:
+            # Offline scaffold only. Deployment always uses the unmodified schema.
+            for field in schema['properties']['ownership']['properties'].values():
+                field['type'] = ['string', 'null']
         Draft202012Validator.check_schema(schema)
         errors = sorted(Draft202012Validator(schema).iter_errors(manifest), key=lambda x:str(x.path))
-        record('CONTRACT-01', not errors, '; '.join(x.message for x in errors) or 'JSON Schema2020-12 valid')
+        record('CONTRACT-01', not errors, '; '.join('Schema rule '+str(x.validator) for x in errors) or 'JSON Schema2020-12 valid')
         if errors:return results
     except (OSError, ValueError, yaml.YAMLError) as exc:
-        record('CONTRACT-01', False, str(exc))
+        record('CONTRACT-01', False, 'Invalid project file, unique keys and regular files required: '+type(exc).__name__)
         return results
-    for name in BASE_DIRS:
-        record('STRUCT-01', (root/name).is_dir(), 'directory '+name)
-    for name in BASE_FILES:
-        record('STRUCT-01', (root/name).is_file(), 'file '+name)
-    for component in ['dlt','dbt']:
-        if component not in manifest['components']:
-            results.append({'requirement':'STRUCT-02','status':'NOT APPLICABLE','reason':component+' inactive'})
-            continue
-        for name in COMPONENT_DIRS[component]:
-            record('STRUCT-02', (root/name).is_dir(), 'directory '+name)
-        for name in COMPONENT_FILES[component]:
-            record('STRUCT-02', (root/name).is_file(), 'file '+name)
-    ignore = (root/'.airflowignore').read_text() if (root/'.airflowignore').exists() else ''
-    record('STRUCT-01', all(x in ignore for x in ['dlt/**','dbt/**','scripts/**','tests/**']), 'glob ignore excludes non-DAG code')
+    try:
+        check_structure(root,manifest['components'],record)
+    except (OSError,ValueError,TypeError,AttributeError,yaml.YAMLError):
+        record('STRUCT-02',False,'Missing or invalid component configuration')
+    if any(r['status']=='FAIL' for r in results):
+        return results
     for secret in root.rglob('secrets.toml'):
         record('SEC-01', False, 'secrets.toml cannot be a deployment source: '+str(secret.relative_to(root)))
     lock = root/'requirements.lock'
-    if lock.exists():
-        text = lock.read_text()
-        pins = re.findall(r'^([A-Za-z0-9_.-]+)==([^\s\\]+)', text, re.MULTILINE)
-        declared = [line for line in (root/'requirements.txt').read_text().splitlines() if line.strip() and not line.lstrip().startswith('#')]
-        record('DEPS-01', (bool(pins) and '--hash=sha256:' in text) or (not declared and not pins), 'hashed pinned runtime lock, or no project dependencies')
-        record('DEPS-01', not any(name.lower() in ['duckdb','airbyte','meltano'] for name,_ in pins), 'no redundant engines')
-        digest = hashlib.sha256(lock.read_bytes()).hexdigest()
-    else:
-        digest = None
+    record('DEPS-01', check_dependencies(root), 'every dependency pinned with SHA-256 or empty runtime')
+    digest = hashlib.sha256(lock.read_bytes()).hexdigest()
     if approval:
         record('AUTH-01', manifest['project_id'] == approval['id'], 'authorized project identity')
         record('AUTH-01', manifest['ownership']['repository'] == approval['repository_slug'], 'authorized repository')
@@ -82,10 +68,15 @@ def check_project(path, approval=None):
         record('AUTH-01', resources['state_mib'] <= approval['max_state_mib'], 'state budget')
         record('AUTH-01', resources['artifact_retention_days'] <= approval['max_artifact_retention_days'], 'retention budget')
         record('DEPS-01', digest == approval['requirements_lock_sha256'], 'approved dependency lock hash')
-    for source in sorted((root/'dags').rglob('*.py')):
+    if siblings is None:
+        siblings = {p.stem for p in project.iterdir() if p != root} if root != project else set()
+    for source in sorted(root.rglob('*.py')):
         try: tree = ast.parse(source.read_text(), filename=str(source))
-        except SyntaxError as exc:
-            record('DAG-01', False, str(exc));continue
+        except (ValueError,SyntaxError):
+            record('DAG-01', False, 'Invalid Python source');continue
+        try:check_references(tree,source.relative_to(root),siblings)
+        except ValueError as exc:record('EXEC-01',False,str(exc))
+        if source.relative_to(root).parts[0]!='dags':continue
         record('EXEC-01', '/home/' not in source.read_text() and '/opt/airflow/' not in source.read_text(), 'portable runtime references: '+str(source.relative_to(root)))
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith(FORBIDDEN_IMPORTS):
@@ -102,14 +93,14 @@ def check_project(path, approval=None):
                 name=statement.value.func
                 if isinstance(name,ast.Attribute) and name.attr in ['run','connect','get','get_connection','check_call','system','urlopen']:
                     record('DAG-02',False,'import-time I/O call '+name.attr)
-    from validation.connections import discover
+    from .connections import discover
     try:
         requests = discover(root, manifest['project_id'])
         ids = {x['connection']['conn_id'] for x in requests}
         record('CONN-01', ids == set(manifest['resources']['connections']),
                'Every requested Connection has exactly one valid individual contract')
     except (ValueError, OSError, yaml.YAMLError) as exc:
-        record('CONN-01', False, str(exc))
+        record('CONN-01', False, 'Invalid administrative contract: '+type(exc).__name__)
     return results
 
 
@@ -118,7 +109,22 @@ if __name__ == '__main__':
     parser.add_argument('project')
     parser.add_argument('--approval')
     parser.add_argument('--report')
+    parser.add_argument('--mode',choices=['bootstrap','update','check'])
+    parser.add_argument("--project-id")
+    parser.add_argument("--repository")
+    parser.add_argument(
+        "--environment", choices=["development", "production"], default="development"
+    )
+    parser.add_argument(
+        "--component", action="append", choices=["dlt", "dbt"], default=[]
+    )
+    parser.add_argument("--previous-manager-sha")
+    parser.add_argument("--apply", action="store_true")
     args=parser.parse_args()
+    if args.mode:
+        from .consumer_standard import manage
+        manage(args,parser)
+        raise SystemExit(0)
     approval=json.loads(Path(args.approval).read_text()) if args.approval else None
     report=check_project(args.project,approval)
     result={'status':'FAIL' if any(x['status']=='FAIL' for x in report) else 'PASS','checks':report}

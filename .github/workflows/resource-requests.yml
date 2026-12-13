@@ -18,7 +18,7 @@ concurrency:
 jobs:
   managed-authorization-ci:
     if: >-
-      github.ref == 'refs/heads/main' &&
+      github.ref == 'refs/heads/main' && github.event_name != 'issue_comment' &&
       (github.event_name != 'workflow_run' ||
        (github.event.workflow_run.event == 'push' &&
         github.event.workflow_run.head_branch == 'main' &&
@@ -28,24 +28,31 @@ jobs:
         github.event.workflow_run.conclusion == 'success') ||
        (github.event.workflow_run.event == 'pull_request' &&
         github.event.workflow_run.conclusion == 'action_required'))
-    runs-on: [airflow-production]
+    runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: write
+      pull-requests: write
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           ref: main
           persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --require-hashes -r infrastructure/runtime/validation.lock
       - name: Maintain native checks for generated data-only PRs
-        # Owner credential stays in the already approved local keyring. Never
-        # approve a resource, review/merge a PR, or checkout consumer/PR code.
-        run: |
-          unset GH_TOKEN GITHUB_TOKEN
-          /home/pmglo/Projects/Airflow-Management/.local/tools/bin/python scripts/authorization_ci.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/authorization_ci.py
   requests:
     if: >-
       github.ref == 'refs/heads/main' &&
+      (github.event_name != 'issue_comment' ||
+       (!github.event.issue.pull_request &&
+        (startsWith(github.event.comment.body, '/approve ') || startsWith(github.event.comment.body, '/reject ')))) &&
       (github.event_name != 'workflow_run' ||
        (github.event.workflow_run.head_branch == 'main' &&
         github.event.workflow_run.event == 'push' &&
@@ -71,3 +78,12 @@ jobs:
           {"ref":"main","inputs":{"mode":"resource-prs"}}
           JSON
           fi
+  discover-deployments:
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/request-deployment.yml
+    permissions:
+      actions: write
+      contents: write
+      issues: write
+      pull-requests: write
+    secrets: inherit

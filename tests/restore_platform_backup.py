@@ -20,6 +20,16 @@ def sha(path):
 
 
 def verify_payload(source,files):
+    if source.is_symlink() or not files:
+        raise RuntimeError('Invalid payload root or inventory')
+    names=set()
+    for path in source.rglob('*'):
+        if path.is_symlink() or not (path.is_dir() or path.is_file()):
+            raise RuntimeError('Linked or special payload file')
+        if path.is_file() and path!=source/'manifest.json':
+            names.add(str(path.relative_to(source)))
+    if names!=set(files):
+        raise RuntimeError('Restored inventory mismatch')
     for name,value in files.items():
         path=source/name
         if not path.resolve().is_relative_to(source.resolve()) or sha(path)!=value['sha256']:
@@ -31,35 +41,67 @@ def verify_resume_archive(previous,archive):
         raise ValueError('Resume archive differs from the authenticated capture')
 
 
+def authenticated_manifest(archive,folder,key,home,*,resume=False):
+    """Read the encrypted manifest again on resume, without trusting local hashes."""
+    if not key.is_absolute() or key.is_symlink() or not key.is_file() or key.stat().st_uid!=os.getuid() or key.stat().st_mode & 0o077:
+        raise ValueError('Private recovery key required')
+    home.mkdir(mode=0o700,parents=True,exist_ok=True)
+    command=['gpg','--no-options','--homedir',str(home),'--batch','--pinentry-mode','loopback',
+             '--no-symkey-cache','--passphrase-file',str(key),'--decrypt',str(archive)]
+    manifest=None
+    seen=set()
+    with subprocess.Popen(command,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL) as proc:
+        with proc.stdout,tarfile.open(fileobj=proc.stdout,mode='r|') as bundle:
+            for member in bundle:
+                name=Path(member.name)
+                if (not name.is_relative_to('platform') or '..' in name.parts or name in seen
+                        or not (member.isdir() or member.isfile())):
+                    raise ValueError('Unexpected recovery archive entry')
+                seen.add(name)
+                if member.name=='platform/manifest.json':
+                    if not member.isfile() or member.size>16*1024**2:
+                        raise ValueError('Invalid recovery manifest')
+                    manifest=bundle.extractfile(member).read()
+                elif not resume:
+                    bundle.extract(member,folder,filter='data')
+            while proc.stdout.read(1024*1024):
+                pass
+        if proc.wait() or not manifest:
+            raise RuntimeError('Archive integrity/decryption failed')
+    source=folder/'platform'
+    local=source/'manifest.json'
+    if resume:
+        if source.is_symlink() or local.is_symlink() or local.read_bytes()!=manifest:
+            raise ValueError('Local manifest differs from authenticated archive')
+    else:
+        with local.open('xb') as stream:stream.write(manifest)
+    result=json.loads(manifest)
+    verify_payload(source,result['files'])
+    return result
+
+
 def main():
     os.umask(0o077)
-    archive=Path(sys.argv[1]).resolve()
+    archive=Path(sys.argv[1]).absolute()
     if not archive.is_file() or archive.is_symlink():raise ValueError('An explicit encrypted archive is required')
     resume=Path(sys.argv[3]).resolve() if len(sys.argv)>3 and sys.argv[2]=='--resume' else None
     if resume:
-        if not resume.is_relative_to((ROOT/'.local/recovery-tests').resolve()):raise ValueError('Resume only a private project recovery capture')
+        if resume.parent!=(ROOT/'.local/recovery-tests').resolve():raise ValueError('Resume only a private project recovery capture')
         previous=json.loads((resume/'report.json').read_text())
         verify_resume_archive(previous,archive)
         if not any(c['name']=='all encrypted payload hashes' and c['status']=='PASS' for c in previous['checks']):raise ValueError('Authenticated payload is required')
         folder=resume
-        (folder/'report.json').rename(folder/('report-before-'+datetime.now(UTC).strftime('%Y%m%dT%H%M%S')+'.json'))
     else:
         folder=ROOT/'.local/recovery-tests'/datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')
         folder.mkdir(mode=0o700,parents=True,exist_ok=False)
-        plain=folder/'platform.tar'
-        key=Path.home()/'.local/state/postgres-ops/recovery.key'
-        result=subprocess.run(['gpg','--no-options','--homedir',str(ROOT/'.local/backup-gnupg'),'--batch',
-            '--pinentry-mode','loopback','--no-symkey-cache','--passphrase-file',str(key),
-            '--output',str(plain),'--decrypt',str(archive)],capture_output=True,check=False)
-        if result.returncode:raise RuntimeError('Archive integrity/decryption failed')
-        with tarfile.open(plain) as bundle:bundle.extractall(folder,filter='data')
-    source=folder/'platform';manifest=json.loads((source/'manifest.json').read_text())
-    # Revalidate recovered bytes also on resume: an earlier PASS report is not
-    # authority to skip file integrity or bind a different archive to old data.
-    verify_payload(source,manifest['files'])
+    key=Path(os.environ.get("AIRFLOW_RECOVERY_KEY",Path.home()/'.local/state/postgres-ops/recovery.key'))
+    manifest=authenticated_manifest(archive,folder,key,ROOT/'.local/backup-gnupg',resume=bool(resume))
+    source=folder/'platform'
+    if resume:
+        (folder/'report.json').rename(folder/('report-before-'+datetime.now(UTC).strftime('%Y%m%dT%H%M%S%f')+'.json'))
     checks=[{'name':'all encrypted payload hashes','status':'PASS','files':len(manifest['files'])}]
     fixture='airflow-full-recovery-'+datetime.now(UTC).strftime('%Y%m%dT%H%M%S')
-    image=manifest['images']['pmglo-postgresql']
+    image=manifest['images'][manifest.get('postgres_container','pmglo-postgresql')]
     report={'status':'RUNNING','archive_sha256':sha(archive),'fixture':fixture,'checks':checks,
         'network':'none','published_ports':False,'restored_to_active_databases':False,
         'started_at':datetime.now(UTC).isoformat()}
@@ -78,7 +120,7 @@ def main():
         if not expect and 'permission denied' not in result.stderr.lower():raise RuntimeError('Negative check failed for a reason other than permissions')
         return result.stdout.strip()
     save()
-    subprocess.run(['docker','run','-d','--name',fixture,'--label','airflow-management.fixture=full-recovery',
+    subprocess.run(['docker','run','--pull=never','-d','--name',fixture,'--label','airflow-management.fixture=full-recovery',
         '--network','none','--read-only','--cap-drop','ALL','--security-opt','no-new-privileges',
         '--user','999:999','--memory','1g','--cpus','1','--pids-limit','128',
         '--tmpfs','/var/lib/postgresql:rw,size=768m,uid=999,gid=999',
@@ -118,7 +160,7 @@ def main():
         checks.append({'name':'restored negative schema/raw/cross-database grants','status':'PASS'})
         for database,statement in [('airflow_metadata','select count(*) from dag_run;'),('marquez_metadata','select count(*) from jobs;')]:
             checks.append({'name':'restored metadata '+database,'status':'PASS','count':int(sql(database,statement))})
-        volume=folder/'volumes';volume.mkdir(mode=0o700)
+        volume=folder/('volumes-'+fixture);volume.mkdir(mode=0o700)
         with tarfile.open(source/'runtime-volumes.tar') as bundle:bundle.extractall(volume,filter='data')
         for name in ['client','casa_inteligente_test_raw','casa_inteligente_test_dbt','marquez_metadata']:
             cert=source/'secrets'/(name+'.crt')

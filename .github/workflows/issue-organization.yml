@@ -2,8 +2,6 @@ name: Maintain native issue organization
 on:
   issues:
     types: [opened, edited, closed, reopened, labeled, unlabeled, milestoned, demilestoned]
-  issue_comment:
-    types: [created]
   pull_request_target:
     types: [opened, edited, closed, reopened, ready_for_review, converted_to_draft, synchronize]
   repository_dispatch:
@@ -16,6 +14,8 @@ on:
     - cron: '17,47 * * * *'
 permissions:
   contents: read
+  issues: write
+  pull-requests: read
 concurrency:
   group: airflow-issue-organization
   cancel-in-progress: false
@@ -26,7 +26,8 @@ jobs:
       (github.event_name != 'workflow_run' ||
        (github.event.workflow_run.head_branch == 'main' &&
         github.event.workflow_run.conclusion == 'success'))
-    runs-on: [airflow-production]
+    runs-on: ubuntu-latest
+    environment: issue-organization
     timeout-minutes: 10
     steps:
       - name: Checkout trusted administrative code only
@@ -34,10 +35,18 @@ jobs:
         with:
           ref: main
           persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --require-hashes -r infrastructure/runtime/validation.lock
       - name: Reconcile hierarchy, classification, Projects and lifecycle
-        # GITHUB_TOKEN cannot manage user-owned Projects. gh uses the owner's
-        # approved local keyring credential, never exported to Actions or logs.
-        # No consumer checkout, PR checkout, issue command or provisioner runs.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROJECTS_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
         run: |
-          unset GH_TOKEN GITHUB_TOKEN
-          /home/pmglo/Projects/Airflow-Management/.local/tools/bin/python scripts/organize_issues.py --report "$RUNNER_TEMP/issue-organization.json"
+          if test -z "$PROJECTS_TOKEN"; then
+            python scripts/organize_issues.py --without-projects --report "$RUNNER_TEMP/issue-organization.json"
+            echo "::error::Issue hierarchy reconciled. Protected Projects identity unavailable."
+            exit 1
+          fi
+          python scripts/organize_issues.py --report "$RUNNER_TEMP/issue-organization.json"

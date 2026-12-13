@@ -12,6 +12,7 @@ from resource_requests import (
     authority,
     decision_comment,
     gh,
+    managed_issue,
     marker_item,
     project,
     publish,
@@ -34,13 +35,14 @@ def plan(issue_number=None):
     ids=[p['project_id'] for p in load_manifests() if p['enabled']]
     if issue_number:
         issue=gh('GET',f"repos/{authority()['repository']}/issues/{issue_number}")
+        if not managed_issue(issue):raise ValueError('Untrusted resource issue')
         ids=[marker_item(issue)['project_id']]
     return {'include':[source_config(project_id) for project_id in ids]}
 
 
 def comment_dispatch(event):
     comment=event.get('comment');issue=event.get('issue')
-    if not comment or not issue or issue.get('pull_request'):return {'status':'IGNORED'}
+    if not comment or not issue or not managed_issue(issue):return {'status':'IGNORED'}
     if not re.fullmatch(r'/(approve|reject) [0-9a-f]{64}',comment.get('body','').strip()):return {'status':'IGNORED'}
     item=marker_item(issue)
     def permission(login):
@@ -68,16 +70,26 @@ def process(project_id,issue_number=None,decision='approve'):
 
 
 if __name__=='__main__':
-    parser=argparse.ArgumentParser();parser.add_argument('action',choices=['plan','source','comment','process'])
+    parser=argparse.ArgumentParser();parser.add_argument('action',choices=['plan','source','comment','process','deployment-plan','deployment-request'])
     parser.add_argument('--issue',type=int);parser.add_argument('--project-id');parser.add_argument('--decision',choices=['approve','reject'],default='approve')
     args=parser.parse_args()
-    if args.action=='plan':
+    if args.action.startswith('deployment-'):
+        import deployment_requests
+        entries=deployment_requests.plan()
+        if args.action=='deployment-plan':
+            result={'include':entries}
+            output('enabled',str(bool(entries)).lower())
+            output('matrix',json.dumps(result,separators=(',',':')))
+        else:
+            if len(entries)!=1:raise ValueError('One registered target required')
+            result=deployment_requests.process(entries[0])
+    elif args.action=='plan':
         result=plan(args.issue)
         output('matrix',json.dumps(result,separators=(',',':')))
     elif args.action=='source':
         # Authorization PRs contain one immutable record per resource/project.
         paths=[p for p in (ROOT/'policies/approvals').rglob('*.json') if p.is_file()]
-        changed=subprocess.check_output(['git','-C',str(ROOT),'diff','--name-only',os.environ['BASE'],os.environ['HEAD']],text=True).splitlines()
+        changed=subprocess.check_output(['git','-C',str(ROOT),'diff','--no-renames','--name-only',os.environ['BASE'],os.environ['HEAD']],text=True).splitlines()
         selected=[p for p in paths if str(p.relative_to(ROOT)) in changed]
         ids={json.loads(p.read_text())['project_id'] for p in selected}
         if len(ids)!=1:raise ValueError('Short authorization PRs must concern one project')

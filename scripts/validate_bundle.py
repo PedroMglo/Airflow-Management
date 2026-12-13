@@ -11,10 +11,61 @@ from airflow.providers.git.bundles.git import GitDagBundle
 
 from validation.project import check_project
 
+
+def preflight(catalog):
+    """Probe the candidate itself, before mounting any consumer checkout."""
+    from types import SimpleNamespace
+
+    from airflow import settings
+    from airflow.exceptions import AirflowClusterPolicyViolation
+    from provision_connections import checked_connection
+    from resource_gate import task_policy
+
+    print("CANDIDATE_STAGE PRE-07",flush=True)
+    # Exercise Airflow's registered callbacks. Importing the module alone
+    # does not demonstrate that Airflow installed either policy.
+    try:
+        settings.dag_policy(SimpleNamespace(dag_id="!unregistered"))
+    except AirflowClusterPolicyViolation as exc:
+        if "authorized project ID" not in str(exc):
+            raise
+    else:
+        raise RuntimeError("DAG policy unavailable")
+    probe = SimpleNamespace(pre_execute=lambda context: None)
+    settings.task_policy(probe)
+    if getattr(probe.pre_execute, "_platform_checked", None) is not task_policy:
+        raise RuntimeError("Task policy unavailable")
+
+    print("CANDIDATE_STAGE PRE-05",flush=True)
+    for project in catalog["projects"]:
+        if not project["enabled"]:
+            continue
+        seen = set()
+        for item in project["resource_envelopes"]:
+            if item["kind"] != "connection":
+                continue
+            fields = item["request"]["connection"].copy()
+            conn_id = fields.pop("conn_id")
+            if fields["password"] is not None or conn_id != item["id"] or conn_id in seen:
+                raise ValueError("Invalid candidate Connection")
+            # SDK discovery only. No secret resolution or connectivity probe.
+            checked_connection(conn_id, fields)
+            seen.add(conn_id)
+        if seen != set(project["allowed_connections"]):
+            raise ValueError("Incomplete provider inventory")
+    digest = hashlib.sha256(json.dumps(catalog, sort_keys=True).encode()).hexdigest()
+    print("CANDIDATE_PREFLIGHT " + digest)
+
+
 parser=argparse.ArgumentParser()
-parser.add_argument('--resources-only',action='store_true',help='Reuse candidate dbt validation; check native bundle resources only')
+mode=parser.add_mutually_exclusive_group()
+mode.add_argument('--preflight',action='store_true',help='Check manager policies and SDK hooks without source or credentials')
+mode.add_argument('--resources-only',action='store_true',help='Reuse candidate dbt validation; check native bundle resources only')
 args=parser.parse_args()
 catalog = json.loads(Path('/opt/airflow/config/approved.json').read_text())
+if args.preflight:
+    preflight(catalog)
+    raise SystemExit(0)
 for project in catalog['projects']:
     if not project.get('enabled',True):continue
     bundle = GitDagBundle(name=project['id'],version=project['commit'],

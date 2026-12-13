@@ -37,7 +37,7 @@ class ConnectionContractTests(unittest.TestCase):
     def test_pending_issue_reuse_only_for_same_technical_scope(self, pages, approved):
         project={'id':'example','repository_slug':'owner/example','branch':'airflow'}
         old=envelope(project,'a'*40,'airflow/contracts/connections/example_postgres_raw.yml',request())
-        issue={'number':42,'state':'open','body':body(old)}
+        issue={'user':{'login':'github-actions[bot]'},'number':42,'state':'open','body':body(old)}
         changed=request();changed['request']['justification']='Justificação administrativa revista em português'
         localized=envelope(project,'b'*40,'airflow/contracts/connections/example_postgres_raw.yml',changed)
         pages.return_value=iter([issue])
@@ -55,6 +55,13 @@ class ConnectionContractTests(unittest.TestCase):
         errors=validate_request(value,'example_postgres_raw.yml','example')
         self.assertTrue(errors)
         self.assertNotIn(value['connection']['password'],str(errors))
+
+    def test_installed_provider_alone_is_not_authorization(self):
+        value=request()
+        value['connection']['conn_type']='smtp'
+        self.assertTrue(validate_request(value,'example_postgres_raw.yml','example'))
+        value['connection']=None
+        self.assertTrue(validate_request(value,'example_postgres_raw.yml','example'))
 
     def test_valid_and_all_fields_required(self):
         value=request()
@@ -111,7 +118,7 @@ class ConnectionContractTests(unittest.TestCase):
     def test_duplicate_reuses_issue_even_after_close(self, pages):
         project={'id':'example','repository_slug':'owner/example','branch':'airflow'}
         item=envelope(project,'a'*40,'airflow/connections/example_postgres_raw.yml',request())
-        issue={'number':42,'state':'closed','body':body(item)}
+        issue={'user':{'login':'github-actions[bot]'},'number':42,'state':'closed','body':body(item)}
         pages.return_value=iter([issue])
         changed_commit=item|{'commit':'b'*40}
         self.assertEqual(find_issue(changed_commit),issue)
@@ -149,6 +156,19 @@ class ConnectionContractTests(unittest.TestCase):
         self.assertNotIn('connections:pending',dag.tags)
         self.assertEqual(dag.tasks[0].pool,'requested_pool')
         self.assertEqual(pending_connections('example.other.test',p,{}),[])
+
+
+class IssueLookupTests(unittest.TestCase):
+    @patch('resource_requests.pages')
+    def test_one_inventory_per_reconciliation(self, pages):
+        from resource_requests import issue_inventory
+        pages.return_value=[]
+        project={'id':'example','repository_slug':'owner/example','branch':'air-dev'}
+        item=envelope(project,'a'*40,'airflow/contracts/connections/example_postgres_raw.yml',request())
+        inventory=issue_inventory()
+        for i in range(8):
+            self.assertIsNone(find_issue(item|{'id':f'example_{i}'},inventory))
+        pages.assert_called_once()
 
 
 if __name__=='__main__':unittest.main()

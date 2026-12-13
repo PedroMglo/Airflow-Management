@@ -1,0 +1,173 @@
+"""Generate real Compose models using fictitious registrations. No Docker daemon."""
+
+import copy
+import json
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from scripts import platform_release as release
+from scripts.workload import overlay, variables
+
+ROOT = Path(__file__).resolve().parents[1]
+IMAGE = "sha256:" + "b" * 64
+
+
+class WorkloadTests(unittest.TestCase):
+    def setUp(self):
+        self.policy = {"volumes": {}, "credential_refs": {}}
+        self.alpha = self.project("alpha")
+        self.beta = self.project("beta")
+        self.beta["components"] = ["airflow"]
+        self.beta["resource_envelopes"] = []
+
+    def project(self, pid):
+        volume = "airflow-management_" + pid + "-state"
+        target = "/opt/airflow/project-state/" + pid
+        self.policy["volumes"][pid] = {volume: {"mount_path": target, "mode": "rw"}}
+        account = {
+            "login": pid + "_role",
+            "conn_id": pid + "_raw",
+            "host": "postgres",
+            "schema": pid,
+        }
+        self.policy["credential_refs"][pid] = {"project_id": pid, **account}
+        extra = {
+            "sslkey": "/run/project-secrets/" + pid + ".key",
+            "sslcert": "/run/project-secrets/" + pid + ".crt",
+            "sslrootcert": "/run/project-secrets/ca.crt",
+        }
+        scope = {"project_id": pid, "environment": "development"}
+        return {
+            "id": pid,
+            "enabled": True,
+            "environment": "development",
+            "runtime_id": "shared",
+            "components": ["airflow", "dlt", "dbt"],
+            "runtime": "/opt/airflow/runtimes/dbt",
+            "dlt_runtime": "/opt/airflow/runtimes/dlt",
+            "dlt_state_dir": target,
+            "resource_envelopes": [
+                scope
+                | {
+                    "kind": "access",
+                    "request": {
+                        "access": {
+                            "type": "volume",
+                            "volume": volume,
+                            "mount_path": target,
+                            "mode": "rw",
+                        }
+                    },
+                },
+                scope
+                | {
+                    "kind": "connection",
+                    "id": pid + "_raw",
+                    "request": {
+                        "connection": account | {"extra": extra},
+                        "credentials": {"secret_ref": pid},
+                    },
+                },
+            ],
+        }
+
+    def test_components_and_disabled_fixture(self):
+        both = [self.alpha, self.beta]
+        data = variables(both)
+        self.assertIn("dlt_python", json.loads(data["alpha_runtime"]))
+        self.assertNotIn("dbt_binary", json.loads(data["beta_runtime"]))
+        model = overlay(both, self.policy)
+        self.assertEqual(len(model["volumes"]), 1)
+        self.assertIn("beta-git", json.dumps(model))
+        self.alpha["enabled"] = False
+        self.assertEqual(overlay(both, self.policy), overlay([self.beta], self.policy))
+        self.assertEqual(variables(both), variables([self.beta]))
+        self.assertNotIn("alpha", json.dumps(overlay(both, self.policy)))
+
+    def test_cross_project_paths_and_scope_are_rejected(self):
+        for label in (
+            "scope",
+            "volume",
+            "path",
+            "duplicate",
+            "login",
+            "traversal",
+            "mode",
+            "environment",
+        ):
+            candidate = copy.deepcopy(self.alpha)
+            access, credential = candidate["resource_envelopes"]
+            data = access["request"]["access"]
+            match label:
+                case "scope":
+                    credential["project_id"] = "beta"
+                case "volume":
+                    data["volume"] = "airflow-management_beta-state"
+                case "path":
+                    data["mount_path"] = "/run/docker.sock"
+                case "duplicate":
+                    candidate["resource_envelopes"].append(credential)
+                case "login":
+                    credential["request"]["connection"]["login"] = "beta_role"
+                case "traversal":
+                    credential["request"]["connection"]["extra"]["sslkey"] = (
+                        "/run/project-secrets/../admin.key"
+                    )
+                case "mode":
+                    data["mode"] = "ro"
+                case "environment":
+                    candidate["environment"] = "production"
+            with self.subTest(label=label), self.assertRaises(ValueError):
+                overlay([candidate], self.policy)
+
+    def test_native_compose_cold_override_and_workload_paths(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for name in ("compose.yaml", "compose.airflow.yaml"):
+            shutil.copyfile(ROOT / name, root / name)
+        shutil.copytree(
+            ROOT / "infrastructure/lineage", root / "infrastructure/lineage"
+        )
+        state = root / ".local"
+        (state / "generated").mkdir(parents=True)
+        (state / "runtime.env").write_text("FIXTURE=dev\n")
+        (state / "release.env").write_text(
+            f"AIRFLOW_RUNTIME_IMAGE={IMAGE}\nREDIS_IMAGE=redis@{IMAGE}\n"
+        )
+
+        def model(override=None):
+            return json.loads(
+                release.compose(
+                    root,
+                    "dev",
+                    "config",
+                    "--format",
+                    "json",
+                    "--no-path-resolution",
+                    override=override,
+                )
+            )
+
+        with self.assertRaises(ValueError):
+            model()
+        overlay_file = state / "generated/workloads.json"
+        overlay_file.write_text(
+            json.dumps(overlay([self.alpha, self.project("beta")], self.policy))
+        )
+        config = model()
+        mounts = {m["target"]: m for m in config["services"]["worker"]["volumes"]}
+        for key in ("alpha", "beta"):
+            self.assertTrue(mounts["/run/project-secrets/" + key + ".crt"]["read_only"])
+            self.assertTrue(mounts["/run/airflow-secrets/" + key + "-git"]["read_only"])
+            self.assertEqual(
+                mounts["/opt/airflow/project-state/" + key]["source"], key + "-state"
+            )
+        self.assertNotIn("casa", json.dumps(config))
+        overrides = release.override(
+            {"services": dict.fromkeys(config["services"], IMAGE)}, "d" * 64, config
+        )
+        cold = model(overrides)
+        for service in cold["services"].values():
+            self.assertEqual(service["restart"], "no")
+            self.assertEqual(service["image"], IMAGE)

@@ -1,0 +1,79 @@
+name: Platform Maintenance
+on:
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: Review repository history or inspect the installation
+        type: choice
+        options: [repository, installation]
+        default: repository
+        required: true
+      report_incident:
+        description: Reconcile the maintenance incident for installation checks
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: platform-maintenance-${{ inputs.scope }}
+  cancel-in-progress: false
+jobs:
+  repository:
+    if: github.ref == 'refs/heads/main' && github.ref_protected && inputs.scope == 'repository'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --require-hashes -r infrastructure/runtime/validation.lock
+      - name: Review merged branches, inactive PRs and resource history
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/platform_observability.py --event repository --result-path "$GITHUB_STEP_SUMMARY"
+  inspect:
+    if: github.ref == 'refs/heads/main' && github.ref_protected && inputs.scope == 'installation'
+    environment: production
+    runs-on: [airflow-production]
+    timeout-minutes: 10
+    outputs:
+      result: ${{ steps.inspect.outputs.result }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: python3 -I scripts/runner_state.py --attach
+      - id: inspect
+        name: Read-only health, certificate, capacity and encrypted backup checks
+        run: |
+          "$MANAGER_PYTHON" scripts/platform_observability.py --event maintenance --result-path "$GITHUB_STEP_SUMMARY"
+  incident:
+    needs: inspect
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' && github.ref_protected &&
+      inputs.scope == 'installation' && inputs.report_incident && needs.inspect.outputs.result != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --require-hashes -r infrastructure/runtime/validation.lock
+      - name: Reconcile one incident from fixed check identifiers only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAINTENANCE_RESULT: ${{ needs.inspect.outputs.result }}
+        run: python scripts/platform_observability.py --event maintenance_incident

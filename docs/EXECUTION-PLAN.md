@@ -96,8 +96,8 @@ categoria enquanto labels/campos/vistas forem suficientes. Usar sub-issues e
 blocked-by nativos. A organização é reconciliada automaticamente por workflows
 main de eventos/schedule e pelos pedidos gerados; sem código consumidor ou
 conteúdo de issues executado. Estado administrativo não concede aprovações.
-Projects pessoais exigem scope project; credencial fica no keyring local do
-runner administrativo, nunca no Git, nas tasks ou em secrets Actions amplos.
+Projects pessoais exigem uma identidade dedicada no environment restrito
+[de organização](ISSUE-ORGANIZATION.md). Não reutilizar o keyring humano.
 
 ## Adenda confirmada: DEV automático, promoção explícita para PROD
 

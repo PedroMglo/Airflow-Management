@@ -5,6 +5,7 @@ packages, evaluates issue content or runs a second scheduler/service.
 """
 import argparse
 import fcntl
+import hashlib
 import io
 import json
 import os
@@ -14,8 +15,8 @@ import tarfile
 import tempfile
 from pathlib import Path
 
-from airflow_api import client
-from deployments import get_project, load_manifests
+from airflow_api import active_runs, client
+from deployments import load_manifests, project_binding
 from provision_connections import atomic_json
 from reconcile_resources import CATALOG, current_states, reconcile
 from resource_requests import ROOT, authority, gh
@@ -26,7 +27,7 @@ def command(*args):
 
 
 def admission_state(states,project_id):
-    fields=['status','request_sha256','expires_at','verified_until','worker_hostname','worker_boot_id','network_namespace']
+    fields=['status','environment','request_sha256','expires_at','verified_until','worker_hostname','worker_boot_id','network_namespace']
     return {key:{field:value.get(field) for field in fields} for key,value in states.get('resources',{}).items()
         if value['project_id']==project_id}
 
@@ -55,6 +56,58 @@ def reviewed_main():
     return head
 
 
+def bundle_tree(cache, commit):
+    metadata = subprocess.check_output(['git','-C',str(cache),'ls-tree','-r','-l','-z',commit,'--','airflow'])
+    tree = {}
+    total = 0
+    for entry in metadata.split(b'\0'):
+        if not entry:
+            continue
+        header, name = entry.split(b'\t',1)
+        mode, _, oid, size = header.split()
+        if mode not in (b'100644', b'100755') or not name.startswith(b'airflow/'):
+            raise ValueError('Bundle contains a symlink, submodule or unsupported Git object')
+        total += int(size)
+        tree[name.decode()] = oid.decode()
+    if not tree or total > 64*1024*1024:
+        raise ValueError('Empty bundle or source exceeds the reviewed 64MiB limit')
+    return tree
+
+
+def scan_bundle(folder):
+    """The manager owns scanner configuration and ignores consumer exclusions."""
+    result = subprocess.run(
+        ["gitleaks", "dir", "--no-banner", "--redact", "--ignore-gitleaks-allow",
+         "--config", str(ROOT / ".gitleaks.toml"), str(Path(folder).resolve() / "airflow")],
+        cwd=ROOT, capture_output=True, check=False, timeout=90,
+    )
+    return result.returncode == 0
+
+
+def verify_snapshot(folder, tree):
+    """Match archive output and cached content to the approved Git blobs."""
+    root = folder/'airflow'
+    if folder.is_symlink() or root.is_symlink():
+        raise ValueError('Invalid source directory')
+    seen = set()
+    for path in root.rglob('*'):
+        if path.is_symlink() or not (path.is_dir() or path.is_file()):
+            raise ValueError('Invalid source object')
+        if path.is_dir():
+            continue
+        name = path.relative_to(folder).as_posix()
+        if name not in tree or path.stat().st_size > 64*1024*1024:
+            raise ValueError('Unexpected source file')
+        data = path.read_bytes()
+        # GitHub repositories use SHA-1 object identifiers, including the Git header.
+        oid = hashlib.sha1(f'blob {len(data)}\0'.encode()+data, usedforsecurity=False).hexdigest()
+        if oid != tree[name]:
+            raise ValueError('Source file differs from Git object')
+        seen.add(name)
+    if seen != set(tree):
+        raise ValueError('Missing source file in archive or cache')
+
+
 def prepare_source(p):
     parent=ROOT/'.local/resource-inputs'/p['id'];parent.mkdir(parents=True,exist_ok=True)
     cache=parent/'repository.git'
@@ -73,22 +126,18 @@ def prepare_source(p):
     os.environ['RESOURCE_SOURCE_REPOSITORY']=str(cache)
     target=parent/p['commit']
     marker=target/'.immutable-source.json'
+    tree=bundle_tree(cache,p['commit'])
+    if marker.is_symlink():raise ValueError('Invalid snapshot receipt')
     if not marker.exists():
         if target.exists():raise ValueError('Incomplete source snapshot; inspect before retrying')
-        metadata=subprocess.check_output(['git','-C',str(cache),'ls-tree','-r','-l','-z',p['commit'],'--','airflow/'])
-        total=0
-        for entry in metadata.split(b'\0'):
-            if not entry:continue
-            header=entry.split(b'\t',1)[0].split()
-            if header[0] not in [b'100644',b'100755']:raise ValueError('Source snapshot contains a symlink or unsupported Git object')
-            total+=int(header[3])
-        if total>64*1024*1024:raise ValueError('Source snapshot exceeds the reviewed 64MiB bootstrap limit')
         payload=subprocess.check_output(['git','-C',str(cache),'archive',p['commit'],'airflow'])
         temporary=Path(tempfile.mkdtemp(prefix='.extract-',dir=parent))
         with tarfile.open(fileobj=io.BytesIO(payload)) as archive:
             archive.extractall(temporary,filter='data')
+        verify_snapshot(temporary,tree)
         atomic_json(temporary/'.immutable-source.json',{'repository':p['repository_slug'],'commit_sha':p['commit']})
         temporary.replace(target)
+    else:verify_snapshot(target,tree)
     expected={'repository':p['repository_slug'],'commit_sha':p['commit']}
     if json.loads(marker.read_text())!=expected:raise ValueError('Immutable source receipt mismatch')
     return target
@@ -96,47 +145,52 @@ def prepare_source(p):
 
 def run(dry_run=False):
     revision=None if dry_run else reviewed_main()
-    reports=[]
+    reports=[];changed=False
+    from deployment_requests import verify_promotion
     for manifest in load_manifests():
-        p=get_project(manifest['project_id'])
-        api=None if dry_run else client()
-        active=False if dry_run else any(api('/api/v2/dags/~/dagRuns?state='+s+'&limit=1')['total_entries'] for s in ['queued','running'])
+        verify_promotion(manifest)
+        p=project_binding(manifest)
         if not p['enabled']:
-            if active:
+            if not dry_run and active_runs(client()):
                 reports.append({'project_id':p['id'],'status':'DEFERRED_DRAIN','resources_deleted':False});continue
             if not dry_run:
-                states=current_states();states.setdefault('projects',{})[p['id']]={'enabled':False,'manager_commit':revision}
+                states=current_states()
+                changed |= states.get('projects',{}).get(p['id'],{}).get('enabled') is not False
+                states.setdefault('projects',{})[p['id']]={'enabled':False,'manager_commit':revision}
                 atomic_json(CATALOG,states)
             reports.append({'project_id':p['id'],'status':'DISABLED','resources_deleted':False});continue
-        source=prepare_source(p)
         if dry_run:
+            source=prepare_source(p)
             from validation.governance import discover
             records=discover(source,p['id'],manager=True)
             reports.append({'project_id':p['id'],'commit_sha':p['commit'],'status':'VALIDATED_DATA_ONLY',
                 'requests':len(records),'consumer_code_executed':False});continue
         if reviewed_main()!=revision:raise ValueError('Main changed; retry with a fresh administrative snapshot')
-        if active:
-            from resource_provisioning import inspect_worker
-            _,worker=inspect_worker(p['id'])
-            index=json.loads(command('docker','exec',worker['Id'],'cat','/opt/airflow/config/approved.json'))
-            effective=next(v for v in index['projects'] if v['id']==p['id'])
-            if effective['commit']!=p['commit']:
-                from validation.governance import discover
-                desired={(v['kind'],v['id'],v['request_sha256']) for v in discover(source,p['id'],manager=True)}
-                previous={(v['kind'],v['id'],v['request_sha256']) for v in effective['resource_requirements']}
-                if desired!=previous:
-                    if effective.get('resource_envelopes'):
-                        old_source=prepare_source(effective)
-                        reconcile(p['id'],effective['commit'],old_source,effective_project=effective)
-                    reports.append({'project_id':p['id'],'status':'DEFERRED_DRAIN',
-                        'effective_commit':effective['commit'],'desired_commit':p['commit']});continue
+        # A reviewed candidate may still fail parsing, audit or dependency
+        # checks. Until GitOps installs it, maintain only the worker's grants.
+        from resource_provisioning import inspect_worker
+        _,worker=inspect_worker(p['id'])
+        index=json.loads(command('docker','exec',worker['Id'],'cat','/opt/airflow/config/approved.json'))
+        effective=next((v for v in index['projects'] if v['id']==p['id'] and v['enabled']),None)
+        if effective and effective.get('environment','conformance')!=p['environment']:
+            raise ValueError('Worker belongs to another environment')
+        if not effective or effective['commit']!=p['commit']:
+            if effective and effective.get('resource_envelopes'):
+                old_source=prepare_source(effective)
+                reconcile(p['id'],effective['commit'],old_source,effective_project=effective)
+            reports.append({'project_id':p['id'],'status':'AWAITING_ROLLOUT',
+                'effective_commit':effective['commit'] if effective else None,'desired_commit':p['commit']})
+            continue
+        source=prepare_source(p)
         before=admission_state(current_states(),p['id'])
         states=reconcile(p['id'],p['commit'],source)
         states.setdefault('projects',{})[p['id']]={'enabled':True,'manager_commit':revision}
         atomic_json(CATALOG,states)
-        if before!=admission_state(states,p['id']):refresh_bundle_ui(p['id'])
+        if before!=admission_state(states,p['id']):
+            changed=True
+            refresh_bundle_ui(p['id'])
         reports.append({'project_id':p['id'],'resources':{key:value['status'] for key,value in states['resources'].items() if value['project_id']==p['id']}})
-    if not dry_run:
+    if changed:
         gh('POST',f"repos/{authority()['repository']}/actions/workflows/issue-organization.yml/dispatches",{'ref':'main'})
     return {'manager_commit':revision,'dry_run':dry_run,'projects':reports}
 

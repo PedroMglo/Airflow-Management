@@ -19,3 +19,7 @@ def client(base_url='http://127.0.0.1:18880'):
             raw=response.read()
         return json.loads(raw) if raw else None
     return api
+
+
+def active_runs(api):
+    return any(api('/api/v2/dags/~/dagRuns?state='+s+'&limit=1')['total_entries'] for s in ['queued','running'])

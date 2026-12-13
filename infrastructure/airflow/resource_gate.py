@@ -29,7 +29,8 @@ def pending_resources(dag_id,project,states,now=None,*,worker=False):
         key=project['id']+':'+request['kind']+':'+request['id']
         state=states.get('resources',{}).get(key,{})
         valid=(state.get('status')=='VERIFIED' and state.get('request_sha256')==request['request_sha256']
-            and state.get('project_id')==project['id'])
+            and state.get('project_id')==project['id']
+            and state.get('environment','conformance')==project.get('environment','conformance'))
         for field in ['expires_at','verified_until']:
             if state.get(field):
                 try:valid=valid and datetime.fromisoformat(state[field])>now
@@ -98,3 +99,25 @@ This check also covers previously queued tasks and expiry between parse/executio
     pending=pending_resources(dag_id,project,states,worker=True)
     if pending:
         raise AirflowFailException('Required resources pending/revoked/expired: '+', '.join(item['kind']+':'+item['id'] for item in pending))
+
+
+def task_policy(task):
+    """Check again at execution without replacing operator-specific behavior."""
+    original = getattr(task, "pre_execute", None)
+    if original is None:
+        # Mapped operators become concrete after policy application. Worker
+        # parsing checks these with the task's own DAG identity (see dag_policy).
+        return
+    if getattr(original, "_platform_checked", None) is task_policy:
+        return
+
+    def checked(context):
+        assert_resources_ready(context)
+        # The SDK may shallow-copy an operator before rendering templates.
+        # Invoke its original method on that execution copy.
+        if getattr(original, "__self__", None) is task and hasattr(original, "__func__"):
+            return original.__func__(context["task"], context)
+        return original(context)
+
+    checked._platform_checked = task_policy
+    task.pre_execute = checked

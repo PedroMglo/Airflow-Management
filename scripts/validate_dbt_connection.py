@@ -8,6 +8,7 @@ from airflow.dag_processing.bundles.manager import DagBundlesManager
 
 manager = DagBundlesManager()
 for project in json.loads(Path('/opt/airflow/config/approved.json').read_text())['projects']:
+    if not project['enabled'] or 'dbt' not in project['components']:continue
     bundle = manager.get_bundle(project['id'], version=project['commit'])
     bundle.initialize()
     with tempfile.TemporaryDirectory(prefix='dbt-connection-') as output:

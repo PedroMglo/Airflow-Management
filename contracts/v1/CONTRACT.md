@@ -9,7 +9,12 @@ está nas políticas e registos de autorização do manager; nenhuma chave do co
 
 - CONTRACT-01: schema válido, project_id único, owner/repository, environment e
   criticidade explícitos. Sem secrets, schedules ou definições de pipelines/modelos.
-- STRUCT-01: airflow/{project.yml,README.md,.airflowignore,requirements.txt,
+- STRUCT-01: a árvore de [templates/project](../../templates/project/) define o
+  mínimo. Cada .gitkeep representa uma pasta exigida, dispensando o marcador
+  se a pasta contiver ficheiros versionados. README, AGENTS.md, .gitignore e
+  workflow administrado são verificados na origem Git de DEV e PRD. Exemplos
+  .yml.example ficam fora de airflow/contracts. A referência legada mantém a
+  verificação do bundle. O conteúdo obrigatório inclui airflow/{project.yml,README.md,.airflowignore,requirements.txt,
   requirements.lock,dags,scripts,tests,docs}. DAGs organizados por domínio funcional
   ingestion/transformation/maintenance/monitoring. Docs architecture/data_dictionary/runbook.
 - STRUCT-02: dlt ativo exige dlt/{.dlt/config.toml,sources,pipelines,README.md};
@@ -48,8 +53,8 @@ está nas políticas e registos de autorização do manager; nenhuma chave do co
 TaskGroups quando houver etapas funcionais, Asset-aware scheduling quando houver
 consumo real, schema/data contracts, freshness e snapshots quando aplicáveis,
 unit tests dbt para lógica relevante, reconciliação e documentação de granularidade.
-ALERT-DELIVERY: notifiers/callbacks e canal testado; exceção ALERT-CHANNEL-001
-aprovada pelo owner adia a escolha/ativação do canal (policies/exceptions.yml).
+ALERT-DELIVERY exige notifiers/callbacks e canal testado. Consultar a prova
+SMTP da referência v1 e revalidar cada ambiente.
 
 ## MAY
 
