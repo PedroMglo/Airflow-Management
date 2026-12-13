@@ -50,19 +50,25 @@ def expire_and_revoke(states,now):
     return states
 
 
-def reconcile(project_id,commit,root,*,state_path=CATALOG):
-    p=project(project_id)
+def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None):
+    p=effective_project or project(project_id)
     if commit!=p['commit']:raise ValueError('Only the desired immutable deployment commit may be reconciled')
-    records=discover(root,project_id,manager=True)
+    if effective_project:
+        # Caller reads this administrative export from the running immutable
+        # worker image. Every request is still revalidated against Git/approval.
+        records=[{'kind':v['kind'],'id':v['id'],'path':v['path'],'contract':v['request'],
+            'request_sha256':v['request_sha256'],'source_commit':v['commit']} for v in p['resource_envelopes']]
+    else:records=discover(root,project_id,manager=True)
     now=datetime.now(UTC)
     states=expire_and_revoke(current_states(state_path),now)
     previous=states['resources'].copy()
     requested=[]
     for record in records:
-        source_commit=subprocess.check_output(['git','-C',str(ROOT),'rev-parse','origin/main'],text=True).strip() if record['kind']=='security_exception' else commit
+        source_commit=record.get('source_commit') or (subprocess.check_output(['git','-C',str(ROOT),'rev-parse','origin/main'],text=True).strip() if record['kind']=='security_exception' else commit)
         from resource_requests import fetch_request
         immutable=fetch_request(p,source_commit,record['path'])
         item=envelope(p,source_commit,record['path'],immutable)
+        item['effective_runtime']=effective_project is not None
         if immutable!=record['contract'] or item['request_sha256']!=record['request_sha256']:
             raise ValueError('Discovered contract differs from immutable administrative/source objects')
         item['environment']=p['environment']

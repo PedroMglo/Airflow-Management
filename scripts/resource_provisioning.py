@@ -44,7 +44,8 @@ def provision_runtime(item):
     if item['request'].get('request',{}).get('project_id') and item.get('environment')=='production' and not attestation.get('production_allowed'):
         return 'PENDING_SECURITY',{'reason':'Runtime audit findings are not approved for production'}
     profile,worker=inspect_worker(item['project_id'])
-    if value['image']!=profile['runtime_image']:return 'PENDING_RUNTIME_DEPLOYMENT',{'reason':'Requested image is not the assigned execution environment'}
+    if value['image']!=profile['runtime_image'] and not item.get('effective_runtime'):
+        return 'PENDING_RUNTIME_DEPLOYMENT',{'reason':'Requested image is not the assigned execution environment'}
     base=json.loads(docker('image','inspect',value['image']))[0]
     actual=json.loads(docker('image','inspect',worker['Image']))[0]
     base_layers=base['RootFS']['Layers']

@@ -1,0 +1,66 @@
+"""Private native Compose rollback snapshot of the five live Airflow services.
+
+Inspected environment/mount details stay local (0600), never in Git or logs.
+All existing networks and durable volumes remain external; nothing is deleted.
+"""
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+from resource_requests import ROOT
+
+SERVICES=['api','scheduler','dag-processor','worker','triggerer']
+
+
+def capture(folder):
+    folder=Path(folder);folder.mkdir(parents=True,mode=0o700,exist_ok=True)
+    services={};networks={};volumes={}
+    for service in SERVICES:
+        ids=subprocess.check_output(['docker','ps','--filter','label=com.docker.compose.project=airflow-management',
+            '--filter','label=com.docker.compose.service='+service,'--format','{{.ID}}'],text=True).splitlines()
+        if len(ids)!=1:raise RuntimeError('Expected exactly one platform component: '+service)
+        info=json.loads(subprocess.check_output(['docker','inspect',ids[0]],text=True))[0]
+        cfg=info['Config'];host=info['HostConfig']
+        value={'image':info['Image'],'entrypoint':cfg['Entrypoint'],'command':cfg['Cmd'],'user':cfg['User'],
+            'working_dir':cfg['WorkingDir'],'hostname':cfg['Hostname'],'environment':cfg['Env'],
+            'restart':'unless-stopped','cap_drop':host.get('CapDrop') or [],'security_opt':host.get('SecurityOpt') or [],
+            'read_only':host.get('ReadonlyRootfs',False),
+            'mem_limit':host['Memory'],'cpus':host['NanoCpus']/1e9,'pids_limit':host['PidsLimit'],
+            'logging':{'driver':host['LogConfig']['Type'],'options':host['LogConfig']['Config']},
+            'volumes':[],'networks':{}}
+        if host.get('Tmpfs'):value['tmpfs']=[k+':'+v for k,v in host['Tmpfs'].items()]
+        if host.get('CapAdd'):value['cap_add']=host['CapAdd']
+        if cfg.get('Healthcheck'):
+            check=cfg['Healthcheck']
+            value['healthcheck']={'test':check['Test'],'interval':str(check.get('Interval',0))+'ns',
+                'timeout':str(check.get('Timeout',0))+'ns','retries':check.get('Retries',0),
+                'start_period':str(check.get('StartPeriod',0))+'ns'}
+        for mount in info['Mounts']:
+            if mount['Type']=='tmpfs':continue
+            mode=mount['Mode'] or ('rw' if mount['RW'] else 'ro')
+            if mount['Type']=='volume':
+                name=next((k for k,v in volumes.items() if v['name']==mount['Name']),None) or 'volume'+str(len(volumes)+1)
+                volumes[name]={'external':True,'name':mount['Name']};source=name
+            elif mount['Type']=='bind':source=mount['Source']
+            else:raise RuntimeError('Unsupported live mount type')
+            value['volumes'].append(source+':'+mount['Destination']+':'+mode)
+        for actual,details in info['NetworkSettings']['Networks'].items():
+            name=next((k for k,v in networks.items() if v['name']==actual),None) or 'network'+str(len(networks)+1)
+            networks[name]={'external':True,'name':actual}
+            value['networks'][name]={'aliases':details.get('Aliases') or []}
+        bindings=host.get('PortBindings') or {}
+        if bindings:
+            value['ports']=[{'target':int(port.split('/')[0]),'published':binding['HostPort'],
+                'host_ip':binding['HostIp'],'protocol':port.split('/')[1]} for port,items in bindings.items() for binding in items]
+        services[service]=value
+    def escape(value):
+        if isinstance(value,str):return value.replace('$','$$')
+        if isinstance(value,list):return [escape(v) for v in value]
+        if isinstance(value,dict):return {k:escape(v) for k,v in value.items()}
+        return value
+    model=escape({'name':'airflow-management','services':services,'networks':networks,'volumes':volumes})
+    path=folder/'compose.json';path.write_text(json.dumps(model,indent=2)+'\n');path.chmod(0o600)
+    shutil.copy2(ROOT/'.local/generated/airflow.cfg',folder/'airflow.cfg')
+    subprocess.run(['docker','compose','-f',str(path),'config','--quiet'],check=True)
+    return path
