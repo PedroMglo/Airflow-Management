@@ -19,5 +19,71 @@
   "dataset_count": 4,
   "ui_endpoint": "http://127.0.0.1:18730",
   "ui_render_verified": false,
-  "ui_limitation": "Desktop session locked; Chrome automation executable unavailable. Graph verified through native backend API."
+  "ui_limitation": "Desktop session locked; Chrome automation executable unavailable. Graph verified through native backend API.",
+  "event_validation": {
+    "events_checked": 152,
+    "terminal_component_events": 46,
+    "all_component_parents_resolve": true,
+    "facet_names": [
+      "airflow",
+      "airflowDagRun",
+      "airflowState",
+      "columnLineage",
+      "dataQualityAssertions",
+      "dataSource",
+      "dbt_model",
+      "dbt_node",
+      "dbt_run",
+      "dbt_version",
+      "documentation",
+      "errorMessage",
+      "jobType",
+      "ownership",
+      "parent",
+      "processing_engine",
+      "schema",
+      "tags",
+      "test",
+      "unknownSourceAttribute"
+    ],
+    "forbidden_facets": [],
+    "connection_secret_values_checked": 2,
+    "task_log_files_checked": 33,
+    "secret_matches": 0,
+    "native_publication_outputs": [
+      [
+        {
+          "facets": {},
+          "name": "casa_inteligente_conformance.marts.energy_daily",
+          "namespace": "postgres://postgres:5432"
+        }
+      ],
+      [
+        {
+          "facets": {},
+          "name": "casa_inteligente_conformance.marts.energy_daily",
+          "namespace": "postgres://postgres:5432"
+        }
+      ],
+      [
+        {
+          "facets": {},
+          "name": "casa_inteligente_conformance.marts.energy_daily",
+          "namespace": "postgres://postgres:5432"
+        }
+      ]
+    ]
+  },
+  "column_lineage": {
+    "status": "PARTIAL_VERIFIED",
+    "official_api": "https://marquezproject.ai/docs/api/get-column-lineage/",
+    "field": "energy_kwh",
+    "nodes": [
+      "datasetField:postgres://postgres:5432:casa_inteligente_conformance.intermediate.int_energy_intervals:energy_kwh",
+      "datasetField:postgres://postgres:5432:casa_inteligente_conformance.marts.energy_daily:energy_kwh",
+      "datasetField:postgres://postgres:5432:casa_inteligente_conformance.staging.stg_energy_readings:energy_kwh"
+    ],
+    "coverage": "staging to intermediate to marts; raw column dependency was not returned by the native integration",
+    "custom_inferred_edges": false
+  }
 }
