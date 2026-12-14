@@ -89,7 +89,7 @@ def reconcile_issue(item,state,known=None):
     label="resource-state:"+status.lower()
     def labels(issue):
         return {v['name'] for v in issue.get('labels',[]) if v['name'].startswith("resource-state:")}
-    terminal=status=='VERIFIED' or (status in ('REJECTED','REVOKED') and not state.get('withdrawal_pending'))
+    terminal=status=='VERIFIED'  # Rejection/revocation can still require operational remediation.
     superseded='request-lifecycle:superseded'
     if known and labels(known)=={label} and (known['state']=='closed')==terminal and not any(v['name']==superseded for v in known.get('labels',[])):
         return
@@ -114,8 +114,6 @@ def reconcile_issue(item,state,known=None):
             'authorization_pr':state['approval'].get('pull_request'),'verified_at':state['verified_at']}
         gh('POST',path+'/comments',{'body':'Verificação nativa do recurso: PASS\n```json\n'+json.dumps(receipt,sort_keys=True,indent=2)+'\n```'})
         gh('PATCH',path,{'state':'closed','state_reason':'completed'})
-    elif terminal and issue['state']!='closed':
-        gh('PATCH',path,{'state':'closed','state_reason':'not_planned'})
     elif not terminal and issue['state']=='closed':
         gh('PATCH',path,{'state':'open'})
         gh('POST',path+'/comments',{'body':
