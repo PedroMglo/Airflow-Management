@@ -330,3 +330,9 @@ possui `actions:write` e pede `ci_only=true`: não redescobre contratos nem inic
 outra ronda de propostas. O handler continua a validar o PR e só autoriza os
 checks de dados correspondentes. A execução pull_request retomada não repete o
 dispatch, evitando recursão. Ver as [exceções nativas para GITHUB_TOKEN](https://docs.github.com/en/actions/concepts/security/github_token#when-github_token-triggers-workflow-runs).
+
+A continuação usa `!cancelled()` e exige `platform-required == success`:
+as lanes opcionais ignoradas não impedem o job subsequente. O run real
+`49329974594` confirmou que a condição implícita anterior ignorava a continuação,
+apesar do check obrigatório ter passado. Ver a [semântica oficial das funções
+de estado](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#status-check-functions).
