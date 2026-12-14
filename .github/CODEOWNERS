@@ -17,3 +17,7 @@
 /.gitleaks.toml @PedroMglo
 /.dockerignore @PedroMglo
 /AGENTS.md @PedroMglo
+/.agents/ @PedroMglo
+/.codex/ @PedroMglo
+/pyproject.toml @PedroMglo
+/setup.py @PedroMglo
