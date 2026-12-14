@@ -58,7 +58,11 @@ ou o estado nativo do reconciliador (credenciais, rollout, falha, etc.). Uma ver
 histórica sem decisão aparece `Historical review`; um issue mais recente não
 prova que o anterior deixou de ser efetivo. Só o reconciliador, depois de verificar
 o hash efetivo substituto, encerra pedidos anteriores da mesma identidade e âmbito
-como `Superseded`, sem revogar/apagar recursos ou alterar autorizações. Uma rejeição ou revogação permanece visível enquanto requer remediação; PR fechado sem merge aparece `Cancelled` e um
+como `Superseded`, sem revogar/apagar recursos ou alterar autorizações. Para pedidos
+que nunca tiveram decisão em Git, a descoberta periódica pode encerrar antecipadamente
+um hash ausente tanto da branch atual como do manifesto desejado, com substituto
+comprovado e sem PR de autorização aberto no mesmo âmbito. Qualquer falha de prova
+preserva o pedido aberto. Uma rejeição ou revogação permanece visível enquanto requer remediação; PR fechado sem merge aparece `Cancelled` e um
 pedido fechado sem verificação nunca aparece `Done`. As milestones de engenharia
 não incluem operações; os cartões em Projects incompatíveis são arquivados, não
 eliminados. As vistas Provisioning, Action Required, Deployments e History separam
