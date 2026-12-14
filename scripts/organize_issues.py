@@ -20,7 +20,15 @@ from github_projects import (
     reconcile_item_membership,
     set_issue_fields,
 )
-from resource_requests import LEGACY_MARKER, MARKER, RESOURCE_STATES, gh, marker_item, normalized, pages
+from resource_requests import (
+    LEGACY_MARKER,
+    MARKER,
+    RESOURCE_STATES,
+    gh,
+    marker_item,
+    normalized,
+    pages,
+)
 
 ROOT=Path(__file__).resolve().parents[1]
 CONFIG=ROOT/'policies/issue-organization.json'
