@@ -20,7 +20,7 @@ from validation.consumer_standard import propose, render
 class RemoteTests(unittest.TestCase):
     def setUp(self):
         self.repo = "group/coral"
-        self.defaults = render("coral", self.repo, "development", ["dbt"])
+        self.defaults = render("coral", self.repo, "development", ["dbt"], include_harness=True)
         self.gh = self.enterContext(patch.object(workflow, "gh"))
 
     def test_require_protected_current_main_and_both_admins(self):

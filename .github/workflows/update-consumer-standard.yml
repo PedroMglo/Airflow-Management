@@ -9,6 +9,10 @@ on:
         type: choice
         options: [development, production]
         default: development
+      include_harness:
+        description: Add the optional consumer-only agents and skills to an existing project
+        type: boolean
+        default: false
       apply:
         description: Publish a reviewed standard proposal (never merge)
         type: boolean
@@ -63,4 +67,5 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           APPLY: ${{ inputs.apply }}
+          INCLUDE_HARNESS: ${{ inputs.include_harness }}
           TARGET: ${{ toJSON(steps.target.outputs) }}

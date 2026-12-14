@@ -12,18 +12,19 @@ import yaml
 
 from .governance import load
 from .project import check_project
-from .standard import check_repository, files, template_source
+from .standard import check_repository, consumer_harness, files, template_source
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = Path(".github/workflows/airflow.yml")
 
 
 MANIFEST = Path("airflow/project.yml")
+HARNESS_MARKER = Path(".codex/airflow-manager-harness.json")
 # Exact workflow distributed at 02db704. Never trust consumer-supplied fingerprints.
 V1_WORKFLOW = "c9eb2c40496009e7e344fcdb223277d51eb4ef0eda2a977ffa78c112de2ef64d"
 
 
-def render(project_id, repository, environment, components, description=None):
+def render(project_id, repository, environment, components, description=None, *, include_harness=False):
     if not re.fullmatch(r"[a-z][a-z0-9-]{2,47}", project_id):
         raise ValueError("Use a lowercase deployment ID of 3 to 48 characters")
     if repository is not None and not re.fullmatch(
@@ -39,6 +40,8 @@ def render(project_id, repository, environment, components, description=None):
         raise ValueError("Unsupported target or component")
     selected = ["airflow", *sorted(set(components) - {"airflow"})]
     output = {p: template_source(p).read_bytes() for p in files(selected)}
+    if include_harness:
+        output.update(consumer_harness(selected))
     manifest = MANIFEST
     value = load(output[manifest])
     value.update(
@@ -92,6 +95,11 @@ def read_manifest(root):
     return value
 
 
+def harness_installed(root):
+    path = Path(root) / HARNESS_MARKER
+    return path.exists() or path.is_symlink()
+
+
 def verify(root, *, local=False, checks=None):
     manifest = read_manifest(root)
     pending = manifest.get("ownership") == {"owner": None, "repository": None}
@@ -104,6 +112,12 @@ def verify(root, *, local=False, checks=None):
     check_repository(
         lambda path: safe_path(root, path).read_bytes(), manifest["components"]
     )
+    if harness_installed(root):
+        # The local scaffold verifies the exact managed assets. Deployment
+        # validation does not call this optional developer-tool check.
+        for rel, expected in consumer_harness(manifest["components"]).items():
+            if safe_path(root, rel).read_bytes() != expected:
+                raise ValueError(f"Managed consumer harness differs: {rel}")
     return pending
 
 
@@ -115,6 +129,8 @@ def plan(root, defaults, *, previous=None, update=False):
         if path.exists():
             current = path.read_bytes()
             action = "unchanged" if current == data else "preserve"
+            if action == "preserve" and rel.parts[0] in (".agents", ".codex"):
+                action = "conflict"  # Never overwrite local agent instructions or hooks.
             if action == "preserve" and rel == WORKFLOW:
                 stock = current == previous or (
                     update and hashlib.sha256(current).hexdigest() == V1_WORKFLOW
@@ -151,7 +167,7 @@ def propose(root, defaults, *, previous=None, apply=False, update=False, local=F
     root = Path(root)
     actions = plan(root, defaults, previous=previous, update=update)
     if "conflict" in actions.values():
-        raise ValueError("Managed workflow has local changes or unknown origin")
+        raise ValueError("Managed workflow or harness has local changes or unknown origin")
     changes = [p for p, a in actions.items() if a in ("create", "update")]
     if apply:
         written = {}
@@ -201,7 +217,7 @@ def manage(args, parser):
                 "Bootstrap requires a new destination, project ID and repository"
             )
         defaults = render(
-            args.project_id, args.repository, args.environment, args.component
+            args.project_id, args.repository, args.environment, args.component, include_harness=True
         )
     else:
         manifest = load(safe_path(args.root, Path("airflow/project.yml")).read_text())
@@ -215,6 +231,7 @@ def manage(args, parser):
             manifest["ownership"]["repository"],
             manifest["environment"],
             manifest["components"],
+            include_harness=harness_installed(args.root),
         )
         if args.previous_manager_sha:
             if not re.fullmatch("[a-f0-9]{40}", args.previous_manager_sha):

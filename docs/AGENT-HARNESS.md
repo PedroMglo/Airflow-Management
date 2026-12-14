@@ -30,7 +30,7 @@ unittest discover. Para uma skill, manter metadados breves e referenciar o
 validador canónico. As capacidades de revisão de PR e gestão de issues estão
 consolidadas, assim como revisão de deployment e ciclo GitOps.
 
-Esta entrega instala apenas o harness do manager. Não modifica os templates dos consumidores nem distribui perfis ou skills administrativos. O rollout de perfis de consumidor permanece uma tarefa separada, com migração explícita. A matriz de publicação é calculada em Python, sem modelo ou agente.
+O harness do manager permanece separado. O scaffold local/remoto inclui apenas perfis de consumidor e cinco skills explicitamente selecionadas (dlt/dbt opcionais). Projetos existentes recebem a opção por atualização explícita, sem transformar os assets de IA em requisitos de deployment. A matriz de publicação continua calculada em Python, sem modelo ou agente.
 
 ## Clientes e hooks
 
@@ -44,7 +44,7 @@ perfis autónomos. A invocação efetiva e a disponibilidade dos perfis no
 Cloud estão por confirmar. Se não estiverem disponíveis, executar os testes
 e pedir revisão humana. O CI não exige Codex.
 
-O hook SessionStart do manager é um **exemplo inativo**. O hook Stop de consumidor é apenas uma proposta do PR anterior, não instalada nesta entrega. Antes de ativar, verificar o PATH
+O hook SessionStart do manager é um **exemplo inativo**. O hook Stop de consumidor é distribuído apenas como exemplo inativo. Antes de ativar, verificar o PATH
 e o conteúdo, combinar manualmente com o hooks.json local existente e aceitar
 o trust apenas em projeto revisto. Verificar os eventos em /hooks no cliente
 compatível. Preservar hooks personalizados, assinatura e configuração Git.

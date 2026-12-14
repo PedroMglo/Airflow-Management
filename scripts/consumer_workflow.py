@@ -18,6 +18,7 @@ from resource_requests import ROOT, authority, gh
 from validation import __version__
 from validation.consumer_standard import (
     MANIFEST,
+    harness_installed,
     propose,
     read_manifest,
     render,
@@ -201,7 +202,7 @@ def bootstrap(repo, project, description, components, bot, *, dry_run=False):
     with tempfile.TemporaryDirectory() as temp:
         for environment, (branch, _) in TARGETS.items():
             defaults[branch] = render(
-                project, repo, environment, components, description
+                project, repo, environment, components, description, include_harness=True
             )
             propose(Path(temp) / branch, defaults[branch], apply=True)
     if dry_run:
@@ -283,7 +284,7 @@ def bootstrap(repo, project, description, components, bot, *, dry_run=False):
     return {"main": main["sha"], "air-dev": dev["sha"], "standard": __version__}
 
 
-def update(target, root, *, dry_run=False):
+def update(target, root, *, dry_run=False, include_harness=False):
     api = "repos/" + target["repository"]
     branch = target["branch"]
     if dry_run:
@@ -306,6 +307,7 @@ def update(target, root, *, dry_run=False):
         target["environment"],
         m["components"],
         m.get("description"),
+        include_harness=include_harness or harness_installed(root),
     )
     # Compare every managed root blob against Git before proposing any replacement.
     tree = subprocess.check_output(["git", "-C", str(root), "ls-tree", "-rz", base])
@@ -398,4 +400,5 @@ if __name__ == "__main__":
         target=json.loads(os.environ["TARGET"])
         dry_run=os.environ.get("APPLY")!="true"
         if not dry_run:validate_app_scope(target["repository"])
-        print(update(target, ROOT / ".local/consumer",dry_run=dry_run))
+        print(update(target, ROOT / ".local/consumer",dry_run=dry_run,
+                     include_harness=os.environ.get("INCLUDE_HARNESS")=="true"))
