@@ -128,7 +128,7 @@ class PublishBatchTests(unittest.TestCase):
             if path.endswith('/git/commits/'+'c'*40):return {'tree':{'sha':'new-tree' if self.same_tree else 'old-tree'}}
             if '/git/commits/' in path:return {'tree':{'sha':'base-tree'}}
             if '/git/matching-refs/' in path:return []
-            if '/pulls/22' in path:return {'head':{'sha':'c'*40 if self.fresh else 'd'*40}}
+            if '/pulls/22' in path:return copy.deepcopy(self.old)|{'head':self.old['head']|{'sha':'c'*40 if self.fresh else 'd'*40}}
         if path.endswith('/git/blobs'):return {'sha':'blob'}
         if path.endswith('/git/trees'):return {'sha':'new-tree'}
         if path.endswith('/git/commits'):return {'sha':'e'*40,'verification':{'verified':self.verified}}
@@ -199,3 +199,33 @@ class PublishBatchTests(unittest.TestCase):
         writes=[(m,p) for m,p,_ in self.calls]
         self.assertGreater(writes.index(('PATCH','repos/owner/manager/issues/12')),
             writes.index(('POST','repos/owner/manager/pulls')))
+
+    def test_squashed_batch_can_reuse_branch_but_unreviewed_orphan_cannot(self):
+        from open_authorization_pr import closed_batch_parents
+        prior=self.old|{'state':'closed','merged_at':'2026-01-01'}
+        self.base_advanced=True
+        with (patch('open_authorization_pr.pages',return_value=[prior]),
+              patch('open_authorization_pr.read_records',return_value=[record()]),
+              patch('open_authorization_pr.data_only',return_value=True)):
+            self.assertEqual(closed_batch_parents('owner/manager','a'*40,prior['head']['ref'],'c'*40,'conformance','example'),['c'*40,'a'*40])
+        with patch('open_authorization_pr.pages',return_value=[prior|{'merged_at':None}]):
+            with self.assertRaisesRegex(ValueError,'Unresolved'):
+                closed_batch_parents('owner/manager','a'*40,prior['head']['ref'],'c'*40,'conformance','example')
+        with patch('open_authorization_pr.pages',return_value=[]):
+            with self.assertRaisesRegex(ValueError,'orphan'):
+                closed_batch_parents('owner/manager','a'*40,prior['head']['ref'],'c'*40,'conformance','example')
+
+    def test_empty_batch_is_closed_only_with_exact_native_identity(self):
+        from open_authorization_pr import open_batch_pr
+        self.entries=[]
+        previous=self.api
+        def api(method,path,payload=None):
+            if '/compare/' in path:return {'files':[],'merge_base_commit':{'sha':'a'*40}}
+            return previous(method,path,payload)
+        with (patch('open_authorization_pr.gh',side_effect=api),
+              patch('open_authorization_pr.pages',return_value=[self.old])):
+            self.assertEqual(open_batch_pr('example')['status'],'SUPERSEDED_PR')
+            self.assertTrue(any(m=='PATCH' and p.endswith('/pulls/22') and value=={'state':'closed'} for m,p,value in self.calls))
+            self.old['head']['repo']['full_name']='external/manager'
+            with self.assertRaisesRegex(ValueError,'Untrusted'):
+                open_batch_pr('example')
