@@ -33,8 +33,8 @@ LEGACY_MARKER='<!-- airflow-connection-v1 '
 END=' -->'
 DISPLAY_VERSION=5
 
-def gh(method, endpoint, payload=None):
-    token = os.environ.get('GH_TOKEN')
+def gh(method, endpoint, payload=None, *, token=None):
+    token = os.environ.get('GH_TOKEN') if token is None else token
     if token:
         request = Request('https://api.github.com/'+endpoint,
                           data=json.dumps(payload).encode() if payload is not None else None,

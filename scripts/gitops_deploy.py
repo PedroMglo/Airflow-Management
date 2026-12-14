@@ -717,7 +717,15 @@ def stage_resources(plan,output,env,scope,revision):
         os.environ['RESOURCE_SOURCE_REPOSITORY']=str(Path(plan['snapshots'][p['id']]).parent/'repository.git')
         profile,worker=inspect_worker(p['id']);identity=worker_identity(worker['Id'])
         states=current_states()
-        if scope['platform_change'] or p['id'] in scope['changed_projects']:
+        refresh=scope['platform_change'] or p['id'] in scope['changed_projects']
+        if not refresh:
+            try:verify_resources(p,states,identity)
+            except (RuntimeError,ValueError,TypeError):
+                # A host/worker restart can invalidate an otherwise unchanged
+                # grant. Reconcile its existing approval before readback; never
+                # infer that a retained project still has effective controls.
+                refresh=True
+        if refresh:
             states=reconcile(p['id'],p['commit'],plan['snapshots'][p['id']],effective_project=p)
         verify_resources(p,states,identity)
         if (worker['HostConfig']['NanoCpus']!=int(profile['max_cpu']*1e9)

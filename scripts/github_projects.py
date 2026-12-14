@@ -1,5 +1,13 @@
-"""Native GitHub Projects API helpers used only by the issue-organization workflow."""
-from resource_requests import gh
+"""Native Projects API, using a separate Projects-only credential."""
+import os
+
+from resource_requests import gh as repository_api
+
+
+def gh(method,endpoint,payload=None):
+    token=os.environ.get('PROJECTS_TOKEN')
+    if not token:raise RuntimeError('A dedicated PROJECTS_TOKEN is required; no owner-keyring fallback')
+    return repository_api(method,endpoint,payload,token=token)
 
 
 def graphql(query,variables=None):
