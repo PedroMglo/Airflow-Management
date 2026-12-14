@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "conformance_files_dbt",
+  "issue_number": 134,
+  "kind": "connection",
+  "project_id": "conformance-files",
+  "request_sha256": "3eac6be90a945ab7b30205f2e2e1ba84d62986a15124ca641ba9d742f4662b66",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "be3b7e937bcff70c6872eea45a22c01a65af7fb9",
+    "path": "airflow/contracts/connections/conformance_files_dbt.yml",
+    "repository": "PedroMglo/de-conformance-files"
+  }
+}
