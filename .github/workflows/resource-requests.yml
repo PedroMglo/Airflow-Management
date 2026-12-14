@@ -19,6 +19,7 @@ jobs:
   managed-authorization-ci:
     if: >-
       github.ref == 'refs/heads/main' &&
+      github.event_name != 'issue_comment' &&
       (github.event_name != 'workflow_run' ||
        (github.event.workflow_run.event == 'push' &&
         github.event.workflow_run.head_branch == 'main' &&
@@ -54,6 +55,9 @@ jobs:
   requests:
     if: >-
       github.ref == 'refs/heads/main' &&
+      (github.event_name != 'issue_comment' ||
+       ((startsWith(github.event.issue.body, '<!-- airflow-resource-v1 ') || startsWith(github.event.issue.body, '<!-- airflow-connection-v1 ')) &&
+        (startsWith(github.event.comment.body, '/approve ') || startsWith(github.event.comment.body, '/reject ')))) &&
       (github.event_name != 'workflow_run' ||
        (github.event.workflow_run.head_branch == 'main' &&
         github.event.workflow_run.event == 'push' &&
