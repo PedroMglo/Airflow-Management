@@ -8,9 +8,9 @@ from platform_environment import environment, state_root
 ROOT=Path(__file__).resolve().parents[1]
 
 
-def client(base_url=None):
-    base_url=base_url or environment()['api_url']
-    password=(state_root(root=ROOT)/'secrets/admin-password').read_text().strip()
+def client(base_url=None, *, target_environment=None):
+    base_url=base_url or environment(target_environment)['api_url']
+    password=(state_root(target_environment,root=ROOT)/'secrets/admin-password').read_text().strip()
     request=Request(base_url+'/auth/token',data=json.dumps({'username':'admin','password':password}).encode(),
                     headers={'Content-Type':'application/json'})
     with urlopen(request,timeout=10) as response:
