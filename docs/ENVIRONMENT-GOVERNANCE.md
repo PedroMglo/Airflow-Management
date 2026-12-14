@@ -177,3 +177,10 @@ em `validation-inputs` do estado do ambiente, fora do `/tmp` privado do serviço
 para que o daemon Docker veja o mesmo ficheiro. A validação continua sem rede,
 secrets ou escrita no bundle. Não é necessário alterar a unidade systemd.
 O resultado do deployment inclui explicitamente consumidores pendentes retidos.
+
+O backend montado no API server contém apenas descritores Git e Variables de
+runtime sem credenciais. O fallback da Execution API pode devolver metadados
+públicos das Connections, mas não passwords dos workers de outros projetos.
+As credenciais de dados mantêm-se nos backends dos respetivos grupos. O SMTP fica
+no ambiente dos processos de controlo que enviam callbacks. Isto reduz exposição;
+não transforma Airflow, RBAC ou Cluster Policies numa sandbox de autores de DAGs.

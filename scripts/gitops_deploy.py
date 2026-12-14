@@ -352,7 +352,8 @@ def publish_runtime_configuration(projects,previous):
         'key_file':'/run/airflow-secrets/'+p['id']+'-git','known_hosts_file':'/run/airflow-secrets/known_hosts',
         'strict_host_key_checking':'yes'}} for p in projects if p['enabled']}
     layouts=groups(projects,authority())
-    destinations=[('control',state/'secrets/native-connections',sources,variables(projects)),
+    destinations=[('api',state/'secrets/api-connections',sources,variables(projects)),
+                  ('control',state/'secrets/native-connections',sources,variables(projects)),
                   ('source',state/'secrets',sources,variables(projects))]
     for service,group in layouts.items():
         if service=='worker':continue  # Existing shared backend is also used by the control plane.
@@ -369,7 +370,9 @@ def publish_runtime_configuration(projects,previous):
             for identity,value in connections.items() if filename=='connections.json' else []:
                 if identity in original and original[identity]!=value:
                     raise ValueError('Existing Git source identity differs from authorized registration')
-            final=original|updates
+            # API fallback may serve public metastore metadata, never a worker's
+            # data credentials. Git descriptors contain paths, not key material.
+            final=updates if name=='api' else original|updates
             if final==original and target.exists():continue
             backup=previous/name/filename
             if backup.exists():raise ValueError('Preserve the previous native configuration snapshot')
