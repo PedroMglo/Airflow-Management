@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "conformance-tabular-py312-v1",
+  "issue_number": 175,
+  "kind": "runtime",
+  "project_id": "conformance-tabular",
+  "request_sha256": "d44bb4219d41bf81fe57da6d7b3ab22917dc6b164f704372086f27ba3bce55cb",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "b0e4cbafb120000a8271e24de828bd151cbaca8a",
+    "path": "airflow/contracts/runtimes/conformance-tabular-py312-v1.yml",
+    "repository": "PedroMglo/de-conformance-tabular"
+  }
+}
