@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "production",
+  "id": "casa_inteligente_dlt",
+  "issue_number": 251,
+  "kind": "resource",
+  "project_id": "casa-inteligente",
+  "request_sha256": "f685f63e705c77b30647d118fbce909ee37552edb9b0c8398e78cf0aca8704ff",
+  "source": {
+    "branch": "main",
+    "commit_sha": "80d97c553f1be35034083d994c266ae859797cc7",
+    "path": "airflow/contracts/resources/casa_inteligente_dlt.yml",
+    "repository": "PedroMglo/home-infrastructure"
+  }
+}
