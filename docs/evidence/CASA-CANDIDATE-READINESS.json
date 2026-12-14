@@ -1,0 +1,1945 @@
+{
+  "schema": 1,
+  "observed_at": "2026-12-14",
+  "scope": "offline candidate preparation; no resource delivery, business execution or activation",
+  "candidate": {
+    "contract_version": 1,
+    "project_id": "casa-inteligente",
+    "repository": "PedroMglo/home-infrastructure",
+    "branch": "airflow",
+    "commit_sha": "498a5674101be5ee9af09cc14612de24ca6ac9c5",
+    "bundle_path": "airflow",
+    "environment": "conformance",
+    "enabled": true
+  },
+  "source_proposal_commit_sha": "471f4c242bc535c353db8ff496f4c2372c3eb4d0",
+  "runtime_id": "casa-inteligente-py312-v2",
+  "runtime_image": "sha256:e873bf1173b10742ac88dce714282566af49cc740daaad1b3e280661e7447965",
+  "platform_test_image": "airflow-management:casa-readiness-498a567",
+  "platform_test_digest": "sha256:d891b635409b6a482e23a9e2e2097968a5839411942fdb52476421ab4de7144f",
+  "manager_base_revision": "7e13e4e9a49f0ba37f070dc4be839f0c2d73fe6b",
+  "static_checks": [
+    {
+      "requirement": "CONTRACT-01",
+      "status": "PASS",
+      "reason": "JSON Schema2020-12 valid"
+    },
+    {
+      "requirement": "STRUCT-01",
+      "status": "PASS",
+      "reason": "nonempty file .airflowignore"
+    },
+    {
+      "requirement": "STRUCT-01",
+      "status": "PASS",
+      "reason": "nonempty file README.md"
+    },
+    {
+      "requirement": "STRUCT-01",
+      "status": "PASS",
+      "reason": "directory contracts/access requires .gitkeep when empty"
+    },
+    {
+      "requirement": "STRUCT-01",
+      "status": "PASS",
+      "reason": "directory contracts/connections requires .gitkeep when empty"
+    },
+    {
+      "requirement": "STRUCT-01",
+      "status": "PASS",
+      "reason": "directory contracts/resources requires .gitkeep when empty"
+    },
+    {
+      "requirement": "STRUCT-01",
+      "status": "PASS",
+      "reason": "directory contracts/runtimes requires .gitkeep when empty"
+    },
+    {
+      "requirement": "STRUCT-01",
+      "status": "PASS",
+      "reason": "directory dags/ingestion requires .gitkeep when empty"
+    },
+    {
+      "requirement": "STRUCT-01",
+      "status": "PASS",
+      "reason": "directory dags/maintenance requires .gitkeep when empty"
+    },
+    {
+      "requirement": "STRUCT-01",
+      "status": "PASS",
+      "reason": "directory dags/monitoring requires .gitkeep when empty"
+    },
+    {
+      "requirement": "STRUCT-01",
+      "status": "PASS",
+      "reason": "directory dags/transformation requires .gitkeep when empty"
+    },
+    {
+      "requirement": "STRUCT-02",
+      "status": "PASS",
+      "reason": "directory dbt/analyses requires .gitkeep when empty"
+    },
+    {
+      "requirement": "STRUCT-02",
+      "status": "PASS",
+      "reason": "nonempty file dbt/dbt_project.yml"
+    },
+    {
+      "requirement": "STRUCT-02",
+      "status": "PASS",
+      "reason": "directory dbt/macros requires .gitkeep when empty"
+    },
+    {
+      "requirement": "STRUCT-02",
+      "status": "PASS",
+      "reason": "directory dbt/models/intermediate requires .gitkeep when empty"
+    },
+    {
+      "requirement": "STRUCT-02",
+      "status": "PASS",
+      "reason": "directory dbt/models/marts requires .gitkeep when empty"
+    },
+    {
+      "requirement": "STRUCT-02",
+      "status": "PASS",
+      "reason": "directory dbt/models/staging requires .gitkeep when empty"
+    },
+    {
+      "requirement": "STRUCT-02",
+      "status": "PASS",
+      "reason": "directory dbt/seeds requires .gitkeep when empty"
+    },
+    {
+      "requirement": "STRUCT-02",
+      "status": "PASS",
+      "reason": "directory dbt/snapshots requires .gitkeep when empty"
+    },
+    {
+      "requirement": "STRUCT-02",
+      "status": "PASS",
+      "reason": "directory dbt/tests requires .gitkeep when empty"
+    },
+    {
+      "requirement": "STRUCT-02",
+      "status": "PASS",
+      "reason": "directory dlt/.dlt requires .gitkeep when empty"
+    },
+    {
+      "requirement": "STRUCT-02",
+      "status": "PASS",
+      "reason": "nonempty file dlt/.dlt/config.toml"
+    },
+    {
+      "requirement": "STRUCT-02",
+      "status": "PASS",
+      "reason": "nonempty file dlt/README.md"
+    },
+    {
+      "requirement": "STRUCT-02",
+      "status": "PASS",
+      "reason": "directory dlt/pipelines requires .gitkeep when empty"
+    },
+    {
+      "requirement": "STRUCT-02",
+      "status": "PASS",
+      "reason": "directory dlt/sources requires .gitkeep when empty"
+    },
+    {
+      "requirement": "STRUCT-01",
+      "status": "PASS",
+      "reason": "directory docs requires .gitkeep when empty"
+    },
+    {
+      "requirement": "STRUCT-01",
+      "status": "PASS",
+      "reason": "nonempty file docs/architecture.md"
+    },
+    {
+      "requirement": "STRUCT-01",
+      "status": "PASS",
+      "reason": "nonempty file docs/data_dictionary.md"
+    },
+    {
+      "requirement": "STRUCT-01",
+      "status": "PASS",
+      "reason": "nonempty file docs/runbook.md"
+    },
+    {
+      "requirement": "STRUCT-01",
+      "status": "PASS",
+      "reason": "nonempty file project.yml"
+    },
+    {
+      "requirement": "STRUCT-01",
+      "status": "PASS",
+      "reason": "nonempty file requirements.lock"
+    },
+    {
+      "requirement": "STRUCT-01",
+      "status": "PASS",
+      "reason": "nonempty file requirements.txt"
+    },
+    {
+      "requirement": "STRUCT-01",
+      "status": "PASS",
+      "reason": "directory scripts requires .gitkeep when empty"
+    },
+    {
+      "requirement": "STRUCT-01",
+      "status": "PASS",
+      "reason": "directory tests/dags requires .gitkeep when empty"
+    },
+    {
+      "requirement": "STRUCT-01",
+      "status": "PASS",
+      "reason": "directory tests/integration requires .gitkeep when empty"
+    },
+    {
+      "requirement": "STRUCT-01",
+      "status": "PASS",
+      "reason": "directory tests/unit requires .gitkeep when empty"
+    },
+    {
+      "requirement": "STRUCT-01",
+      "status": "PASS",
+      "reason": "exclude non-DAG code using glob syntax"
+    },
+    {
+      "requirement": "STRUCT-02",
+      "status": "PASS",
+      "reason": "valid dlt configuration"
+    },
+    {
+      "requirement": "DEPS-01",
+      "status": "PASS",
+      "reason": "every dependency pinned with SHA-256 or empty runtime"
+    },
+    {
+      "requirement": "AUTH-01",
+      "status": "PASS",
+      "reason": "authorized project identity"
+    },
+    {
+      "requirement": "AUTH-01",
+      "status": "PASS",
+      "reason": "authorized repository"
+    },
+    {
+      "requirement": "AUTH-01",
+      "status": "PASS",
+      "reason": "authorized components"
+    },
+    {
+      "requirement": "AUTH-01",
+      "status": "PASS",
+      "reason": "authorized environment"
+    },
+    {
+      "requirement": "AUTH-01",
+      "status": "PASS",
+      "reason": "authorized connections"
+    },
+    {
+      "requirement": "AUTH-01",
+      "status": "PASS",
+      "reason": "authorized pools"
+    },
+    {
+      "requirement": "AUTH-01",
+      "status": "PASS",
+      "reason": "approved runtime binding"
+    },
+    {
+      "requirement": "AUTH-01",
+      "status": "PASS",
+      "reason": "state budget"
+    },
+    {
+      "requirement": "AUTH-01",
+      "status": "PASS",
+      "reason": "retention budget"
+    },
+    {
+      "requirement": "DEPS-01",
+      "status": "PASS",
+      "reason": "approved dependency lock hash"
+    },
+    {
+      "requirement": "EXEC-01",
+      "status": "PASS",
+      "reason": "portable runtime references: dags/ingestion/catalog.py"
+    },
+    {
+      "requirement": "EXEC-01",
+      "status": "PASS",
+      "reason": "portable runtime references: dags/ingestion/energy_conformance.py"
+    },
+    {
+      "requirement": "EXEC-01",
+      "status": "PASS",
+      "reason": "portable runtime references: dags/ingestion/eredes_originals.py"
+    },
+    {
+      "requirement": "EXEC-01",
+      "status": "PASS",
+      "reason": "portable runtime references: dags/ingestion/legacy_iot.py"
+    },
+    {
+      "requirement": "EXEC-01",
+      "status": "PASS",
+      "reason": "portable runtime references: dags/ingestion/recorder.py"
+    },
+    {
+      "requirement": "EXEC-01",
+      "status": "PASS",
+      "reason": "portable runtime references: dags/transformation/eredes_archive.py"
+    },
+    {
+      "requirement": "EXEC-01",
+      "status": "PASS",
+      "reason": "portable runtime references: dags/transformation/recorder.py"
+    },
+    {
+      "requirement": "CONN-01",
+      "status": "PASS",
+      "reason": "Every requested Connection has exactly one valid individual contract"
+    }
+  ],
+  "approvals": [
+    {
+      "kind": "access",
+      "id": "casa_inteligente_artifacts",
+      "request_sha256": "a3a9f0cf0675b6bb615d1794755138db67cb2416c25225d48737d7b1b3e11957",
+      "record": "policies/approvals/casa-inteligente/access/casa_inteligente_artifacts/a3a9f0cf0675b6bb615d1794755138db67cb2416c25225d48737d7b1b3e11957.json",
+      "administrative_decision": "approve",
+      "issue": 44
+    },
+    {
+      "kind": "access",
+      "id": "casa_inteligente_graph",
+      "request_sha256": "b98bd906770f182610e4c10bd812fef8d1f18c5a935765865b1ca42eb6c84cb9",
+      "record": "policies/approvals/casa-inteligente/access/casa_inteligente_graph/b98bd906770f182610e4c10bd812fef8d1f18c5a935765865b1ca42eb6c84cb9.json",
+      "administrative_decision": "approve",
+      "issue": 45
+    },
+    {
+      "kind": "access",
+      "id": "casa_inteligente_microsoft_login",
+      "request_sha256": "880e464c48b56dfd5d479089800bef312f88a50b7c241cb103e63f0d3e4aee2e",
+      "record": "policies/approvals/casa-inteligente/access/casa_inteligente_microsoft_login/880e464c48b56dfd5d479089800bef312f88a50b7c241cb103e63f0d3e4aee2e.json",
+      "administrative_decision": "approve",
+      "issue": 46
+    },
+    {
+      "kind": "access",
+      "id": "casa_inteligente_onedrive_auth",
+      "request_sha256": "2370225518b83be1fa83bfb1e6fa422c26857fa483c4fe385745987417bf2491",
+      "record": "policies/approvals/casa-inteligente/access/casa_inteligente_onedrive_auth/2370225518b83be1fa83bfb1e6fa422c26857fa483c4fe385745987417bf2491.json",
+      "administrative_decision": "approve",
+      "issue": 111
+    },
+    {
+      "kind": "access",
+      "id": "casa_inteligente_onedrive_download",
+      "request_sha256": "b9e057603bf6c7a36ce22ced114015a68ced1f06e61452065e19fa0b8d863420",
+      "record": "policies/approvals/casa-inteligente/access/casa_inteligente_onedrive_download/b9e057603bf6c7a36ce22ced114015a68ced1f06e61452065e19fa0b8d863420.json",
+      "administrative_decision": "approve",
+      "issue": 113
+    },
+    {
+      "kind": "access",
+      "id": "casa_inteligente_state",
+      "request_sha256": "4a29f311658b0180366308cdfbbb6fdb2a06fe1324d086be0b91e32806c5ee0d",
+      "record": "policies/approvals/casa-inteligente/access/casa_inteligente_state/4a29f311658b0180366308cdfbbb6fdb2a06fe1324d086be0b91e32806c5ee0d.json",
+      "administrative_decision": "approve",
+      "issue": 48
+    },
+    {
+      "kind": "connection",
+      "id": "casa_inteligente_eredes_dbt",
+      "request_sha256": "96d297d83e3d6b80dd75109a50cc1a74895d5625460da54334fedfaa8ee9e793",
+      "record": "policies/approvals/casa-inteligente/connection/casa_inteligente_eredes_dbt/96d297d83e3d6b80dd75109a50cc1a74895d5625460da54334fedfaa8ee9e793.json",
+      "administrative_decision": "approve",
+      "issue": 49
+    },
+    {
+      "kind": "connection",
+      "id": "casa_inteligente_eredes_raw",
+      "request_sha256": "15fcb6e642857ec704daa87419bc79808808f8cab3405e1aeee2e910d7407809",
+      "record": "policies/approvals/casa-inteligente/connection/casa_inteligente_eredes_raw/15fcb6e642857ec704daa87419bc79808808f8cab3405e1aeee2e910d7407809.json",
+      "administrative_decision": "approve",
+      "issue": 50
+    },
+    {
+      "kind": "connection",
+      "id": "casa_inteligente_legacy_iot_read",
+      "request_sha256": "f58db3f424147fc6f2e28eee25c745a6bbb616bf174c0d64ac491569619df3be",
+      "record": "policies/approvals/casa-inteligente/connection/casa_inteligente_legacy_iot_read/f58db3f424147fc6f2e28eee25c745a6bbb616bf174c0d64ac491569619df3be.json",
+      "administrative_decision": "approve",
+      "issue": 51
+    },
+    {
+      "kind": "connection",
+      "id": "casa_inteligente_postgres_dbt",
+      "request_sha256": "79d06e3cb0c015311a7c4fbed9b653ebd542fc4a9f14cf1137fb23a8b21f79be",
+      "record": "policies/approvals/casa-inteligente/connection/casa_inteligente_postgres_dbt/79d06e3cb0c015311a7c4fbed9b653ebd542fc4a9f14cf1137fb23a8b21f79be.json",
+      "administrative_decision": "approve",
+      "issue": 52
+    },
+    {
+      "kind": "connection",
+      "id": "casa_inteligente_postgres_raw",
+      "request_sha256": "e2bf6b0bdb499c037b2f44dec83ae830d7aeb6b851a5b52822a9dd7d2552c4bb",
+      "record": "policies/approvals/casa-inteligente/connection/casa_inteligente_postgres_raw/e2bf6b0bdb499c037b2f44dec83ae830d7aeb6b851a5b52822a9dd7d2552c4bb.json",
+      "administrative_decision": "approve",
+      "issue": 53
+    },
+    {
+      "kind": "connection",
+      "id": "casa_inteligente_recorder_read",
+      "request_sha256": "8eecf33fa2545dfe091573a49e6cb171abcb841e4549f66d857970fe7147f017",
+      "record": "policies/approvals/casa-inteligente/connection/casa_inteligente_recorder_read/8eecf33fa2545dfe091573a49e6cb171abcb841e4549f66d857970fe7147f017.json",
+      "administrative_decision": "approve",
+      "issue": 19
+    },
+    {
+      "kind": "connection",
+      "id": "casa_inteligente_test_dbt",
+      "request_sha256": "fdc8aad763611f73c68f2078d722cddaa450aed2afe2cfc3039bb7f801b1979c",
+      "record": "policies/approvals/casa-inteligente/connection/casa_inteligente_test_dbt/fdc8aad763611f73c68f2078d722cddaa450aed2afe2cfc3039bb7f801b1979c.json",
+      "administrative_decision": "approve",
+      "issue": 6
+    },
+    {
+      "kind": "connection",
+      "id": "casa_inteligente_test_raw",
+      "request_sha256": "85e0af24e10c2d0081006334282e5b77db101545cc7068429f7fb73132358087",
+      "record": "policies/approvals/casa-inteligente/connection/casa_inteligente_test_raw/85e0af24e10c2d0081006334282e5b77db101545cc7068429f7fb73132358087.json",
+      "administrative_decision": "approve",
+      "issue": 7
+    },
+    {
+      "kind": "resource",
+      "id": "casa_inteligente_dlt",
+      "request_sha256": "826ef3be13d0c697af7b8557894c2cf50aa82ee9fe3e2a0be98f2606dfcd7282",
+      "record": "policies/approvals/casa-inteligente/resource/casa_inteligente_dlt/826ef3be13d0c697af7b8557894c2cf50aa82ee9fe3e2a0be98f2606dfcd7282.json",
+      "administrative_decision": "approve",
+      "issue": 54
+    },
+    {
+      "kind": "resource",
+      "id": "casa_inteligente_worker",
+      "request_sha256": "8b3d37ce7f11c21b62f0469a76b7008f275cc04ecef949b5134b7924a0181e21",
+      "record": "policies/approvals/casa-inteligente/resource/casa_inteligente_worker/8b3d37ce7f11c21b62f0469a76b7008f275cc04ecef949b5134b7924a0181e21.json",
+      "administrative_decision": "approve",
+      "issue": 55
+    },
+    {
+      "kind": "runtime",
+      "id": "casa-inteligente-py312-v2",
+      "request_sha256": "8c804782e66fa508c31643420b817cbeb9200a0074647c99d869d940e77ca1a8",
+      "record": "policies/approvals/casa-inteligente/runtime/casa-inteligente-py312-v2/8c804782e66fa508c31643420b817cbeb9200a0074647c99d869d940e77ca1a8.json",
+      "administrative_decision": "approve",
+      "issue": 56
+    }
+  ],
+  "native_parse": {
+    "status": "PASS",
+    "dags": [
+      {
+        "dag_id": "casa-inteligente.energy.build_archive",
+        "fileloc": "/candidate/airflow/dags/transformation/eredes_archive.py",
+        "owners": "PedroMglo",
+        "is_paused": null,
+        "bundle_name": null,
+        "bundle_version": null
+      },
+      {
+        "dag_id": "casa-inteligente.energy.conformance",
+        "fileloc": "/candidate/airflow/dags/ingestion/energy_conformance.py",
+        "owners": "casa-inteligente",
+        "is_paused": null,
+        "bundle_name": null,
+        "bundle_version": null
+      },
+      {
+        "dag_id": "casa-inteligente.energy.ingest_originals",
+        "fileloc": "/candidate/airflow/dags/ingestion/eredes_originals.py",
+        "owners": "PedroMglo",
+        "is_paused": null,
+        "bundle_name": null,
+        "bundle_version": null
+      },
+      {
+        "dag_id": "casa-inteligente.iot.archive_legacy",
+        "fileloc": "/candidate/airflow/dags/ingestion/legacy_iot.py",
+        "owners": "PedroMglo",
+        "is_paused": null,
+        "bundle_name": null,
+        "bundle_version": null
+      },
+      {
+        "dag_id": "casa-inteligente.iot.build_legacy_models",
+        "fileloc": "/candidate/airflow/dags/transformation/recorder.py",
+        "owners": "PedroMglo",
+        "is_paused": null,
+        "bundle_name": null,
+        "bundle_version": null
+      },
+      {
+        "dag_id": "casa-inteligente.iot.build_models",
+        "fileloc": "/candidate/airflow/dags/transformation/recorder.py",
+        "owners": "PedroMglo",
+        "is_paused": null,
+        "bundle_name": null,
+        "bundle_version": null
+      },
+      {
+        "dag_id": "casa-inteligente.iot.build_native_models",
+        "fileloc": "/candidate/airflow/dags/transformation/recorder.py",
+        "owners": "PedroMglo",
+        "is_paused": null,
+        "bundle_name": null,
+        "bundle_version": null
+      },
+      {
+        "dag_id": "casa-inteligente.iot.ingest_catalog",
+        "fileloc": "/candidate/airflow/dags/ingestion/catalog.py",
+        "owners": "PedroMglo",
+        "is_paused": null,
+        "bundle_name": null,
+        "bundle_version": null
+      },
+      {
+        "dag_id": "casa-inteligente.iot.ingest_recorder",
+        "fileloc": "/candidate/airflow/dags/ingestion/recorder.py",
+        "owners": "PedroMglo",
+        "is_paused": null,
+        "bundle_name": null,
+        "bundle_version": null
+      },
+      {
+        "dag_id": "casa-inteligente.iot.reconcile_recorder",
+        "fileloc": "/candidate/airflow/dags/ingestion/recorder.py",
+        "owners": "PedroMglo",
+        "is_paused": null,
+        "bundle_name": null,
+        "bundle_version": null
+      }
+    ],
+    "import_errors": []
+  },
+  "runtime_functional": {
+    "python": "3.12.16 (main, Nov 26 2026, 19:48:03) [GCC 14.2.0]",
+    "environments": {
+      "airflow": {
+        "lock_sha256": "fcc4152933393ab92c4c48ca3b67a8d6a670d78f10579a2aaa158499439a6ffd",
+        "locked_packages": 184,
+        "pip_check": "No broken requirements found.",
+        "installed": {
+          "events": "0.5",
+          "flask-login": "0.6.3",
+          "a2wsgi": "1.10.11",
+          "adal": "1.2.7",
+          "adbc-driver-manager": "1.13.0",
+          "adbc-driver-postgresql": "1.13.0",
+          "adbc-driver-sqlite": "1.13.0",
+          "adlfs": "2026.8.0",
+          "aiobotocore": "3.10.0",
+          "aiofiles": "24.1.0",
+          "aiohappyeyeballs": "2.7.1",
+          "aiohttp": "3.14.5",
+          "aiohttp-cors": "0.8.1",
+          "aiohttp-retry": "2.9.1",
+          "aioitertools": "0.13.0",
+          "aiomysql": "0.3.2",
+          "aiosignal": "1.4.0",
+          "aiosmtplib": "5.1.3",
+          "aiosqlite": "0.22.1",
+          "alembic": "1.20.1",
+          "amqp": "5.4.2",
+          "annotated-doc": "0.0.7",
+          "annotated-types": "0.8.0",
+          "anyio": "4.16.0",
+          "apache-airflow": "3.4.1",
+          "apache-airflow-core": "3.4.1",
+          "apache-airflow-providers-amazon": "9.42.0",
+          "apache-airflow-providers-celery": "4.0.1",
+          "apache-airflow-providers-cncf-kubernetes": "12.0.0",
+          "apache-airflow-providers-common-compat": "1.23.1",
+          "apache-airflow-providers-common-io": "1.11.2",
+          "apache-airflow-providers-common-messaging": "2.2.0",
+          "apache-airflow-providers-common-sql": "3.2.0",
+          "apache-airflow-providers-docker": "4.6.1",
+          "apache-airflow-providers-elasticsearch": "6.10.0",
+          "apache-airflow-providers-fab": "3.12.0",
+          "apache-airflow-providers-ftp": "3.16.3",
+          "apache-airflow-providers-git": "1.1.0",
+          "apache-airflow-providers-google": "23.1.0",
+          "apache-airflow-providers-grpc": "3.10.1",
+          "apache-airflow-providers-hashicorp": "4.8.5",
+          "apache-airflow-providers-http": "6.4.1",
+          "apache-airflow-providers-microsoft-azure": "15.5.0",
+          "apache-airflow-providers-mysql": "6.8.1",
+          "apache-airflow-providers-odbc": "4.13.2",
+          "apache-airflow-providers-openlineage": "2.21.2",
+          "apache-airflow-providers-opensearch": "1.15.0",
+          "apache-airflow-providers-postgres": "7.1.2",
+          "apache-airflow-providers-redis": "4.7.1",
+          "apache-airflow-providers-sendgrid": "4.2.6",
+          "apache-airflow-providers-sftp": "7.0.0",
+          "apache-airflow-providers-slack": "9.11.1",
+          "apache-airflow-providers-smtp": "3.2.2",
+          "apache-airflow-providers-snowflake": "6.22.0",
+          "apache-airflow-providers-ssh": "7.0.3",
+          "apache-airflow-providers-standard": "1.22.1",
+          "apache-airflow-task-sdk": "1.4.1",
+          "apispec": "6.10.1",
+          "argcomplete": "3.8.0",
+          "arrow": "1.4.0",
+          "asgiref": "3.13.0",
+          "asn1crypto": "1.5.1",
+          "asyncmy": "0.2.18",
+          "asyncpg": "0.32.0",
+          "asyncssh": "2.24.2",
+          "attrs": "26.1.0",
+          "authlib": "1.9.11",
+          "azure-ai-projects": "2.11.0",
+          "azure-batch": "16.0.0",
+          "azure-common": "1.1.28",
+          "azure-core": "1.41.0",
+          "azure-cosmos": "4.17.1",
+          "azure-datalake-store": "1.0.1",
+          "azure-identity": "1.27.1",
+          "azure-keyvault-secrets": "4.12.0",
+          "azure-kusto-data": "6.0.6",
+          "azure-mgmt-compute": "39.0.0",
+          "azure-mgmt-containerinstance": "11.0.0",
+          "azure-mgmt-containerregistry": "16.0.0",
+          "azure-mgmt-core": "1.6.0",
+          "azure-mgmt-cosmosdb": "10.1.0",
+          "azure-mgmt-datafactory": "10.0.0",
+          "azure-mgmt-datalake-nspkg": "3.0.1",
+          "azure-mgmt-datalake-store": "0.5.0",
+          "azure-mgmt-nspkg": "3.0.2",
+          "azure-mgmt-resource": "26.0.0",
+          "azure-mgmt-storage": "25.3.0",
+          "azure-nspkg": "3.0.2",
+          "azure-search-documents": "12.1.0",
+          "azure-servicebus": "7.15.0",
+          "azure-storage-blob": "12.31.1",
+          "azure-storage-file-datalake": "12.26.1",
+          "azure-storage-file-share": "12.27.1",
+          "azure-synapse-artifacts": "0.22.0",
+          "azure-synapse-spark": "0.7.0",
+          "babel": "2.19.0",
+          "bcrypt": "5.1.0",
+          "beautifulsoup4": "4.15.0",
+          "billiard": "4.3.2",
+          "blinker": "1.9.0",
+          "boto3": "1.43.117",
+          "botocore": "1.43.117",
+          "cachelib": "0.17.2",
+          "cachetools": "8.0.5",
+          "cadwyn": "9.1.0",
+          "cadwyn-core": "9.1.0",
+          "cattrs": "26.2.1",
+          "celery": "5.6.3",
+          "certifi": "2026.11.20",
+          "cffi": "2.1.1",
+          "chardet": "7.7.0",
+          "charset-normalizer": "3.5.3",
+          "click": "8.5.1",
+          "click-didyoumean": "0.3.1",
+          "click-plugins": "1.1.1.2",
+          "click-repl": "0.4.1",
+          "cloudpickle": "3.1.1",
+          "colorama": "0.4.6",
+          "colorful": "0.5.8",
+          "colorlog": "6.12.0",
+          "cron-descriptor": "2.3.12",
+          "croniter": "7.0.0",
+          "cryptography": "50.0.2",
+          "db-dtypes": "1.9.0",
+          "decorator": "5.3.2",
+          "deprecated": "3.0.1",
+          "dill": "0.4.1",
+          "distlib": "0.4.4",
+          "distro": "1.9.0",
+          "dnspython": "2.9.2",
+          "docker": "7.2.0",
+          "docstring-parser": "0.18.0",
+          "durationpy": "0.12",
+          "elastic-transport": "9.4.3",
+          "elasticsearch": "9.5.1",
+          "email-validator": "2.4.0",
+          "eventlet": "0.41.4",
+          "fastapi": "0.165.2",
+          "fastapi-cli": "0.0.34",
+          "filelock": "4.3.3",
+          "flask": "3.1.3",
+          "flask-appbuilder": "5.2.2",
+          "flask-babel": "4.0.0",
+          "flask-jwt-extended": "4.7.4",
+          "flask-limiter": "4.1.1",
+          "flask-session": "0.8.0",
+          "flask-sqlalchemy": "3.1.1",
+          "flask-wtf": "1.3.0",
+          "flower": "2.2.0",
+          "frozenlist": "1.8.0",
+          "fsspec": "2026.9.0",
+          "gcloud-aio-auth": "5.6.1",
+          "gcloud-aio-bigquery": "7.3.1",
+          "gcloud-aio-storage": "9.6.5",
+          "gcsfs": "2026.10.1",
+          "gevent": "26.9.0",
+          "gitdb": "4.0.12",
+          "gitpython": "3.2.1",
+          "google-ads": "35.1.0",
+          "google-analytics-admin": "0.30.2",
+          "google-api-core": "2.45.0",
+          "google-api-python-client": "2.203.0",
+          "google-auth": "2.63.3",
+          "google-auth-httplib2": "0.4.4",
+          "google-auth-oauthlib": "1.5.0",
+          "google-cloud-aiplatform": "2.11.0",
+          "google-cloud-alloydb": "0.11.4",
+          "google-cloud-appengine-logging": "1.11.0",
+          "google-cloud-audit-log": "0.6.3",
+          "google-cloud-batch": "0.22.6",
+          "google-cloud-bigquery": "3.47.1",
+          "google-cloud-bigquery-datatransfer": "3.24.0",
+          "google-cloud-bigquery-storage": "2.44.0",
+          "google-cloud-bigtable": "2.51.1",
+          "google-cloud-build": "3.43.0",
+          "google-cloud-compute": "1.59.0",
+          "google-cloud-container": "2.67.0",
+          "google-cloud-core": "2.8.0",
+          "google-cloud-dataflow-client": "0.14.1",
+          "google-cloud-dataform": "0.11.6",
+          "google-cloud-dataplex": "2.22.0",
+          "google-cloud-dataproc": "5.33.0",
+          "google-cloud-dataproc-metastore": "1.24.0",
+          "google-cloud-dlp": "3.40.0",
+          "google-cloud-kms": "3.19.0",
+          "google-cloud-language": "2.22.0",
+          "google-cloud-logging": "3.17.2",
+          "google-cloud-managedkafka": "0.4.2",
+          "google-cloud-memcache": "1.17.0",
+          "google-cloud-monitoring": "2.32.0",
+          "google-cloud-orchestration-airflow": "1.23.0",
+          "google-cloud-os-login": "2.23.0",
+          "google-cloud-pubsub": "2.44.0",
+          "google-cloud-redis": "2.23.0",
+          "google-cloud-resource-manager": "1.19.0",
+          "google-cloud-run": "0.16.3",
+          "google-cloud-secret-manager": "2.33.0",
+          "google-cloud-spanner": "3.72.2",
+          "google-cloud-speech": "2.41.0",
+          "google-cloud-storage": "3.17.3",
+          "google-cloud-storage-control": "1.17.0",
+          "google-cloud-storage-transfer": "1.22.0",
+          "google-cloud-tasks": "2.26.0",
+          "google-cloud-texttospeech": "2.38.0",
+          "google-cloud-translate": "3.28.0",
+          "google-cloud-videointelligence": "2.21.0",
+          "google-cloud-vision": "3.16.0",
+          "google-cloud-workflows": "1.24.0",
+          "google-crc32c": "1.9.1",
+          "google-genai": "2.34.0",
+          "google-resumable-media": "2.11.0",
+          "googleapis-common-protos": "1.76.0",
+          "graphviz": "0.21",
+          "greenback": "1.3.0",
+          "greenlet": "3.5.6",
+          "grpc-google-iam-v1": "0.14.6",
+          "grpc-interceptor": "0.15.4",
+          "grpcio": "1.86.0",
+          "grpcio-status": "1.86.0",
+          "h11": "0.16.0",
+          "h2": "4.4.1",
+          "hpack": "4.2.0",
+          "httpcore": "1.0.9",
+          "httpcore2": "2.18.0",
+          "httplib2": "0.32.1",
+          "httptools": "0.9.0",
+          "httpx": "0.28.1",
+          "httpx2": "2.18.0",
+          "humanize": "4.17.0",
+          "hvac": "2.4.0",
+          "hyperframe": "6.1.0",
+          "idna": "3.21",
+          "ijson": "3.6.0",
+          "immutabledict": "4.3.1",
+          "importlib-metadata": "10.2.0",
+          "inflection": "0.6.1",
+          "invoke": "3.0.3",
+          "isodate": "0.7.2",
+          "isoduration": "20.11.0",
+          "itsdangerous": "2.2.0",
+          "jinja2": "3.1.6",
+          "jiter": "0.19.0",
+          "jmespath": "1.1.0",
+          "joblib": "1.6.0",
+          "joserfc": "1.8.0",
+          "jsonpath-ng": "1.17.0",
+          "jsonschema": "4.26.0",
+          "jsonschema-specifications": "2025.9.1",
+          "kombu": "5.6.2",
+          "kubernetes": "37.0.3",
+          "kubernetes-asyncio": "36.1.0",
+          "lazy-importer": "0.1.0",
+          "lazy-object-proxy": "1.13.0",
+          "libcst": "1.9.0",
+          "limits": "5.8.0",
+          "linkify-it-py": "2.2.0",
+          "lockfile": "0.12.2",
+          "looker-sdk": "26.24.0",
+          "lxml": "6.2.1",
+          "mako": "1.4.3",
+          "markdown-it-py": "4.3.0",
+          "markupsafe": "3.0.4",
+          "marshmallow": "4.4.0",
+          "marshmallow-sqlalchemy": "1.6.0",
+          "mdurl": "0.1.2",
+          "methodtools": "0.4.7",
+          "microsoft-kiota-abstractions": "1.19.0",
+          "microsoft-kiota-authentication-azure": "1.19.0",
+          "microsoft-kiota-http": "1.12.3",
+          "microsoft-kiota-serialization-json": "1.19.0",
+          "microsoft-kiota-serialization-text": "1.19.0",
+          "mmh3": "5.3.2",
+          "more-itertools": "11.2.1",
+          "msal": "1.39.0",
+          "msal-extensions": "1.3.1",
+          "msgpack": "1.2.4",
+          "msgraph-core": "1.5.1",
+          "msgraphfs": "0.5",
+          "msgspec": "0.22.0",
+          "msrest": "0.7.1",
+          "msrestazure": "0.6.4.post1",
+          "multidict": "7.2.1",
+          "mysql-connector-python": "26.10.0",
+          "mysqlclient": "2.3.2",
+          "narwhals": "2.30.0",
+          "natsort": "8.4.0",
+          "numpy": "2.5.5",
+          "oauthlib": "4.0.1",
+          "openai": "3.65.0",
+          "opencensus": "0.11.4",
+          "opencensus-context": "0.1.3",
+          "openlineage-integration-common": "1.55.0",
+          "openlineage-python": "1.55.0",
+          "openlineage-sql": "1.55.0",
+          "opensearch-protobufs": "1.2.0",
+          "opensearch-py": "3.2.0",
+          "opentelemetry-api": "1.46.1",
+          "opentelemetry-exporter-http-transport": "0.67b1",
+          "opentelemetry-exporter-otlp": "1.46.1",
+          "opentelemetry-exporter-otlp-common": "0.67b1",
+          "opentelemetry-exporter-otlp-proto-common": "1.46.1",
+          "opentelemetry-exporter-otlp-proto-grpc": "1.46.1",
+          "opentelemetry-exporter-otlp-proto-http": "1.46.1",
+          "opentelemetry-exporter-prometheus": "0.67b1",
+          "opentelemetry-proto": "1.46.1",
+          "opentelemetry-resourcedetector-gcp": "1.14.0",
+          "opentelemetry-sdk": "1.46.1",
+          "opentelemetry-semantic-conventions": "0.67b1",
+          "ordered-set": "4.1.0",
+          "outcome": "1.3.0.post0",
+          "packaging": "26.4",
+          "pandas": "3.1.2",
+          "pandas-gbq": "0.35.5",
+          "paramiko": "5.1.0",
+          "pathlib-abc": "0.5.2",
+          "pathspec": "1.1.1",
+          "pendulum": "3.3.0",
+          "pip": "26.3",
+          "platformdirs": "4.14.9",
+          "pluggy": "1.7.0",
+          "prison": "0.2.1",
+          "prometheus-client": "0.26.0",
+          "prompt-toolkit": "3.0.53",
+          "propcache": "0.5.4",
+          "proto-plus": "1.29.0",
+          "protobuf": "6.33.6",
+          "psutil": "7.2.2",
+          "psycopg": "3.3.9",
+          "psycopg2-binary": "2.9.13",
+          "psycopg-binary": "3.3.9",
+          "py-spy": "0.4.4",
+          "pyarrow": "25.0.1",
+          "pyasn1": "0.6.5",
+          "pyasn1-modules": "0.4.2",
+          "pyathena": "4.4.0",
+          "pycparser": "3.12",
+          "pydantic": "2.14.4",
+          "pydantic-core": "2.50.5",
+          "pydantic-extra-types": "2.11.1",
+          "pydantic-settings": "2.16.4",
+          "pydata-google-auth": "1.9.1",
+          "pygments": "2.21.0",
+          "pygtrie": "2.6.2",
+          "pyjwt": "2.15.1",
+          "pymysql": "1.2.4",
+          "pynacl": "1.6.2",
+          "pyodbc": "5.5.0",
+          "pyopenssl": "26.5.1",
+          "pyparsing": "3.3.3",
+          "python-daemon": "3.1.2",
+          "python-dateutil": "2.9.0.post0",
+          "python-discovery": "1.9.10",
+          "python-dotenv": "1.2.4",
+          "python-http-client": "3.3.7",
+          "python-ldap": "3.4.8",
+          "python-multipart": "0.0.34",
+          "python-slugify": "9.2.0",
+          "pytz": "2026.6",
+          "pyyaml": "6.0.4",
+          "ray": "2.61.0",
+          "redis": "6.4.0",
+          "redshift-connector": "2.2.0",
+          "referencing": "0.37.0",
+          "requests": "2.34.2",
+          "requests-oauthlib": "2.0.0",
+          "requests-toolbelt": "1.0.0",
+          "rich": "15.0.0",
+          "rich-argparse": "1.8.0",
+          "rich-toolkit": "0.20.6",
+          "rpds-py": "2026.9.1",
+          "ruamel.yaml": "0.19.1",
+          "s3transfer": "0.19.3",
+          "sagemaker-studio": "1.0.28",
+          "scikit-learn": "1.9.1",
+          "scipy": "1.18.1",
+          "scramp": "1.4.18",
+          "sendgrid": "6.12.5",
+          "setproctitle": "1.3.8",
+          "setuptools": "84.2.1",
+          "shellingham": "1.5.4",
+          "six": "1.17.0",
+          "slack-sdk": "3.49.0",
+          "smart-open": "10.0.3",
+          "smmap": "5.0.3",
+          "sniffio": "1.3.1",
+          "snowflake-connector-python": "4.8.1",
+          "snowflake-snowpark-python": "1.59.0",
+          "snowflake-sqlalchemy": "1.11.1",
+          "sortedcontainers": "2.4.0",
+          "soupsieve": "4.1.4",
+          "sqlalchemy": "2.0.59",
+          "sqlalchemy-bigquery": "1.19.0",
+          "sqlalchemy-spanner": "1.21.1",
+          "sqlalchemy-utils": "0.43.0",
+          "sqlparse": "0.6.1",
+          "starlette": "1.10.0",
+          "statsd": "4.0.1",
+          "std-uritemplate": "2.0.13",
+          "structlog": "26.1.0",
+          "svcs": "26.2.0",
+          "tabulate": "0.10.0",
+          "tenacity": "9.1.4",
+          "termcolor": "3.4.0",
+          "text-unidecode": "1.3",
+          "threadpoolctl": "3.8.0",
+          "tomlkit": "0.15.3",
+          "tornado": "6.6.2",
+          "tqdm": "4.70.1",
+          "truststore": "0.10.5",
+          "typer": "0.29.3",
+          "typing-extensions": "4.16.0",
+          "typing-inspection": "0.4.5",
+          "tzdata": "2026.6",
+          "tzlocal": "5.4.5",
+          "universal-pathlib": "0.3.11",
+          "uritemplate": "4.2.0",
+          "urllib3": "2.8.0",
+          "uuid6": "2025.0.1",
+          "uv": "0.13.13",
+          "uvicorn": "0.55.0",
+          "uvloop": "0.23.0",
+          "vine": "5.1.0",
+          "virtualenv": "21.16.0",
+          "watchfiles": "1.3.0",
+          "watchtower": "3.4.0",
+          "wcwidth": "0.9.6",
+          "websocket-client": "1.9.0",
+          "websockets": "17.4",
+          "werkzeug": "3.1.9",
+          "wheel": "0.48.0",
+          "wirerope": "1.0.0",
+          "wrapt": "2.5.2",
+          "wtforms": "3.3.2",
+          "yarl": "1.25.1",
+          "zipp": "4.1.2",
+          "zope.event": "6.2",
+          "zope.interface": "8.7"
+        }
+      },
+      "dbt": {
+        "lock_sha256": "c57ed39c1db9224e9874e6bc56a6c8d1915faa6f079bc0eef49e8cc5c8270933",
+        "locked_packages": 70,
+        "pip_check": "No broken requirements found.",
+        "installed": {
+          "pip": "26.3.1",
+          "agate": "1.9.1",
+          "annotated-types": "0.8.0",
+          "anyio": "4.16.0",
+          "attrs": "26.1.0",
+          "babel": "2.19.0",
+          "certifi": "2026.11.20",
+          "charset-normalizer": "3.5.3",
+          "click": "8.5.1",
+          "colorama": "0.4.6",
+          "daff": "1.4.2",
+          "dbt-adapters": "1.25.0",
+          "dbt-common": "1.39.0",
+          "dbt-core": "1.12.8",
+          "dbt-core-experimental-parser": "2.0.15",
+          "dbt-extractor": "0.6.0",
+          "dbt-postgres": "1.11.0",
+          "dbt-protos": "1.0.615",
+          "deepdiff": "8.6.2",
+          "h11": "0.16.0",
+          "httpcore2": "2.18.1",
+          "httpx2": "2.18.1",
+          "idna": "3.22",
+          "importlib-metadata": "10.2.0",
+          "isodate": "0.7.2",
+          "jinja2": "3.1.6",
+          "jsonschema": "4.26.0",
+          "jsonschema-specifications": "2025.9.1",
+          "lazy-importer": "0.1.0",
+          "leather": "0.4.1",
+          "markupsafe": "3.0.4",
+          "mashumaro": "3.17",
+          "metricflow": "0.214.0",
+          "more-itertools": "10.8.0",
+          "msgpack": "1.2.4",
+          "networkx": "3.7",
+          "openlineage-dbt": "1.55.0",
+          "openlineage-integration-common": "1.55.0",
+          "openlineage-python": "1.55.0",
+          "openlineage-sql": "1.56.0",
+          "opentelemetry-api": "1.46.1",
+          "orderly-set": "5.5.0",
+          "packaging": "26.4",
+          "parsedatetime": "2.6",
+          "pathspec": "1.0.4",
+          "protobuf": "6.33.6",
+          "psycopg2-binary": "2.9.13",
+          "pydantic": "2.14.4",
+          "pydantic-core": "2.50.5",
+          "python-dateutil": "2.9.0.post0",
+          "python-dotenv": "1.2.4",
+          "python-slugify": "9.2.1",
+          "pytimeparse": "1.1.10",
+          "pytz": "2026.6",
+          "pyyaml": "6.0.4",
+          "rapidfuzz": "3.14.7",
+          "referencing": "0.37.0",
+          "requests": "2.34.2",
+          "rpds-py": "2026.9.1",
+          "six": "1.17.0",
+          "snowplow-tracker": "1.1.0",
+          "sqlglot": "30.40.0",
+          "sqlparse": "0.6.1",
+          "tabulate": "0.10.0",
+          "text-unidecode": "1.3",
+          "tqdm": "4.70.1",
+          "truststore": "0.10.5",
+          "typing-extensions": "4.16.0",
+          "typing-inspection": "0.4.5",
+          "urllib3": "2.8.0",
+          "zipp": "4.1.2"
+        }
+      },
+      "dlt": {
+        "lock_sha256": "c5c4b68adad785a33ef8dba06bdae081bea00c0666f87a4dc7498bbb74bfdb4c",
+        "locked_packages": 48,
+        "pip_check": "No broken requirements found.",
+        "installed": {
+          "pip": "26.3.1",
+          "greenlet": "3.5.6",
+          "sqlalchemy": "2.0.59",
+          "tapo": "0.13.0",
+          "anyio": "4.16.0",
+          "attrs": "26.1.0",
+          "certifi": "2026.11.20",
+          "charset-normalizer": "3.5.3",
+          "click": "8.5.1",
+          "croniter": "7.0.0",
+          "dlt": "1.33.0",
+          "fsspec": "2026.9.0",
+          "gitdb": "4.0.12",
+          "gitpython": "3.2.1",
+          "giturlparse": "0.17.0",
+          "h11": "0.16.0",
+          "httpcore2": "2.18.1",
+          "httpx2": "2.18.1",
+          "humanize": "4.17.0",
+          "idna": "3.22",
+          "jsonpath-ng": "1.17.0",
+          "markdown-it-py": "4.3.0",
+          "mdurl": "0.1.2",
+          "openlineage-python": "1.55.0",
+          "orjson": "3.13.0",
+          "packaging": "26.4",
+          "pathvalidate": "3.3.1",
+          "pendulum": "3.3.0",
+          "pluggy": "1.7.0",
+          "psycopg2-binary": "2.9.13",
+          "pygments": "2.21.0",
+          "python-dateutil": "4.0.0",
+          "pytz": "2026.6",
+          "pyyaml": "6.0.4",
+          "requests": "2.34.2",
+          "requirements-parser": "0.13.1",
+          "rich": "15.0.0",
+          "rich-argparse": "1.8.0",
+          "semver": "3.2.1",
+          "setuptools": "84.2.1",
+          "simplejson": "4.3.0",
+          "smmap": "5.0.3",
+          "sqlglot": "30.40.0",
+          "tenacity": "9.2.1",
+          "tomlkit": "0.15.3",
+          "truststore": "0.10.5",
+          "typing-extensions": "4.16.0",
+          "tzdata": "2026.6",
+          "urllib3": "2.8.0"
+        }
+      }
+    },
+    "dlt_synthetic": {
+      "backend": "simplejson",
+      "initial_load": true,
+      "incremental_load": true,
+      "same_window_no_load": true
+    },
+    "dbt_synthetic": {
+      "parse": "PASS",
+      "database_contacted": false,
+      "models": 1
+    }
+  },
+  "python_audits": {
+    "airflow": {
+      "packages": 437,
+      "findings": [],
+      "report_sha256": "ffbc01b7312c1e42cf80d3e8072afffbf547cdc20c4aa8f0f25299cc9ca1fa40"
+    },
+    "dbt": {
+      "packages": 71,
+      "findings": [],
+      "report_sha256": "f7d12026769f594a28ac3a2878ea485f3028574d603364edc18fc65942c044e6"
+    },
+    "dlt": {
+      "packages": 49,
+      "findings": [
+        {
+          "name": "orjson",
+          "version": "3.13.0",
+          "advisory_ids": [
+            "PYSEC-2026-4403",
+            "PYSEC-2026-4404",
+            "PYSEC-2026-4405",
+            "PYSEC-2026-4406"
+          ],
+          "fixed_versions": []
+        }
+      ],
+      "report_sha256": "4a08bd1ac20af746903a5705267dc4680e9af8d8ec7329fec8c5980ed2c5a661"
+    }
+  },
+  "image_audit": {
+    "tool": "grype",
+    "version": "0.122.1",
+    "db": {
+      "schemaVersion": "v6.1.10",
+      "from": "https://grype.anchore.io/databases/v6/vulnerability-db_v6.1.10_2026-12-13T00:25:47Z_1797142944.tar.zst?checksum=sha256%3A310ac765ff213df4ecf3cdde5c5faf52cd177e960e939fd4c8612323b791e419",
+      "built": "2026-12-13T06:22:24Z",
+      "valid": true
+    },
+    "raw_report_sha256": "781dafd8ae6dc74713d3c9037eb884dbc37094139892910b61505a62705810ea",
+    "matches": [
+      {
+        "name": "github.com/andybalholm/brotli",
+        "version": "v1.2.2",
+        "type": "go-module",
+        "purl": "pkg:golang/github.com/andybalholm/brotli@v1.2.2",
+        "advisory_id": "GO-2026-6888",
+        "severity": "Critical",
+        "fix": {
+          "versions": [
+            "1.2.7"
+          ],
+          "state": "fixed",
+          "available": [
+            {
+              "version": "1.2.7",
+              "date": "2026-10-23",
+              "kind": "release"
+            }
+          ]
+        },
+        "locations": [
+          "/opt/airflow/runtimes/casa-inteligente-tools/rclone"
+        ]
+      },
+      {
+        "name": "jackson-databind",
+        "version": "2.18.8",
+        "type": "java-archive",
+        "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.18.8",
+        "advisory_id": "GHSA-q4xh-88c3-wmh7",
+        "severity": "High",
+        "fix": {
+          "versions": [
+            "2.18.10"
+          ],
+          "state": "fixed",
+          "available": [
+            {
+              "version": "2.18.10",
+              "date": "2026-09-29",
+              "kind": "first-observed"
+            }
+          ]
+        },
+        "locations": [
+          "/home/airflow/.local/lib/python3.12/site-packages/ray/jars/ray_dist.jar"
+        ]
+      },
+      {
+        "name": "jackson-core",
+        "version": "2.18.8",
+        "type": "java-archive",
+        "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.18.8",
+        "advisory_id": "GHSA-p6pp-m3f8-5c89",
+        "severity": "High",
+        "fix": {
+          "versions": [
+            "2.18.11"
+          ],
+          "state": "fixed",
+          "available": [
+            {
+              "version": "2.18.11",
+              "date": "2026-10-01",
+              "kind": "first-observed"
+            }
+          ]
+        },
+        "locations": [
+          "/home/airflow/.local/lib/python3.12/site-packages/ray/jars/ray_dist.jar"
+        ]
+      },
+      {
+        "name": "github.com/klauspost/compress",
+        "version": "v1.19.2",
+        "type": "go-module",
+        "purl": "pkg:golang/github.com/klauspost/compress@v1.19.2",
+        "advisory_id": "GHSA-fpmh-frq8-7rj8",
+        "severity": "High",
+        "fix": {
+          "versions": [
+            "1.20.2"
+          ],
+          "state": "fixed",
+          "available": [
+            {
+              "version": "1.20.2",
+              "date": "2026-12-11",
+              "kind": "first-observed"
+            }
+          ]
+        },
+        "locations": [
+          "/opt/airflow/runtimes/casa-inteligente-tools/rclone"
+        ]
+      },
+      {
+        "name": "rsa",
+        "version": "0.9.10",
+        "type": "rust-crate",
+        "purl": "pkg:cargo/rsa@0.9.10",
+        "advisory_id": "GHSA-c38w-74pg-36hr",
+        "severity": "Medium",
+        "fix": {
+          "versions": [
+            "0.10.0"
+          ],
+          "state": "fixed",
+          "available": [
+            {
+              "version": "0.10.0",
+              "date": "2026-12-05",
+              "kind": "first-observed"
+            }
+          ]
+        },
+        "locations": [
+          "/home/airflow/.local/bin/uvx"
+        ]
+      },
+      {
+        "name": "rsa",
+        "version": "0.9.10",
+        "type": "rust-crate",
+        "purl": "pkg:cargo/rsa@0.9.10",
+        "advisory_id": "GHSA-c38w-74pg-36hr",
+        "severity": "Medium",
+        "fix": {
+          "versions": [
+            "0.10.0"
+          ],
+          "state": "fixed",
+          "available": [
+            {
+              "version": "0.10.0",
+              "date": "2026-12-05",
+              "kind": "first-observed"
+            }
+          ]
+        },
+        "locations": [
+          "/home/airflow/.local/bin/uv"
+        ]
+      },
+      {
+        "name": "jackson-core",
+        "version": "2.18.8",
+        "type": "java-archive",
+        "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.18.8",
+        "advisory_id": "GHSA-7hhh-6rmp-j9qf",
+        "severity": "High",
+        "fix": {
+          "versions": [
+            "2.18.11"
+          ],
+          "state": "fixed",
+          "available": [
+            {
+              "version": "2.18.11",
+              "date": "2026-10-01",
+              "kind": "first-observed"
+            }
+          ]
+        },
+        "locations": [
+          "/home/airflow/.local/lib/python3.12/site-packages/ray/jars/ray_dist.jar"
+        ]
+      },
+      {
+        "name": "jackson-databind",
+        "version": "2.18.8",
+        "type": "java-archive",
+        "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.18.8",
+        "advisory_id": "GHSA-gx83-3vf8-gh7j",
+        "severity": "Medium",
+        "fix": {
+          "versions": [
+            "2.18.10"
+          ],
+          "state": "fixed",
+          "available": [
+            {
+              "version": "2.18.10",
+              "date": "2026-09-29",
+              "kind": "first-observed"
+            }
+          ]
+        },
+        "locations": [
+          "/home/airflow/.local/lib/python3.12/site-packages/ray/jars/ray_dist.jar"
+        ]
+      },
+      {
+        "name": "jackson-databind",
+        "version": "2.18.8",
+        "type": "java-archive",
+        "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.18.8",
+        "advisory_id": "GHSA-cxp5-3px4-pw24",
+        "severity": "High",
+        "fix": {
+          "versions": [
+            "2.18.11"
+          ],
+          "state": "fixed",
+          "available": [
+            {
+              "version": "2.18.11",
+              "date": "2026-09-30",
+              "kind": "first-observed"
+            }
+          ]
+        },
+        "locations": [
+          "/home/airflow/.local/lib/python3.12/site-packages/ray/jars/ray_dist.jar"
+        ]
+      },
+      {
+        "name": "jackson-databind",
+        "version": "2.18.8",
+        "type": "java-archive",
+        "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.18.8",
+        "advisory_id": "GHSA-wv8q-qhhj-9h54",
+        "severity": "High",
+        "fix": {
+          "versions": [
+            "2.18.11"
+          ],
+          "state": "fixed",
+          "available": [
+            {
+              "version": "2.18.11",
+              "date": "2026-09-30",
+              "kind": "first-observed"
+            }
+          ]
+        },
+        "locations": [
+          "/home/airflow/.local/lib/python3.12/site-packages/ray/jars/ray_dist.jar"
+        ]
+      },
+      {
+        "name": "golang.org/x/net",
+        "version": "v0.60.0",
+        "type": "go-module",
+        "purl": "pkg:golang/golang.org/x/net@v0.60.0",
+        "advisory_id": "GO-2026-6860",
+        "severity": "High",
+        "fix": {
+          "versions": [
+            "0.62.0"
+          ],
+          "state": "fixed",
+          "available": [
+            {
+              "version": "0.62.0",
+              "date": "2026-10-27",
+              "kind": "advisory"
+            }
+          ]
+        },
+        "locations": [
+          "/opt/airflow/runtimes/casa-inteligente-tools/rclone"
+        ]
+      },
+      {
+        "name": "guava",
+        "version": "32.0.1-jre",
+        "type": "java-archive",
+        "purl": "pkg:maven/com.google.guava/guava@32.0.1-jre",
+        "advisory_id": "GHSA-xxph-c9ww-hj94",
+        "severity": "High",
+        "fix": {
+          "versions": [
+            "33.7.2-android"
+          ],
+          "state": "fixed",
+          "available": [
+            {
+              "version": "33.7.2-android",
+              "date": "2026-12-02",
+              "kind": "first-observed"
+            }
+          ]
+        },
+        "locations": [
+          "/home/airflow/.local/lib/python3.12/site-packages/ray/jars/ray_dist.jar"
+        ]
+      },
+      {
+        "name": "log4j-api",
+        "version": "2.25.4",
+        "type": "java-archive",
+        "purl": "pkg:maven/org.apache.logging.log4j/log4j-api@2.25.4",
+        "advisory_id": "GHSA-qv9r-c865-cp47",
+        "severity": "Medium",
+        "fix": {
+          "versions": [
+            "2.25.5"
+          ],
+          "state": "fixed",
+          "available": [
+            {
+              "version": "2.25.5",
+              "date": "2026-08-14",
+              "kind": "first-observed"
+            }
+          ]
+        },
+        "locations": [
+          "/home/airflow/.local/lib/python3.12/site-packages/ray/jars/ray_dist.jar"
+        ]
+      },
+      {
+        "name": "jackson-databind",
+        "version": "2.18.8",
+        "type": "java-archive",
+        "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.18.8",
+        "advisory_id": "GHSA-wjgm-6hv5-3cvf",
+        "severity": "Medium",
+        "fix": {
+          "versions": [
+            "2.18.10"
+          ],
+          "state": "fixed",
+          "available": [
+            {
+              "version": "2.18.10",
+              "date": "2026-09-29",
+              "kind": "first-observed"
+            }
+          ]
+        },
+        "locations": [
+          "/home/airflow/.local/lib/python3.12/site-packages/ray/jars/ray_dist.jar"
+        ]
+      },
+      {
+        "name": "stdlib",
+        "version": "go1.26.9",
+        "type": "go-module",
+        "purl": "pkg:golang/stdlib@1.26.9",
+        "advisory_id": "GO-2026-6809",
+        "severity": "Medium",
+        "fix": {
+          "versions": [
+            "1.26.10",
+            "1.27.3"
+          ],
+          "state": "fixed",
+          "available": [
+            {
+              "version": "1.26.10",
+              "date": "2026-10-20",
+              "kind": "release"
+            },
+            {
+              "version": "1.27.3",
+              "date": "2026-10-20",
+              "kind": "release"
+            }
+          ]
+        },
+        "locations": [
+          "/opt/airflow/runtimes/casa-inteligente-tools/rclone"
+        ]
+      },
+      {
+        "name": "go.opentelemetry.io/otel/trace",
+        "version": "v1.45.0",
+        "type": "go-module",
+        "purl": "pkg:golang/go.opentelemetry.io/otel/trace@v1.45.0",
+        "advisory_id": "GHSA-q7gw-24fr-5p69",
+        "severity": "Medium",
+        "fix": {
+          "versions": [
+            "1.47.0"
+          ],
+          "state": "fixed",
+          "available": [
+            {
+              "version": "1.47.0",
+              "date": "2026-11-14",
+              "kind": "first-observed"
+            }
+          ]
+        },
+        "locations": [
+          "/opt/airflow/runtimes/casa-inteligente-tools/rclone"
+        ]
+      },
+      {
+        "name": "stdlib",
+        "version": "go1.26.9",
+        "type": "go-module",
+        "purl": "pkg:golang/stdlib@1.26.9",
+        "advisory_id": "GO-2026-6859",
+        "severity": "Medium",
+        "fix": {
+          "versions": [
+            "1.26.11",
+            "1.27.4"
+          ],
+          "state": "fixed",
+          "available": [
+            {
+              "version": "1.26.11",
+              "date": "2026-11-10",
+              "kind": "release"
+            },
+            {
+              "version": "1.27.4",
+              "date": "2026-11-10",
+              "kind": "release"
+            }
+          ]
+        },
+        "locations": [
+          "/opt/airflow/runtimes/casa-inteligente-tools/rclone"
+        ]
+      },
+      {
+        "name": "golang.org/x/net",
+        "version": "v0.60.0",
+        "type": "go-module",
+        "purl": "pkg:golang/golang.org/x/net@v0.60.0",
+        "advisory_id": "GO-2026-7051",
+        "severity": "Unknown",
+        "fix": {
+          "versions": [
+            "0.64.0"
+          ],
+          "state": "fixed",
+          "available": [
+            {
+              "version": "0.64.0",
+              "date": "2026-12-08",
+              "kind": "advisory"
+            }
+          ]
+        },
+        "locations": [
+          "/opt/airflow/runtimes/casa-inteligente-tools/rclone"
+        ]
+      },
+      {
+        "name": "golang.org/x/net",
+        "version": "v0.60.0",
+        "type": "go-module",
+        "purl": "pkg:golang/golang.org/x/net@v0.60.0",
+        "advisory_id": "GO-2026-7052",
+        "severity": "Unknown",
+        "fix": {
+          "versions": [
+            "0.64.0"
+          ],
+          "state": "fixed",
+          "available": [
+            {
+              "version": "0.64.0",
+              "date": "2026-12-08",
+              "kind": "advisory"
+            }
+          ]
+        },
+        "locations": [
+          "/opt/airflow/runtimes/casa-inteligente-tools/rclone"
+        ]
+      },
+      {
+        "name": "golang.org/x/net",
+        "version": "v0.62.0",
+        "type": "go-module",
+        "purl": "pkg:golang/golang.org/x/net@v0.62.0",
+        "advisory_id": "GO-2026-7051",
+        "severity": "Unknown",
+        "fix": {
+          "versions": [
+            "0.64.0"
+          ],
+          "state": "fixed",
+          "available": [
+            {
+              "version": "0.64.0",
+              "date": "2026-12-08",
+              "kind": "advisory"
+            }
+          ]
+        },
+        "locations": [
+          "/usr/bin/docker"
+        ]
+      },
+      {
+        "name": "stdlib",
+        "version": "go1.26.9",
+        "type": "go-module",
+        "purl": "pkg:golang/stdlib@1.26.9",
+        "advisory_id": "GO-2026-7051",
+        "severity": "Unknown",
+        "fix": {
+          "versions": [
+            "1.26.12"
+          ],
+          "state": "fixed",
+          "available": [
+            {
+              "version": "1.26.12",
+              "date": "2026-12-08",
+              "kind": "release"
+            }
+          ]
+        },
+        "locations": [
+          "/opt/airflow/runtimes/casa-inteligente-tools/rclone"
+        ]
+      },
+      {
+        "name": "stdlib",
+        "version": "go1.26.9",
+        "type": "go-module",
+        "purl": "pkg:golang/stdlib@1.26.9",
+        "advisory_id": "GO-2026-7052",
+        "severity": "Unknown",
+        "fix": {
+          "versions": [
+            "1.26.12"
+          ],
+          "state": "fixed",
+          "available": [
+            {
+              "version": "1.26.12",
+              "date": "2026-12-08",
+              "kind": "release"
+            }
+          ]
+        },
+        "locations": [
+          "/opt/airflow/runtimes/casa-inteligente-tools/rclone"
+        ]
+      },
+      {
+        "name": "jackson-databind",
+        "version": "2.18.8",
+        "type": "java-archive",
+        "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.18.8",
+        "advisory_id": "GHSA-5gvw-p9qm-jgwh",
+        "severity": "Medium",
+        "fix": {
+          "versions": [
+            "2.18.9"
+          ],
+          "state": "fixed",
+          "available": [
+            {
+              "version": "2.18.9",
+              "date": "2026-07-22",
+              "kind": "first-observed"
+            }
+          ]
+        },
+        "locations": [
+          "/home/airflow/.local/lib/python3.12/site-packages/ray/jars/ray_dist.jar"
+        ]
+      },
+      {
+        "name": "jackson-databind",
+        "version": "2.18.8",
+        "type": "java-archive",
+        "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.18.8",
+        "advisory_id": "GHSA-5jmj-h7xm-6q6v",
+        "severity": "Medium",
+        "fix": {
+          "versions": [
+            "2.18.9"
+          ],
+          "state": "fixed",
+          "available": [
+            {
+              "version": "2.18.9",
+              "date": "2026-06-24",
+              "kind": "first-observed"
+            }
+          ]
+        },
+        "locations": [
+          "/home/airflow/.local/lib/python3.12/site-packages/ray/jars/ray_dist.jar"
+        ]
+      },
+      {
+        "name": "stdlib",
+        "version": "go1.26.9",
+        "type": "go-module",
+        "purl": "pkg:golang/stdlib@1.26.9",
+        "advisory_id": "GO-2026-7037",
+        "severity": "Unknown",
+        "fix": {
+          "versions": [
+            "1.26.12",
+            "1.27.5"
+          ],
+          "state": "fixed",
+          "available": [
+            {
+              "version": "1.26.12",
+              "date": "2026-12-08",
+              "kind": "release"
+            },
+            {
+              "version": "1.27.5",
+              "date": "2026-12-08",
+              "kind": "release"
+            }
+          ]
+        },
+        "locations": [
+          "/opt/airflow/runtimes/casa-inteligente-tools/rclone"
+        ]
+      },
+      {
+        "name": "stdlib",
+        "version": "go1.26.9",
+        "type": "go-module",
+        "purl": "pkg:golang/stdlib@1.26.9",
+        "advisory_id": "GO-2026-7039",
+        "severity": "Unknown",
+        "fix": {
+          "versions": [
+            "1.26.12",
+            "1.27.5"
+          ],
+          "state": "fixed",
+          "available": [
+            {
+              "version": "1.26.12",
+              "date": "2026-12-08",
+              "kind": "release"
+            },
+            {
+              "version": "1.27.5",
+              "date": "2026-12-08",
+              "kind": "release"
+            }
+          ]
+        },
+        "locations": [
+          "/opt/airflow/runtimes/casa-inteligente-tools/rclone"
+        ]
+      },
+      {
+        "name": "stdlib",
+        "version": "go1.26.9",
+        "type": "go-module",
+        "purl": "pkg:golang/stdlib@1.26.9",
+        "advisory_id": "GO-2026-7049",
+        "severity": "Unknown",
+        "fix": {
+          "versions": [
+            "1.26.12",
+            "1.27.5"
+          ],
+          "state": "fixed",
+          "available": [
+            {
+              "version": "1.26.12",
+              "date": "2026-12-08",
+              "kind": "release"
+            },
+            {
+              "version": "1.27.5",
+              "date": "2026-12-08",
+              "kind": "release"
+            }
+          ]
+        },
+        "locations": [
+          "/opt/airflow/runtimes/casa-inteligente-tools/rclone"
+        ]
+      },
+      {
+        "name": "jackson-databind",
+        "version": "2.18.8",
+        "type": "java-archive",
+        "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.18.8",
+        "advisory_id": "GHSA-vvgp-rfg2-7rr6",
+        "severity": "Medium",
+        "fix": {
+          "versions": [
+            "2.18.9"
+          ],
+          "state": "fixed",
+          "available": [
+            {
+              "version": "2.18.9",
+              "date": "2026-09-29",
+              "kind": "first-observed"
+            }
+          ]
+        },
+        "locations": [
+          "/home/airflow/.local/lib/python3.12/site-packages/ray/jars/ray_dist.jar"
+        ]
+      },
+      {
+        "name": "github.com/docker/distribution",
+        "version": "v2.8.3+incompatible",
+        "type": "go-module",
+        "purl": "pkg:golang/github.com/docker/distribution@v2.8.3%2Bincompatible",
+        "advisory_id": "GHSA-685w-q87j-wqw3",
+        "severity": "Medium",
+        "fix": {
+          "versions": [],
+          "state": "not-fixed"
+        },
+        "locations": [
+          "/usr/bin/docker"
+        ]
+      },
+      {
+        "name": "jackson-databind",
+        "version": "2.18.8",
+        "type": "java-archive",
+        "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.18.8",
+        "advisory_id": "GHSA-mhm7-754m-9p8w",
+        "severity": "Medium",
+        "fix": {
+          "versions": [
+            "2.18.9"
+          ],
+          "state": "fixed",
+          "available": [
+            {
+              "version": "2.18.9",
+              "date": "2026-07-22",
+              "kind": "first-observed"
+            }
+          ]
+        },
+        "locations": [
+          "/home/airflow/.local/lib/python3.12/site-packages/ray/jars/ray_dist.jar"
+        ]
+      },
+      {
+        "name": "github.com/pkg/sftp",
+        "version": "v1.13.11",
+        "type": "go-module",
+        "purl": "pkg:golang/github.com/pkg/sftp@v1.13.11",
+        "advisory_id": "GO-2026-7077",
+        "severity": "Unknown",
+        "fix": {
+          "versions": [
+            "1.13.13"
+          ],
+          "state": "fixed",
+          "available": [
+            {
+              "version": "1.13.13",
+              "date": "2026-12-09",
+              "kind": "advisory"
+            }
+          ]
+        },
+        "locations": [
+          "/opt/airflow/runtimes/casa-inteligente-tools/rclone"
+        ]
+      }
+    ]
+  },
+  "security_follow_up": "https://github.com/PedroMglo/Airflow-Management/issues/163",
+  "resource_delivery": "NOT_VERIFIED: explicitly excluded, not inferred from approval",
+  "production": "PENDING: branch transition and resources; security risk deferred by owner to urgent issue",
+  "activation_performed": false,
+  "platform_build_source": "271ece3b9751b215a014d9376c703ba8cd570550 with the scoped, uncommitted readiness changes; disposable test image, not a released manager revision",
+  "legacy_association_regression": {
+    "status": "PASS",
+    "commit_sha": "23d4475e4f26db40749e95ad3b33c1c18ed72326",
+    "runtime_id": "casa-inteligente-py312-v1",
+    "unchanged_request_fingerprints": 8,
+    "method": "offline native regeneration compared with active receipt; no resource verification"
+  }
+}
