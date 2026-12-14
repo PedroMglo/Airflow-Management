@@ -178,6 +178,22 @@ para que o daemon Docker veja o mesmo ficheiro. A validação continua sem rede,
 secrets ou escrita no bundle. Não é necessário alterar a unidade systemd.
 O resultado do deployment inclui explicitamente consumidores pendentes retidos.
 
+## Pendências administrativas limitadas
+
+Deployment e reconciliação de recursos usam a fila nativa `single` por ambiente
+e operação. Há uma execução ativa e, no máximo, uma sucessora pendente de cada
+tipo. Uma nova pendência substitui apenas a anterior; `cancel-in-progress` fica
+falso. Os jobs leem novamente a main protegida e validam a sua revisão/CI antes
+de alterar recursos. Manter dezenas de crons antigos não preserva uma promoção
+intermédia: os manifestos e os merges Git conservam esse histórico.
+
+As duas operações têm grupos nativos distintos para que um cron de recursos não
+substitua o deployment pendente. O lock `deploy.lock` do estado de DEV ou PRD
+continua a serializar as mutações entre workflows e execução administrativa local.
+Nunca cancelar uma transação iniciada para reduzir uma fila; após indisponibilidade
+do runner, rever jobs efetivos e preservar os que já começaram. Autorizações,
+recibos e versões dos bundles não são removidos por esta política.
+
 O backend montado no API server contém apenas descritores Git e Variables de
 runtime sem credenciais. O fallback da Execution API pode devolver metadados
 públicos das Connections, mas não passwords dos workers de outros projetos.
