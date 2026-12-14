@@ -52,3 +52,7 @@ Um comprometimento da identidade administrativa conserva o seu alcance; a
 manutenção delegada no contexto do proprietário não constitui uma identidade de
 agente separada. A introdução de agentes autónomos ou de outros autores exige os
 controlos próprios do #104 antes de lhes atribuir acesso.
+
+## Verificação contínua em leitura
+
+Platform Maintenance (repository) também compara a configuração observada com policies/github-security.json através dos checks GH-01–GH-13. O resultado é sanitizado e não inclui credenciais, nomes de colaboradores ou corpos de erros. NOT_VERIFIED indica falta de acesso/prova, nunca conformidade. A proteção da branch, checks vinculados à App, revisão, assinatura, proteção de administradores, force push/delete, Actions, revisão de forks, permissões default, colaboradores e ambientes são verificações distintas. A política exige leitura por defeito e desativação da capacidade de aprovação de PRs pelo GITHUB_TOKEN; não foi alterada a configuração nativa por este trabalho. GH-13 fica NOT_VERIFIED até existir evidência de identidade independente. Não usar credenciais de administrador em workflows públicos ou não confiáveis para obter um PASS.
