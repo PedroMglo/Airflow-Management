@@ -308,6 +308,7 @@ class RolloutTests(unittest.TestCase):
                     "current_states":{"resources":{}},
                     "publish_runtime_configuration":None,
                     "stage_resources":None,
+                    "refresh_bundle_ui":None,
                     "authority": {"repository": "org/manager"},
                     "validate_candidate": [
                         {"project_id": "alpha", "dag_ids": ["alpha.job.run"]}

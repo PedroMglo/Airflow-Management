@@ -22,7 +22,12 @@ from generate_release import generate, write_artifacts
 from platform_environment import compose_project, environment, state_root
 from provision_connections import atomic_json
 from reconcile_resources import current_states, reconcile
-from reconcile_workflow import prepare_source, reviewed_main, scan_bundle
+from reconcile_workflow import (
+    prepare_source,
+    refresh_bundle_ui,
+    reviewed_main,
+    scan_bundle,
+)
 from resource_requests import (
     ROOT,
     authority,
@@ -467,7 +472,7 @@ def verify_live(image,output,projects,*,worker_images=None,selected=None):
         if worker_identity(worker['Id'])!=identity:raise RuntimeError('Worker changed during verification')
 
 
-def verify_inventory(api, expected, projects, *, paused=False, paused_projects=None):
+def verify_inventory(api, expected, projects, *, paused=False, paused_projects=None, ready_projects=None):
     dags = list_dags(api)
     prefixes = tuple(p['id']+'.' for p in projects)
     enabled=tuple(p['id']+'.' for p in projects if p['enabled'])
@@ -475,6 +480,12 @@ def verify_inventory(api, expected, projects, *, paused=False, paused_projects=N
     disabled={k:v for k,v in dags.items() if k.startswith(prefixes) and not k.startswith(enabled)}
     if any(v.get('is_paused') is not True for v in disabled.values()):
         raise RuntimeError('Disabled project retains an unpaused DAG')
+    if ready_projects is not None:
+        pending={'connections:pending','runtimes:pending','resources:pending','access:pending','security:pending','deployment:disabled'}
+        for name,dag in actual.items():
+            if any(name.startswith(pid+'.') for pid in ready_projects):
+                tags={tag if isinstance(tag,str) else tag.get('name') for tag in dag.get('tags',[])}
+                if tags & pending:raise RuntimeError('Approved DAG still exposes pending admission')
     if (set(actual) != set(expected) or api('/api/v2/importErrors?limit=1')['total_entries']
         or any(actual[k].get('bundle_version') != sha or actual[k].get('has_import_errors')
                or actual[k].get('is_stale') or (paused and (paused_projects is None or any(k.startswith(pid+'.') for pid in paused_projects)) and actual[k].get('is_paused') is not True)
@@ -801,7 +812,9 @@ def apply(output):
             if p['enabled'] and p['id'] not in plan.get('deferred_projects',{}):
                 states.setdefault('projects',{})[p['id']]={'enabled':True,'manager_commit':revision}
         atomic_json(CATALOG,states)
-        verify_inventory(api,expected,plan['index']['projects'],paused=True,paused_projects=affected)
+        ready={p['id'] for p in plan['index']['projects'] if p['enabled'] and p['id'] not in plan.get('deferred_projects',{})}
+        for pid in sorted(ready & set(scope['changed_projects'])):refresh_bundle_ui(pid)
+        verify_inventory(api,expected,plan['index']['projects'],paused=True,paused_projects=affected,ready_projects=ready)
         verify_live(image,output,plan['index']['projects'],worker_images=plan.get('worker_images'),selected=set(scope['changed_projects']))
         if active_runs(api,drain):raise RuntimeError('Affected DagRun appeared before release commit')
         if reviewed_main()!=revision:raise ValueError('Main changed before deployment commit')
