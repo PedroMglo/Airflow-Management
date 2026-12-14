@@ -159,6 +159,36 @@ class DeploymentRequestTests(unittest.TestCase):
         self.assertEqual(self.request(), "EXISTING_PR")
         self.open_pr.assert_called_once()
 
+    def test_immutable_request_parser_rejects_spoofed_or_modified_body(self):
+        self.assertEqual(requests.decode_deployment_request(self.issue)[0],self.manifest)
+        for changed in [self.issue|{"user":{"login":"external"}},self.issue|{"body":self.body+"edit"}]:
+            with self.assertRaises(ValueError):requests.decode_deployment_request(changed)
+
+    def test_unapproved_predecessor_requires_scope_ancestry_and_no_pr(self):
+        older=self.manifest|{"commit_sha":"a"*40}
+        marker,_,body=requests.request_body(older,"initial",[])
+        issue=self.issue|{"number":41,"body":body}
+        unrelated=older|{"project_id":"other"}
+        other=self.issue|{"number":40,"body":requests.request_body(unrelated,"initial",[])[2]}
+        def inventory(endpoint):
+            if "/pulls?" in endpoint:return []
+            if "/issues?" in endpoint:return [issue,other,self.issue]
+            return []
+        self.pages.side_effect=inventory
+        with (patch.object(requests,"require_current_main",return_value="c"*40),
+              patch.object(requests,"source",return_value="b"*40) as git,
+              patch.object(requests,"approval",return_value=None),
+              patch.object(requests,"mark_superseded",return_value=True) as close,
+              patch.dict(os.environ,{"GITHUB_EVENT_NAME":"schedule"})):
+            self.assertEqual(requests.retire_unapproved_deployments(self.repo,self.dev,self.manifest,42),[41])
+            close.assert_called_once()
+            git.assert_any_call({"repository_slug":"team/example"},["merge-base","--is-ancestor","a"*40,"b"*40])
+            close.reset_mock()
+            self.pages.side_effect=lambda endpoint: [{"body":marker}] if "/pulls?" in endpoint else [issue]
+            self.assertEqual(requests.retire_unapproved_deployments(self.repo,self.dev,self.manifest,42),[])
+            close.assert_not_called()
+            self.assertEqual(requests.retire_unapproved_deployments(self.repo,self.dev|{"revision":"b"*40},self.manifest,42),[])
+
     @patch("deployment_requests.subprocess.check_output", return_value="c" * 40 + "\n")
     def test_merged_provenance(self, history):
         brief = {"user": self.issue["user"], "merge_commit_sha": "c" * 40, "number": 43}
