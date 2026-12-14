@@ -3,6 +3,7 @@
 Only trusted manager code calls these after immutable administrative approval.
 No shell evaluation, plugins, consumer code, host mounts or privileged workloads.
 """
+import hashlib
 import ipaddress
 import json
 import subprocess
@@ -12,6 +13,8 @@ from airflow_api import client
 from network_policy import apply as apply_network
 from platform_environment import compose_project
 from resource_requests import ROOT, authority, gh
+
+from validation.https_egress import https_proxy_binding
 
 
 def github_git_endpoints():
@@ -127,12 +130,62 @@ def worker_identity(container_id):
         "import json,os; from resource_gate import worker_boot_id; print(json.dumps({'network_namespace':os.readlink('/proc/self/ns/net'),'worker_boot_id':worker_boot_id()}))"))
 
 
+def verified_https_proxy(item, profile, worker, policy):
+    expected = https_proxy_binding(item["request"], policy)
+    bound = item.get("bindings", {}).get("https_proxy")
+    if expected != bound:
+        raise ValueError("HTTPS proxy differs from the immutable approval")
+    if expected is None:
+        return None
+    project = item["project_id"]
+    front = compose_project() + "_" + project + "-https-proxy"
+    outbound = compose_project() + "_" + project + "-https-outbound"
+    if (
+        profile["scope"] != "project" or profile["trusted_projects"] != [project]
+        or (expected["worker_network"], expected["outbound_network"]) != (front, outbound)
+    ):
+        raise ValueError("HTTPS proxy requires independent project networks")
+    proxy, = json.loads(docker("inspect", expected["container"]))
+    config = proxy["HostConfig"]
+    networks = proxy["NetworkSettings"]["Networks"]
+    user = proxy["Config"]["User"].split(":", 1)[0]
+    if (
+        proxy["Name"] != "/" + expected["container"] or not proxy["State"]["Running"]
+        or proxy["Image"] != expected["image"]
+        or not user.isdecimal() or int(user) == 0
+        or config["Privileged"] or config.get("CapAdd") or config.get("CapDrop") != ["ALL"]
+        or not config["ReadonlyRootfs"] or config.get("PortBindings") or config.get("PublishAllPorts")
+        or any(mount["Type"] != "tmpfs" or mount["Destination"] != "/tmp" for mount in proxy.get("Mounts", []))
+        or set(networks) != {front, outbound}
+        or set(networks) & worker["NetworkSettings"]["Networks"].keys() != {front}
+        or expected["host"] not in (networks[front].get("Aliases") or [])
+    ):
+        raise ValueError("Running HTTPS proxy differs from the approved topology")
+    for name, internal, members in (
+        (front, True, {worker["Id"], proxy["Id"]}), (outbound, False, {proxy["Id"]}),
+    ):
+        network, = json.loads(docker("network", "inspect", name))
+        if (
+            network["Name"] != name or network["Driver"] != "bridge" or network["Internal"] != internal
+            or set(network["Containers"]) != members
+        ):
+            raise ValueError("HTTPS proxy network membership differs from the approved topology")
+    proxy_config = subprocess.check_output(
+        ["docker", "exec", proxy["Id"], "/usr/bin/cat", "/etc/squid/squid.conf"], timeout=15,
+    )
+    if hashlib.sha256(proxy_config).hexdigest() != expected["config_sha256"]:
+        raise ValueError("Running HTTPS proxy configuration differs from the approval")
+    address = str(ipaddress.IPv4Address(networks[front]["IPAddress"]))
+    return address, expected["port"]
+
+
 def reconcile_network(project_id,approved_items):
     profile,worker=inspect_worker(project_id)
+    policy=authority()
     before=worker_identity(worker['Id'])
     endpoints=set();warnings=[]
     for service,port in [('api',8080),('redis',6379),('marquez',5000)]:
-        owner=authority().get('platform_service_projects',{}).get(service,compose_project())
+        owner=policy.get('platform_service_projects',{}).get(service,compose_project())
         ids=docker('ps','--filter','label=com.docker.compose.project='+owner,
             '--filter','label=com.docker.compose.service='+service,'--format','{{.ID}}').splitlines()
         if not ids and service=='marquez':
@@ -150,15 +203,19 @@ def reconcile_network(project_id,approved_items):
         elif kind=='access' and item['request']['access']['type']=='network':
             value=item['request']['access'];host=value['host'];port=value['port']
             if value['protocol']!='tcp':raise ValueError('UDP access has not been centrally enabled')
+            proxy = verified_https_proxy(item, profile, worker, policy)
+            if proxy is not None:
+                endpoints.add(proxy)
+                continue
         else:continue
-        target=authority().get('network_destinations',{}).get(host)
+        target=policy.get('network_destinations',{}).get(host)
         if not target or port not in target['ports']:raise ValueError('Network endpoint is not centrally enabled')
         info=json.loads(docker('inspect',target['container']))[0]
         addresses={network['IPAddress'] for name,network in info['NetworkSettings']['Networks'].items()
                    if network['IPAddress'] and name in worker['NetworkSettings']['Networks']}
         if not addresses:raise ValueError('Approved destination unavailable on worker networks')
         endpoints.update((address,port) for address in addresses)
-    control=authority()['network_control_image']
+    control=policy['network_control_image']
     state=apply_network(worker['Id'],control,sorted(endpoints))
     after=worker_identity(worker['Id'])
     if before!=after:raise RuntimeError('Worker restarted during network reconciliation; retry without admitting tasks')

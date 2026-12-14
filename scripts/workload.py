@@ -59,6 +59,10 @@ def variables(projects):
     return result
 
 
+def _mounts_overlap(first, second):
+    return first == second or first.startswith(second + "/") or second.startswith(first + "/")
+
+
 def _group_overlay(projects, policy, *, target_environment=None):
     """Render only centrally registered paths; grants are checked separately."""
     selected=environment(target_environment)
@@ -118,17 +122,16 @@ def _group_overlay(projects, policy, *, target_environment=None):
                     not allowed
                     or allowed["mount_path"] != target
                     or allowed["mode"] != mode
-                    or target
-                    not in {
-                        "/opt/airflow/" + k + "/" + pid
-                        for k in ("project-state", "artifacts")
-                    }
+                    or not re.fullmatch(
+                        rf"/opt/airflow/(?:project-state|artifacts)/{pid}(?:/[a-z0-9][a-z0-9_-]*)*",
+                        target,
+                    )
                     or not re.fullmatch("[a-z0-9][a-z0-9_-]*", local)
                     or local == physical
                     or local in reserved
                     or local in volumes
                     or mode not in {"ro", "rw"}
-                    or any(m["target"] == target for m in worker)
+                    or any(_mounts_overlap(m["target"], target) for m in worker)
                 ):
                     raise ValueError("Invalid or conflicting administrative volume")
                 volumes[local] = {"name": physical}
@@ -191,9 +194,12 @@ def _group_overlay(projects, policy, *, target_environment=None):
     if init:
         # Fixed commands and validated paths only. Never chown existing data recursively.
         dirs = [m["target"] for m in init]
-        tasks = [
-            "mkdir -p " + path + "/" + env for path in dirs if "/project-state/" in path
+        state_dirs = [
+            path + "/" + env
+            for path in dirs
+            if path.rsplit("/", 1)[0] == "/opt/airflow/project-state"
         ]
+        tasks = ["mkdir -p " + path for path in state_dirs]
         targets = " ".join(
             [
                 "/data",
@@ -201,7 +207,7 @@ def _group_overlay(projects, policy, *, target_environment=None):
                 "/bundles",
                 "/lineage-events",
                 *dirs,
-                *(d + "/" + env for d in dirs if "/project-state/" in d),
+                *state_dirs,
             ]
         )
         tasks.extend(["chown 1000:0 " + targets, "chmod 0770 " + targets])
@@ -253,6 +259,17 @@ def overlay(projects,policy,*,target_environment=None):
         profile=group['profile']
         worker=part['services'].pop('worker')
         backend=state+'/'+worker_backend(group['projects'][0]['id'],policy).relative_to(state_root(selected['id'])).as_posix()
+        routes = [item["bindings"]["https_proxy"] for project in group["projects"]
+                  for item in project["resource_envelopes"] if "https_proxy" in item.get("bindings", {})]
+        if routes:
+            if profile["scope"] != "project":
+                raise ValueError("HTTPS proxy requires a dedicated project worker")
+            pid = group["projects"][0]["id"]
+            network = selected["compose_project"] + "_" + pid + "-https-proxy"
+            if any(route["worker_network"] != network for route in routes):
+                raise ValueError("HTTPS proxy network belongs to another project or environment")
+            worker["networks"] = [pid + "-https-proxy"]
+            model.setdefault("networks", {})[pid + "-https-proxy"] = {"name": network, "external": True}
         worker['volumes'].extend([
             {'type':'bind','source':backend,'target':'/run/airflow-connections','read_only':True,'bind':{'create_host_path':False,'selinux':'z'}},
             {'type':'bind','source':state+'/generated/runtime-config/'+service,'target':'/opt/airflow/runtime-config','read_only':True,'bind':{'create_host_path':False,'selinux':'z'}},

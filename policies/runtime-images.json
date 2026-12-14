@@ -58,6 +58,18 @@
         "c57ed39c1db9224e9874e6bc56a6c8d1915faa6f079bc0eef49e8cc5c8270933"
       ],
       "image_audit": "docs/evidence/HARDENED-RUNTIME-IMAGE.json"
+    },
+    "sha256:c0b55faf91581b770a4e7ece6a44ec9c879751b8009ae27bb2b5475a25b8f9d2": {
+      "dependencies_sha256": "69effe68c374d048fff83e3da3d15f514fb5cbcd8fef9d38d45f51c00035fb1b",
+      "locks": {
+        "/tmp/airflow.lock": "fcc4152933393ab92c4c48ca3b67a8d6a670d78f10579a2aaa158499439a6ffd",
+        "/tmp/dbt.lock": "c57ed39c1db9224e9874e6bc56a6c8d1915faa6f079bc0eef49e8cc5c8270933",
+        "/tmp/dlt.lock": "69effe68c374d048fff83e3da3d15f514fb5cbcd8fef9d38d45f51c00035fb1b"
+      },
+      "audit_findings": [],
+      "audit_date": "2026-12-14",
+      "production_allowed": false,
+      "validation": "docs/evidence/DOCUMENT-RUNTIME-VALIDATION.json"
     }
   }
 }

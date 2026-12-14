@@ -15,12 +15,13 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
-from airflow_api import active_runs, client
+from airflow_api import active_runs, client, list_dags
 from approval_registry import approved_decision
 from deployment_snapshot import capture, live_services
 from deployments import load_manifests, project_binding
 from generate_release import generate, write_artifacts
 from platform_environment import compose_project, environment, state_root
+from project_maintenance import maintenance_path
 from provision_connections import atomic_json
 from reconcile_resources import current_states, reconcile
 from reconcile_workflow import (
@@ -42,6 +43,7 @@ from resource_requests import (
 )
 from runtime_policy import checked_runtime
 
+from infrastructure.airflow.resource_gate import read_maintenance
 from validation import evidence
 from validation.dags.parse import parse
 from validation.project import check_project
@@ -443,20 +445,6 @@ def compose(env,*args,model=None):
         *options,*args],check=True,env={**os.environ,'AIRFLOW_STATE_DIR':str(state_root(root=ROOT).resolve())})
 
 
-def list_dags(api):
-    dags = {}
-    while True:
-        page = api(f'/api/v2/dags?limit=100&offset={len(dags)}&order_by=dag_id')
-        previous = len(dags)
-        dags.update((dag['dag_id'], dag) for dag in page['dags'])
-        if len(dags) != previous + len(page['dags']):
-            raise RuntimeError('DAG inventory changed during pagination')
-        if len(dags) == page['total_entries']:
-            return dags
-        if not page['dags'] or len(dags) > page['total_entries']:
-            raise RuntimeError('Incomplete DAG inventory')
-
-
 def restore_pauses(values):
     api=client()
     for dag_id,paused in values.items():
@@ -741,10 +729,15 @@ def stage_resources(plan,output,env,scope,revision):
 
 
 def apply(output):
+    state = state_root(root=ROOT)
+    holds = {pid for pid, row in read_maintenance(maintenance_path(state)).items()
+             if row['phase'] != 'released'}
+    if holds:
+        return {'status': 'DEFERRED_MAINTENANCE', 'projects': sorted(holds), 'services_changed': False}
     output=Path(output);revision=reviewed_main()
     if command('git','-C',str(ROOT),'status','--porcelain'):
         raise ValueError('Deployment requires an unmodified reviewed administrative tree')
-    current=state_root(root=ROOT)/'deployments/current.json'
+    current=state/'deployments/current.json'
     receipt=json.loads(current.read_text()) if current.exists() else {}
     if receipt and receipt.get('status') != 'PASS':
         raise RuntimeError('Incomplete deployment. Review previous snapshot and pause intent before retrying')

@@ -141,6 +141,15 @@ Não atesta auditoria do sistema operativo nem validação funcional em PRD. O
 candidato permanece bloqueado para produção até à promoção administrativa própria;
 a exceção antiga de conformidade mantém integralmente o âmbito e a validade.
 
+Para acrescentar dependências de um consumidor ao venv dlt, usar
+`infrastructure/runtime/extend-dlt.Dockerfile` com uma imagem base de digest
+confirmado, o lock do consumidor no contexto `project_dependencies` e wheels
+locais no contexto `reviewed_wheels`. O build corre com `--pull=false` e
+`--network=none`, valida todos os hashes dos wheels instalados e grava o lock
+efetivo. Confirmar a ancestralidade da imagem, o inventário instalado e os hashes
+dos três locks antes de pedir a aprovação. O recibo do ensaio documental está em
+[DOCUMENT-RUNTIME-VALIDATION.json](evidence/DOCUMENT-RUNTIME-VALIDATION.json).
+
 ## Gate PRE e rapidez operacional
 
 Os workers e recursos aprovados são preparados antes de publicar DAGs novos. As

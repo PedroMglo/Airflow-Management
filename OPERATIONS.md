@@ -115,6 +115,34 @@ O rollback de código não reverte dados, schemas ou checkpoints. Uma versão an
 incompatível exige um plano de recuperação próprio. Nunca force-push, `down -v`,
 prune ou restart do PostgreSQL para fazer rollback de código.
 
+## Janela de manutenção por projeto
+
+Usar `scripts/project_maintenance.py` no checkout administrativo do ambiente.
+O comando exige uma implantação verificada, o SHA efetivo e um identificador
+de operação com 32 algarismos hexadecimais. Correr a ação `enter` antes de
+suspender os outros escritores do projeto.
+
+```sh
+python scripts/project_maintenance.py enter "$PROJECT" \
+  --environment "$ENVIRONMENT" --release "$PROJECT_SHA" --operation-id "$OPERATION"
+```
+
+O gestor confirma os DAGs do recibo GitOps, espera que o operador trate
+execuções ativas e grava a intenção antes de alterar as pausas. O worker verifica
+o bloqueio no início de cada tarefa. As promoções GitOps do mesmo ambiente
+devolvem `DEFERRED_MAINTENANCE` durante a janela.
+
+Usar a ação `check` com os mesmos argumentos antes e depois da captura. A janela
+tem um identificador próprio além do identificador da operação. A resposta só
+mostra `held` com a versão certa, todos os DAGs em pausa e sem execuções
+queued/running. Um disparo manual tardio faz falhar a verificação.
+
+Repor os serviços do projeto e confirmar a sua disponibilidade antes de chamar
+`leave`. O gestor restaura as pausas registadas e mantém o journal se uma
+transição for interrompida. Repetir a ação com o mesmo identificador conserva
+a intenção original. O gestor verifica a janela Airflow. O proprietário do
+projeto mantém a responsabilidade pelas escritas externas, captura e restauro.
+
 ## Secrets, renovação e backup
 
 Ficheiros montados read-only em `/run/airflow-secrets`; o entrypoint lê-os em

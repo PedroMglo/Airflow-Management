@@ -1,0 +1,27 @@
+{
+  "date": "2026-12-14",
+  "manager_base_sha": "271ece3b9751b215a014d9376c703ba8cd570550",
+  "scope": "Airflow 3.4.1 and Docker Compose with synthetic DEV and PRD bindings in isolated environments",
+  "checks": {
+    "manager_tests_passed": 176,
+    "pdkp_native_dag_tests_passed": 16,
+    "pdkp_runtime_tests_passed": 27,
+    "pdkp_native_dags_parsed_in_dev": 5,
+    "pdkp_native_dags_parsed_in_prd": 5,
+    "scoped_postgres_connections_per_environment": 12,
+    "distinct_postgres_databases_per_environment": 4,
+    "volume_bindings_per_environment": 9,
+    "readonly_volume_bindings_per_environment": 4,
+    "https_proxy_listeners_per_environment": 2,
+    "dev_manifest_and_manager_release_generation": "PASS",
+    "dev_git_bundle_tracking_ref_matches_synthetic_commit": "PASS",
+    "dev_native_dbt_parse": "PASS",
+    "dev_resource_contracts": 30,
+    "paperless_alias_resolves_to_each_local_instance": "PASS",
+    "paperless_cross_environment_direct_address_denied": "PASS",
+    "unapproved_runtime_rejected_in_prd": "PASS",
+    "isolated_recovery_integration_tests_passed": 2
+  },
+  "live_dev_deployment_verified": false,
+  "production_approved": false
+}

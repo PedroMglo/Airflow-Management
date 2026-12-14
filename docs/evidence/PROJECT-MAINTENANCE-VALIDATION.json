@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-14",
+  "scope": "Airflow 3.4.1 em container isolado com API nativa, GitDagBundle, SQLite e dados sintéticos",
+  "checks": {
+    "gitops_receipt_matches_live_bundle_revision": "PASS",
+    "pauses_only_the_selected_project": "PASS",
+    "maintenance_window_id_stays_stable": "PASS",
+    "detects_manual_dag_run_queued_during_maintenance": "PASS",
+    "restores_prior_pauses": "PASS",
+    "manager_tests_passed": 168,
+    "pdkp_refuses_to_publish_backup_after_window_identity_changes": "PASS",
+    "pdkp_recovers_encrypted_archive_with_verified_window": "PASS"
+  },
+  "production_approved": false
+}

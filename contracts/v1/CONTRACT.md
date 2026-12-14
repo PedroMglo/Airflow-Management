@@ -79,8 +79,25 @@ Tags e pausa são apresentação; a execução exige controlos efetivos. Quando 
 puderem ser garantidos, apenas preview isolado ou não promoção de código.
 A localização antiga `airflow/connections/` é um alias de migração compatível.
 
+Para destinos HTTPS externos, o gestor pode acrescentar um binding
+`https_proxy` a um pedido de rede TCP 443. O pedido conserva o hostname de origem.
+O binding inclui a identidade do proxy, o listener dedicado ao destino e a
+configuração verificada. O hash da decisão muda com o binding. O worker mantém
+o controlo de rede e o cliente mantém a verificação TLS do serviço de origem.
+
 JUSTIFICATION-01 (MUST): request.justification é redigida em português, com a
 finalidade concreta e o âmbito do pedido. Identificadores, nomes de campos,
 valores nativos e referências técnicas mantêm os formatos originais. A revisão
 do PR confirma a clareza e o idioma; não se presume uma prova linguística a
 partir de JSON Schema. Templates e mensagens geradas usam português.
+
+## Volumes dos projetos
+
+Cada volume pede um destino e um modo de acesso exatos no contrato de acesso.
+São elegíveis as raízes `/opt/airflow/project-state/<project_id>` e
+`/opt/airflow/artifacts/<project_id>` e os caminhos descendentes com segmentos
+canónicos. Montagens com o mesmo destino ou que se sobrepõem são recusadas.
+O gestor resolve o nome do volume no ambiente do deployment e exige registo
+administrativo do destino e do modo. Volumes só de leitura ficam fora do serviço
+de inicialização. A verificação do recurso confirma o nome, o destino e o modo
+observados no worker.

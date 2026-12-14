@@ -1,0 +1,41 @@
+{
+  "scope": "Auditoria de dependências Python e ensaio funcional isolado em Linux amd64, sem auditoria do sistema operativo",
+  "image": "sha256:c0b55faf91581b770a4e7ece6a44ec9c879751b8009ae27bb2b5475a25b8f9d2",
+  "base_image": "sha256:2d2f3e7b37af7eaf7a5c2e024b01c012a2f058de88afa597fe2e51c2d256f579",
+  "base_validation": "CLEAN-RUNTIME-DEPENDENCIES.json",
+  "added_layers": 2,
+  "build_network": "none",
+  "dlt_lock_sha256": "69effe68c374d048fff83e3da3d15f514fb5cbcd8fef9d38d45f51c00035fb1b",
+  "auditor": "pip-audit==2.10.1",
+  "audit_date": "2026-12-14",
+  "audit_version_mapping": "dlt 1.33.0+platform.simplejson.1 auditado como upstream 1.33.0 conforme a comparação do conteúdo registada no recibo da imagem base",
+  "reports": [
+    {
+      "scope": "dependências acrescentadas à imagem base",
+      "packages": 5,
+      "vulnerabilities": 0,
+      "report_sha256": "229a64bf7300511bbab3416dd310382839f89110db0cbeab12f62c385434cb07"
+    },
+    {
+      "scope": "inventário de dependências Python instalado no venv dlt, incluindo pip",
+      "packages": 50,
+      "vulnerabilities": 0,
+      "report_sha256": "534c2e5ce4e027ed566734b8638d3f48727a1b9c28dd5daf249efc8a7541d906"
+    }
+  ],
+  "synthetic_checks": {
+    "installed_dependencies_matching_project_lock": 49,
+    "pip_check": "PASS",
+    "pdf_text_and_empty_page": "PASS",
+    "drive_incremental_scope_tests_passed": 6,
+    "paperless_inventory_postgres_tls_tests_passed": 1,
+    "paperless_index_dbt_postgres_tls_tests_passed": 2,
+    "native_worker_dependency_locks": "PASS",
+    "dags_parsed_on_native_worker": 5,
+    "dag_unit_tests_passed": 14,
+    "dag_access_revocation_and_mapped_quality_gate": "PASS",
+    "openlineage_transport": "ficheiro local no ensaio isolado"
+  },
+  "production_approved": false,
+  "production_functional_validation": "NOT_VERIFIED"
+}
