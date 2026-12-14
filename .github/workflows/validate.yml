@@ -234,7 +234,10 @@ jobs:
           fi
   resume-generated-ci:
     needs: platform-required
+    # Optional route jobs are skipped. Override implicit success() across the
+    # dependency chain, but never resume a cancelled or unsuccessful run.
     if: >-
+      !cancelled() &&
       github.event_name == 'workflow_dispatch' &&
       needs['platform-required'].result == 'success' &&
       (startsWith(github.ref, 'refs/heads/resource-authorization/') ||
