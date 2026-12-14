@@ -16,7 +16,7 @@ import tempfile
 from pathlib import Path
 
 from airflow_api import active_runs, client
-from approval_registry import StaleAdministrativeSnapshot
+from approval_registry import StaleAdministrativeSnapshot, require_approval_snapshot
 from deployments import load_manifests, project_binding
 from platform_environment import compose_project, state_root
 from provision_connections import atomic_json
@@ -53,10 +53,7 @@ def reviewed_main():
     branch=gh('GET',f'repos/{repo}/branches/main')
     head=command('git','-C',str(ROOT),'rev-parse','HEAD')
     if not branch.get('protected'):raise ValueError('Protected main required')
-    if branch['commit']['sha']!=head:
-        raise StaleAdministrativeSnapshot('Privileged reconciliation requires current protected main')
-    if command('git','-C',str(ROOT),'rev-parse','origin/main')!=head:
-        raise StaleAdministrativeSnapshot('Administrative source is stale; retry without changing resources')
+    require_approval_snapshot(head,branch['commit']['sha'])
     runs=gh('GET',f'repos/{repo}/actions/workflows/validate.yml/runs?head_sha={head}&event=push')['workflow_runs']
     selected=[r for r in runs if r['head_sha']==head and r['head_branch']=='main']
     if not selected or (selected[0].get('status') not in (None,'completed') and selected[0].get('conclusion')!='success'):

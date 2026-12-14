@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "status": "PASS",
+  "scope": "Read-only compatibility check against the actual concurrent approval merge; native rollout on this implementation not yet executed",
+  "snapshot": "a76ba853bfa7534150d9a7bf01980349ce195b9c",
+  "later_main": "3b9fff5a8348c14c0f476b685f2fa941e2968a74",
+  "merge_pr": 186,
+  "result": "ADDITIVE_APPROVALS_ONLY",
+  "grant_lookup_revision": "a76ba853bfa7534150d9a7bf01980349ce195b9c",
+  "new_grants_used": false,
+  "targeted_tests": 12,
+  "negative_cases": [
+    "code and policy change",
+    "new rejection",
+    "existing grant modification",
+    "existing grant deletion",
+    "malformed record",
+    "wrong path",
+    "executable record",
+    "symbolic link",
+    "history rewind"
+  ],
+  "failed_native_rollout": {
+    "run_id": 49311856199,
+    "job_id": 151731253008,
+    "check": "current protected main changed before deployment commit",
+    "status": "ROLLED_BACK_PAUSED",
+    "deployment_submits_data_tasks": false
+  }
+}
