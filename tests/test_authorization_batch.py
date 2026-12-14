@@ -208,12 +208,10 @@ class PublishBatchTests(unittest.TestCase):
               patch('open_authorization_pr.read_records',return_value=[record()]),
               patch('open_authorization_pr.data_only',return_value=True)):
             self.assertEqual(closed_batch_parents('owner/manager','a'*40,prior['head']['ref'],'c'*40,'conformance','example'),['c'*40,'a'*40])
-        with patch('open_authorization_pr.pages',return_value=[prior|{'merged_at':None}]):
-            with self.assertRaisesRegex(ValueError,'Unresolved'):
-                closed_batch_parents('owner/manager','a'*40,prior['head']['ref'],'c'*40,'conformance','example')
-        with patch('open_authorization_pr.pages',return_value=[]):
-            with self.assertRaisesRegex(ValueError,'orphan'):
-                closed_batch_parents('owner/manager','a'*40,prior['head']['ref'],'c'*40,'conformance','example')
+        with (patch('open_authorization_pr.pages',return_value=[prior|{'merged_at':None}]), self.assertRaisesRegex(ValueError,'Unresolved')):
+            closed_batch_parents('owner/manager','a'*40,prior['head']['ref'],'c'*40,'conformance','example')
+        with (patch('open_authorization_pr.pages',return_value=[]), self.assertRaisesRegex(ValueError,'orphan')):
+            closed_batch_parents('owner/manager','a'*40,prior['head']['ref'],'c'*40,'conformance','example')
 
     def test_empty_batch_is_closed_only_with_exact_native_identity(self):
         from open_authorization_pr import open_batch_pr
