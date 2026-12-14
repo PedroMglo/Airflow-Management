@@ -354,6 +354,7 @@ MAINTENANCE_CHECKS = {
     "health": "Saúde e autorizações",
     "certificates": "Certificados locais",
     "backup": "Último backup local",
+    "storage": "Capacidade de armazenamento",
 }
 
 
@@ -370,6 +371,14 @@ def maintenance_incident(result):
             for c in codes
         ]
     return reconcile_incident("maintenance:" + environment()["id"], errors, smtp=False)
+
+
+def storage_check(state):
+    usage = shutil.disk_usage(state)
+    if usage.total <= 0 or not 0 <= usage.free <= usage.total:
+        return "NOT_VERIFIED"
+    # Conservative review thresholds, not a storage reservation or an RPO.
+    return "WARNING" if usage.free < 5 * 1024**3 or usage.free / usage.total < 0.1 else "PASS"
 
 
 def maintenance(summary, output=None):
@@ -390,6 +399,11 @@ def maintenance(summary, output=None):
             "backup",
             lambda: backup_check(state),
             "Comparar SHA-256 do ciphertext e ensaiar restauro separado",
+        ),
+        (
+            "storage",
+            lambda: storage_check(state),
+            "Rever espaço livre (<5 GiB ou <10%); nunca eliminar automaticamente",
         ),
     ]
     report = [
@@ -437,8 +451,16 @@ def main():
     if args.event in ('maintenance','repository'):
         if not args.result_path:parser.error('--result-path required')
         if args.event=='repository':
+            from github_security_review import security_review
+            from workflow_metrics import compare
             ok=repository_review(args.result_path)
-            workflow_review(args.result_path)
+            before=os.environ.get('MAINTENANCE_BASELINE_START','')
+            after=os.environ.get('MAINTENANCE_COMPARISON_START','')
+            if before or after:
+                compare(args.result_path,before,after,int(os.environ.get('MAINTENANCE_WINDOW_MINUTES','15')))
+            else:workflow_review(args.result_path)
+            security=security_review(args.result_path)
+            ok=ok and 'FAIL' not in security.values()
         else:ok=maintenance(args.result_path,os.getenv('GITHUB_OUTPUT'))
         raise SystemExit(0 if ok else 1)
     suffix='' if environment()['id']=='dev' else ':prd'
