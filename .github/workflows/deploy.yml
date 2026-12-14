@@ -28,7 +28,9 @@ jobs:
     concurrency:
       group: airflow-deployment-${{ matrix.target }}
       cancel-in-progress: false
-      queue: max
+      # Each job reconciles the latest protected main; obsolete pending jobs
+      # add no deployment history. Keep one successor without stopping a run.
+      queue: single
     runs-on: [airflow-production]
     environment: ${{ matrix.target == 'prd' && 'production' || 'development' }}
     timeout-minutes: 20

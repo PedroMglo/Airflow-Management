@@ -49,6 +49,10 @@ class DeploymentCITests(unittest.TestCase):
                 'sha':'c'*40,'repo':{'full_name':self.repo}}}
         self.files=[{'filename':'projects/dev/example.json','status':'modified','sha':'d'*40,'changes':3}]
         self.calls=[]
+        self.updated=False
+        self.advance=True
+        self.inject_code=False
+        self.runs=True
 
     def api(self,method,path,payload=None):
         self.calls.append((method,path,payload))
@@ -56,9 +60,15 @@ class DeploymentCITests(unittest.TestCase):
             text=json.dumps(self.value).encode()
             return {'size':len(text),'encoding':'base64','content':base64.b64encode(text).decode()}
         if '/branches/main' in path:return {'protected':True,'commit':{'sha':'e'*40}}
-        if '/compare/' in path:return {'files':self.files,'merge_base_commit':{'sha':self.merge_base}}
-        if '/runs?' in path:return {'workflow_runs':[{'id':42,'head_sha':'c'*40,
-            'conclusion':'action_required','actor':{'login':'github-actions[bot]'},'path':'.github/workflows/validate.yml'}]}
+        if method=='PUT' and path.endswith('/update-branch'):
+            self.updated=True
+        if method=='GET' and path.endswith('/pulls/12'):
+            return copy.deepcopy(self.pr)|{'head':self.pr['head']|{'sha':'9'*40 if self.advance else 'c'*40}}
+        if '/compare/' in path:
+            files=self.files+[{'filename':'scripts/injected.py'}] if self.updated and self.inject_code else self.files
+            return {'files':files,'merge_base_commit':{'sha':'e'*40 if self.updated else self.merge_base}}
+        if '/runs?' in path:return {'workflow_runs':[{'id':42,'head_sha':'c'*40,'event':'pull_request',
+            'conclusion':'action_required','actor':{'login':'github-actions[bot]'},'path':'.github/workflows/validate.yml'}] if self.runs else []}
         return {}
 
     @patch('authorization_ci.project_binding')
@@ -90,13 +100,28 @@ class DeploymentCITests(unittest.TestCase):
         pages.return_value=[self.pr]
         with patch('authorization_ci.gh',side_effect=self.api):
             self.merge_base='f'*40
-            self.assertEqual(reconcile(),[{'pull_request':12,'status':'BRANCH_UPDATE_REQUESTED'}])
+            self.assertEqual(reconcile(),[{'pull_request':12,'status':'BRANCH_UPDATE_REQUESTED'},
+                {'pull_request':12,'head':'9'*40,'status':'DATA_ONLY_CI_DISPATCHED'}])
             self.assertIn(('PUT','repos/owner/manager/pulls/12/update-branch',{'expected_head_sha':'c'*40}),self.calls)
             self.assertFalse(any('/actions/runs/' in p for _,p,_ in self.calls))
+            self.assertIn(('POST','repos/owner/manager/actions/workflows/validate.yml/dispatches',
+                {'ref':self.pr['head']['ref'],'inputs':{'mode':'validate','base_sha':'e'*40}}),self.calls)
             self.calls=[];self.merge_base='e'*40
             self.assertEqual(reconcile(),[{'pull_request':12,'run_id':42,'status':'DATA_ONLY_CI_APPROVED'}])
             writes=[(m,p) for m,p,_ in self.calls if m!='GET']
             self.assertEqual(writes,[('POST','repos/owner/manager/actions/runs/42/approve')])
+
+    @patch('authorization_ci.time.sleep')
+    @patch('authorization_ci.project_binding')
+    @patch('authorization_ci.authority',return_value={'repository':'owner/manager'})
+    @patch('authorization_ci.pages')
+    def test_async_update_never_dispatches_old_or_injected_head(self,pages,authority,binding,sleep):
+        pages.return_value=[self.pr];self.merge_base='f'*40
+        for advance,injected in [(False,False),(True,True)]:
+            self.advance=advance;self.inject_code=injected;self.updated=False;self.calls=[]
+            with patch('authorization_ci.gh',side_effect=self.api):
+                self.assertEqual(reconcile(),[{'pull_request':12,'status':'BRANCH_UPDATE_REQUESTED'}])
+            self.assertFalse(any(p.endswith('/dispatches') or '/actions/runs/' in p for _,p,_ in self.calls))
 
 
 if __name__=='__main__':unittest.main()
