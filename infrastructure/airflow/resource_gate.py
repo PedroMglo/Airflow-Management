@@ -14,7 +14,7 @@ TAG_TYPES={'connection':'connections','runtime':'runtimes','resource':'resources
 
 
 def project_enabled(project,states):
-    return project.get('enabled',True) is True and states.get('projects',{}).get(project['id'],{}).get('enabled',True) is True
+    return project.get('enabled',True) is True and states.get('projects',{}).get(project['id'],{}).get('enabled',False) is True
 
 
 def worker_boot_id():

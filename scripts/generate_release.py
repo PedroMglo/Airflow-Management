@@ -22,9 +22,9 @@ from validation.governance import discover_security, fingerprint, load
 ROOT=Path(__file__).resolve().parents[1]
 
 
-def generate(sources,output):
+def generate(sources,output,*,manifests=None):
     projects=[]
-    for manifest in load_manifests():
+    for manifest in load_manifests() if manifests is None else manifests:
         p=project_binding(manifest)
         policy=authority()
         assigned=policy['execution_profiles'][policy['project_profiles'][p['id']]]
@@ -73,6 +73,11 @@ def generate(sources,output):
         p['deployment_sha256']=fingerprint('deployment',{
             'manifest':manifest,'resource_fingerprints':sorted(r['request_sha256'] for r in p['resource_requirements'])})
         projects.append(p)
+    return write_artifacts(projects,sources,output)
+
+
+def write_artifacts(projects,sources,output):
+    """The effective index may retain a previous approved project while another upgrades."""
     result={'schema':1,'projects':projects}
     target=Path(output);target.mkdir(parents=True,exist_ok=True)
     for p in projects:

@@ -80,3 +80,24 @@ Os testes de componentes e o rendering não demonstram por si só continuidade,
 isolamento efetivo ou prontidão de produção. Consultar os recibos e a checklist
 real de aceitação antes de promover consumidores. A exceção dlt/orjson existente
 permanece limitada à conformidade e não é ampliada por esta alteração.
+
+
+## Atualizações por projeto e configuração nativa
+
+A pendência de um consumidor mantém a sua versão anterior observada; não impede
+outros consumidores independentes. Alterações apenas de código reutilizam a imagem
+por hash dos inputs da plataforma e base auditada, preservando os workers e os
+bundles das execuções iniciadas. Alterar dependências, mounts, limites ou perfis
+exige drain do grupo Celery afetado. Alterar a plataforma exige drain global.
+
+O manager publica Variables de runtime e Connections Git no Secrets Backend
+oficial. Os descritores públicos AIRFLOW_CONN_* contêm exclusivamente metadata
+não sensível e permitem nomes físicos determinísticos durante parsing, sem I/O
+nem resolução de passwords. O backend privado tem precedência oficial sobre as
+variáveis de ambiente. Secrets de dados pertencem apenas ao respetivo grupo de
+workers. Um projeto novo permanece sem admissão explícita até à reconciliação.
+
+Rollback restaura também os diretórios de configuração montados e os descritores
+anteriores. Não elimina recursos novos, volumes, dados ou versões de bundles.
+As verificações PRE continuam bloqueantes: integração de infraestrutura não
+substitui os critérios de conformidade de um novo deployment.

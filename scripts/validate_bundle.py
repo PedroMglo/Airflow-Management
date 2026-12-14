@@ -8,6 +8,7 @@ from pathlib import Path
 
 import yaml
 from airflow.providers.git.bundles.git import GitDagBundle
+from platform_policy import APPROVALS
 
 from validation.dbt_parse import validation_profile
 from validation.project import check_project
@@ -45,7 +46,7 @@ def preflight(catalog):
         for item in project["resource_envelopes"]:
             if item["kind"] != "connection":
                 continue
-            fields = item["request"]["connection"].copy()
+            fields = item.get("bindings",{}).get("connection",item["request"]["connection"]).copy()
             conn_id = fields.pop("conn_id")
             if fields["password"] is not None or conn_id != item["id"] or conn_id in seen:
                 raise ValueError("Invalid candidate Connection")
@@ -63,7 +64,7 @@ mode=parser.add_mutually_exclusive_group()
 mode.add_argument('--preflight',action='store_true',help='Check manager policies and SDK hooks without source or credentials')
 mode.add_argument('--resources-only',action='store_true',help='Reuse candidate dbt validation; check native bundle resources only')
 args=parser.parse_args()
-catalog = json.loads(Path('/opt/airflow/config/approved.json').read_text())
+catalog = json.loads(APPROVALS.read_text())
 if args.preflight:
     preflight(catalog)
     raise SystemExit(0)

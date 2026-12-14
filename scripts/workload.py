@@ -11,6 +11,29 @@ else:
     from platform_environment import environment, state_root, worker_backend
 
 
+def public_connections(projects,*,compose=False):
+    """Native AIRFLOW_CONN JSON for pure metadata parsing; never include credentials.
+
+    The approved LocalFilesystemBackend remains first for actual secret lookup.
+    Docker Compose data escapes prevent consumer text expanding host variables.
+    """
+    result={}
+    for project in projects:
+        if not project['enabled']:continue
+        for item in project.get('resource_envelopes',[]):
+            if item['kind']!='connection':continue
+            source=item.get('bindings',{}).get('connection',item['request']['connection'])
+            fields={key:source.get(key) for key in ('conn_type','host','port','schema','login','extra')}
+            key='AIRFLOW_CONN_'+item['id'].upper()
+            value=json.dumps(fields,sort_keys=True,separators=(',',':'))
+            if compose:value=value.replace('$','$$')
+            if key in result and result[key]!=value:raise ValueError('Ambiguous native Connection metadata')
+            result[key]=value
+    if sum(len(k)+len(v) for k,v in result.items())>128*1024:
+        raise ValueError('Public Connection environment exceeds the reviewed 128KiB bound')
+    return result
+
+
 def variables(projects):
     result = {}
     for p in projects:
@@ -162,7 +185,7 @@ def _group_overlay(projects, policy, *, target_environment=None):
     services = {
         "worker": {
             "volumes": worker,
-            "environment": {"OPENLINEAGE_NAMESPACE": "data-platform-" + env,"AIRFLOW_MANAGEMENT_ENVIRONMENT":selected["id"]},
+            "environment": {**public_connections(projects,compose=True),"OPENLINEAGE_NAMESPACE": "data-platform-" + env,"AIRFLOW_MANAGEMENT_ENVIRONMENT":selected["id"]},
         }
     }
     if init:
@@ -215,7 +238,7 @@ def overlay(projects,policy,*,target_environment=None):
         return _group_overlay(projects,policy,target_environment=target_environment)
     selected=environment(target_environment)
     state='${AIRFLOW_STATE_DIR:-./'+state_root(selected['id']).relative_to(Path(__file__).resolve().parents[1]).as_posix()+'}'
-    model={'services':{},'volumes':{}}
+    model={'services':{'dag-processor':{'environment':public_connections(projects,compose=True)}},'volumes':{}}
     volume_init=[]
     if not any(p['enabled'] for p in projects):
         model['services']['worker']={'volumes':[

@@ -19,12 +19,14 @@ def live_services():
         'docker', 'ps', '--filter', 'label=com.docker.compose.project='+compose_project(),
         '--format', '{{.ID}} {{.Label "com.docker.compose.service"}}',
     ], text=True).splitlines()
-    selected = [line.split()[0] for line in ids if len(line.split()) == 2 and line.split()[1] in SERVICES]
-    if len(selected) != len(SERVICES):
-        raise RuntimeError('Expected exactly one running instance per Airflow service')
+    import re
+    selected = [line.split()[0] for line in ids if len(line.split()) == 2 and
+                (line.split()[1] in SERVICES or re.fullmatch(r'worker-[a-z0-9][a-z0-9-]*',line.split()[1]))]
     inspected = json.loads(subprocess.check_output(['docker','inspect',*selected],text=True))
     services = {obj['Config']['Labels']['com.docker.compose.service']:obj for obj in inspected}
-    if set(services) != set(SERVICES) or any(
+    required={'api','scheduler','dag-processor','triggerer'}
+    if (not required<=set(services) or not any(k.startswith('worker') for k in services)
+        or len(services)!=len(selected)) or any(
         obj['Config']['Labels']['com.docker.compose.project'] != compose_project()
         or not obj['State']['Running'] or obj['State'].get('Paused')
         or obj['State'].get('Health', {}).get('Status') != 'healthy'

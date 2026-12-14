@@ -24,5 +24,18 @@ def client(base_url=None):
     return api
 
 
-def active_runs(api):
-    return any(api('/api/v2/dags/~/dagRuns?state='+s+'&limit=1')['total_entries'] for s in ['queued','running'])
+def active_runs(api,project_ids=None):
+    if project_ids is None:
+        return any(api('/api/v2/dags/~/dagRuns?state='+s+'&limit=1')['total_entries'] for s in ['queued','running'])
+    prefixes=tuple(p+'.' for p in project_ids)
+    if not prefixes:return False
+    for state in ('queued','running'):
+        offset=0
+        while True:
+            page=api(f'/api/v2/dags/~/dagRuns?state={state}&limit=100&offset={offset}')
+            rows=page['dag_runs']
+            if any(row['dag_id'].startswith(prefixes) for row in rows):return True
+            offset+=len(rows)
+            if offset>=page['total_entries']:break
+            if not rows:raise RuntimeError('Incomplete native active-run inventory')
+    return False

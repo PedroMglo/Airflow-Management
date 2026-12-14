@@ -169,9 +169,9 @@ def run(dry_run=False):
         if reviewed_main()!=revision:raise ValueError('Main changed; retry with a fresh administrative snapshot')
         # A reviewed candidate may still fail parsing, audit or dependency
         # checks. Until GitOps installs it, maintain only the worker's grants.
-        from resource_provisioning import inspect_worker
+        from resource_provisioning import inspect_worker, read_worker_index
         _,worker=inspect_worker(p['id'])
-        index=json.loads(command('docker','exec',worker['Id'],'cat','/opt/airflow/config/approved.json'))
+        index=read_worker_index(worker['Id'])
         effective=next((v for v in index['projects'] if v['id']==p['id'] and v['enabled']),None)
         if effective and effective.get('environment','conformance')!=p['environment']:
             raise ValueError('Worker belongs to another environment')

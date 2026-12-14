@@ -177,7 +177,7 @@ class RolloutTests(unittest.TestCase):
 
         with patch.object(deploy, "verify_live") as live:
             self.assertTrue(deploy.matches_receipt(receipt, plan, api, ROOT))
-            live.assert_called_once_with("platform", ROOT, [self.project])
+            live.assert_called_once_with("platform", ROOT, [self.project], worker_images=None, selected=None)
             with self.assertRaises(RuntimeError):
                 deploy.verify_inventory(
                     api, receipt["observed_versions"], [self.project], paused=True
@@ -209,7 +209,7 @@ class RolloutTests(unittest.TestCase):
             output = Path(temp)
             (output / "airflow.cfg").write_bytes(b"fixture")
             services = {
-                name: {"Id": name, "Image": "image"} for name in deploy.SERVICES
+                name: {"Id": name, "Image": "image"} for name in ["api","scheduler","dag-processor","triggerer","worker"]
             }
             stack.enter_context(
                 patch.object(deploy, "live_services", return_value=services)

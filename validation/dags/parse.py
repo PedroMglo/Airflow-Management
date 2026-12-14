@@ -42,23 +42,32 @@ PYCODE
 '''
 
 
-def isolated(project,image,script):
+def isolated(project,image,script,*,approved=None):
     command=['docker','run','--rm','--network','none','--read-only',
              '--tmpfs','/tmp:rw,size=512m','--cap-drop','ALL','--security-opt','no-new-privileges',
              '--memory','1g','--cpus','2','--pids-limit','128','--user','1000:0','--entrypoint','bash']
+    if approved is not None:
+        path=Path(approved)
+        if path.is_symlink() or not path.is_file():raise ValueError('Regular manager-owned candidate index required')
+        command+=['-v',str(path.resolve())+':/opt/airflow/runtime-config/approved.json:ro,z']
     if project is not None:
         command+=['-v',str(Path(project).resolve())+':/candidate:ro,z']
     settings={'AIRFLOW_HOME':'/tmp/airflow','AIRFLOW__DATABASE__SQL_ALCHEMY_CONN':'sqlite:////tmp/validate.db',
               'AIRFLOW__CORE__LOAD_EXAMPLES':'false','AIRFLOW__CORE__DAG_IGNORE_FILE_SYNTAX':'glob',
               'AIRFLOW__OPENLINEAGE__DISABLED':'true'}
+    if approved is not None:
+        from workload import public_connections
+        index=json.loads(Path(approved).read_text())
+        settings.update(public_connections(index['projects']))
+        settings['AIRFLOW_MANAGEMENT_PROJECT_INDEX']='/opt/airflow/runtime-config/approved.json'
     if project is not None:
         settings['AIRFLOW__DAG_PROCESSOR__DAG_BUNDLE_CONFIG_LIST']=json.dumps([{'name':'candidate','classpath':'airflow.dag_processing.bundles.local.LocalDagBundle','kwargs':{'path':'/candidate/airflow'}}])
     for key,value in settings.items():command+=['-e',key+'='+value]
     return subprocess.run(command+[image,'-c',script],capture_output=True,text=True,timeout=90,check=False)
 
 
-def parse(project,image):
-    result=isolated(project,image,CHECK)
+def parse(project,image,*,approved=None):
+    result=isolated(project,image,CHECK,approved=approved)
     lines=result.stdout.splitlines()
     report=next((json.loads(x) for x in reversed(lines) if x.startswith('{"status"')),None)
     if report is None:report={'status':'FAIL','reason':'No official parser report','stderr':result.stderr[-3000:]}

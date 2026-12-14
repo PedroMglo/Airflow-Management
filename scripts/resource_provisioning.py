@@ -149,3 +149,9 @@ def reconcile_network(project_id,approved_items):
     after=worker_identity(worker['Id'])
     if before!=after:raise RuntimeError('Worker restarted during network reconciliation; retry without admitting tasks')
     return state|after|{'worker_hostname':worker['Config']['Hostname'],'scope':profile['scope'],'warnings':warnings}
+
+
+def read_worker_index(container):
+    """Read the mounted immutable administrative export, not an old image default."""
+    return json.loads(docker('exec',container,'python','-c',
+        "import os; from pathlib import Path; print(Path(os.environ.get('AIRFLOW_MANAGEMENT_PROJECT_INDEX','/opt/airflow/config/approved.json')).read_text())"))
