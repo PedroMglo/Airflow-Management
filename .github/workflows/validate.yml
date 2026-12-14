@@ -67,6 +67,27 @@ jobs:
       - run: python -m unittest discover -s tests -p 'test_*.py' -v
       - run: ruff check scripts validation infrastructure tests
       - run: python -m compileall -q scripts validation infrastructure
+      - name: Build and verify isolated consumer CLI wheel
+        run: |
+          python -m pip install --require-hashes -r infrastructure/runtime/consumer-build.lock
+          python -m pip wheel --no-build-isolation --no-deps . -w "$RUNNER_TEMP/manager-wheel"
+          python -m venv --system-site-packages "$RUNNER_TEMP/manager-cli"
+          "$RUNNER_TEMP/manager-cli/bin/python" -m pip install --no-deps "$RUNNER_TEMP"/manager-wheel/*.whl
+          mkdir -p "$RUNNER_TEMP"/manager-smoke/{simple,full}
+          for mode in simple full; do
+            (
+              cd "$RUNNER_TEMP/manager-smoke/$mode"
+              cli="$RUNNER_TEMP/manager-cli/bin/airflow-manager"
+              "$cli" --version
+              components=airflow
+              if [ "$mode" = full ]; then components=airflow,dlt,dbt; fi
+              "$cli" init --project-id "sample-$mode" --components "$components" --json
+              "$cli" validate --json
+              "$cli" update --dry-run --json
+              test ! -e .codex
+              test ! -e .agents
+            )
+          done
       - uses: gitleaks/gitleaks-action@dcedce43c6f43de0b836d1fe38946645c9c638dc
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
