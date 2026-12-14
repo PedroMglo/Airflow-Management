@@ -12,6 +12,10 @@ from jsonschema import Draft202012Validator
 ROOT=Path(__file__).resolve().parents[1]
 
 
+class StaleAdministrativeSnapshot(ValueError):
+    """The administrative snapshot cannot decide the current authorization."""
+
+
 def scope(item):
     # Existing unscoped records belong exclusively to conformance.
     return {'conformance':'','development':'dev/','production':'prd/'}[item.get('environment','conformance')]
@@ -42,7 +46,10 @@ def approved_decision(item):
     if not branch.get('protected'):
         return None  # No effective grants from an unprotected administrative source.
     local=subprocess.run(['git','-C',str(ROOT),'rev-parse','origin/main'],text=True,capture_output=True,check=False)
-    if local.returncode or local.stdout.strip()!=branch['commit']['sha']:return None
+    if local.returncode or local.stdout.strip()!=branch['commit']['sha']:
+        # A concurrent merge is not a missing/revoked resource approval. Abort
+        # before reconciliation overwrites grants or reopens approved issues.
+        raise StaleAdministrativeSnapshot('Administrative source changed; revalidate before deciding resource approval')
     path=record_path(item)
     result=subprocess.run(['git','-C',str(ROOT),'show','origin/main:'+path],text=True,capture_output=True,check=False)
     if result.returncode:return None

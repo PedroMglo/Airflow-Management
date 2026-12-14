@@ -16,6 +16,7 @@ import tempfile
 from pathlib import Path
 
 from airflow_api import active_runs, client
+from approval_registry import StaleAdministrativeSnapshot
 from deployments import load_manifests, project_binding
 from platform_environment import compose_project, state_root
 from provision_connections import atomic_json
@@ -41,10 +42,6 @@ def refresh_bundle_ui(project_id):
     if len(ids)!=1:raise RuntimeError('Expected one DAG processor for native reserialization')
     subprocess.run(['docker','exec',ids[0],'airflow','dags','reserialize','-B',project_id],
         check=True,capture_output=True,timeout=120)
-
-
-class StaleAdministrativeSnapshot(ValueError):
-    """Protected main advanced before a safe administrative mutation."""
 
 
 class PendingAdministrativeCI(ValueError):

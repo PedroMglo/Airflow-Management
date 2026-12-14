@@ -270,3 +270,29 @@ os grants vigentes e a sua identidade efetiva é confirmada sem repetir testes
 de Connections ou provisionamento. Uma mudança do control plane continua a
 reconciliar todos os endpoints afetados. Configurações e profiles gerados são
 publicados com rename atómico, evitando leituras parciais por tasks em curso.
+
+### Atualização do controlo e catálogo vazio
+
+O catálogo vazio não dispensa a manutenção do Airflow. DEV e PRD usam o mesmo
+procedimento de build, preflight, snapshot, Compose, health e readback, incluindo
+o worker nativo inativo quando não existem consumidores. Nenhum DAG é criado
+para atualizar a plataforma. A ausência de consumidores não atesta a promoção
+de um projeto nem a execução dos respetivos checks de dados.
+
+O runtime do controlo contém apenas Airflow e os providers aprovados. Workers
+apenas com dbt não instalam dlt. A elegibilidade das duas imagens oficiais está
+registada em [OFFICIAL-RUNTIMES.json](evidence/OFFICIAL-RUNTIMES.json), vinculada
+aos digests e inventários efetivamente auditados. O runtime dlt continua sujeito
+às suas restrições próprias. Não se alteram os pacotes dlt para obter elegibilidade.
+
+Uma main administrativa mais recente durante a leitura de aprovações interrompe
+a reconciliação. Não converte uma aprovação existente em pedido pendente nem
+substitui o catálogo efetivo por uma decisão obtida de um snapshot desatualizado.
+O próximo workflow relê a main protegida; uma transação já interrompida mantém
+o estado protegido e exige recuperação verificada antes de novo rollout.
+
+A verificação de pedidos de uma release retida usa o runtime do seu SHA efetivo,
+sem o substituir pelo runtime de um candidato pendente. Repositório, branch e
+ambiente continuam vinculados ao registo administrativo. Uma exceção antiga não
+passa a autorizar a nova imagem: contrato, bindings, hash e validade são sempre
+verificados para a release a que efetivamente pertencem.

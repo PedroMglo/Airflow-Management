@@ -120,3 +120,23 @@ class CandidateReadinessTests(unittest.TestCase):
             self.assertEqual(resource_requests.publish(self.project,self.project['commit']),[])
             with self.assertRaisesRegex(ValueError,'Exception runtime differs'):
                 resource_requests.security_bindings(self.project,'c'*40,old)
+
+    def test_retained_exception_is_verified_against_effective_code_without_redirecting_source(self):
+        current=self.project|{'runtime_id':'new','repository_slug':'team/example'}
+        old=current|{'runtime_id':'old','commit':'b'*40}
+        value={'security_exception':{'runtime_id':'old'}}
+        item={'kind':'security_exception','project_id':'example','repository':'team/manager','branch':'main',
+              'commit':'c'*40,'path':'policies/security-exceptions/old.yml','request':value,
+              'bindings':{'runtime':{'image':'old-image'}},'request_sha256':'d'*64}
+        with (patch.object(resource_requests,'marker_item',return_value=item),
+              patch.object(resource_requests,'project',return_value=current),
+              patch.object(resource_requests,'authority',return_value={'repository':'team/manager'}),
+              patch.object(resource_requests,'fetch_request',return_value=value) as fetch,
+              patch.object(resource_requests,'security_bindings',return_value=item['bindings']) as bind,
+              patch.object(resource_requests,'fingerprint',return_value=item['request_sha256'])):
+            self.assertEqual(resource_requests.decode_issue({},effective_project=old),item)
+            bind.assert_called_once_with(old,'c'*40,value)
+            fetch.assert_called_once_with(old,'c'*40,item['path'])
+            for key,other in [('id','other'),('repository_slug','other/repo'),('branch','main'),('environment','production')]:
+                with self.subTest(key=key),self.assertRaisesRegex(ValueError,'registered project'):
+                    resource_requests.decode_issue({},effective_project=old|{key:other})

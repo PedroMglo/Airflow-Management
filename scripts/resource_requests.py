@@ -288,12 +288,19 @@ def marker_item(issue):
     return value
 
 
-def decode_issue(issue):
+def decode_issue(issue, *, effective_project=None):
     if 'number' in issue and not managed_issue(issue):
         raise ValueError('Untrusted resource request author')
     original=marker_item(issue)
     item=normalized(original)
     p=project(item['project_id'],target_environment=item.get('environment','conformance'))
+    if effective_project is not None:
+        # A retained release may use a different runtime from the desired SHA.
+        # Only the administrative reconciler supplies this immutable export;
+        # source identity/environment must still match the current registration.
+        if any(effective_project.get(key)!=p.get(key) for key in ['id','repository_slug','branch','environment']):
+            raise ValueError('Effective request source differs from registered project')
+        p=effective_project
     repository=authority()['repository'] if item['kind']=='security_exception' else p['repository_slug']
     branch='main' if item['kind']=='security_exception' else p['branch']
     if item.get('environment','conformance')!=p.get('environment','conformance'):
