@@ -1,5 +1,27 @@
 # Casa — entrega de recursos, sem execução de negócio
 
+## Rollout de 14/12 após o PR #196
+
+O candidato `9fd4c10` passou a validação isolada de dez DAGs e dbt. No staging
+da [run 49331660338](https://github.com/PedroMglo/Airflow-Management/actions/runs/49331660338),
+17 dos 18 envelopes passaram, mas o volume OAuth foi observado com UID 1000 e
+modo 0770, contrariando o 0700 autorizado. A agregação dos grupos em
+`workload.overlay` reconstruía o inicializador com defaults 0770 e perdia o
+modo privado já tratado por `_group_overlay`.
+
+A correção preserva os modos privados dos volumes efetivamente montados e aplica
+0700 depois dos defaults partilhados. Um teste executa os comandos mkdir/chmod
+gerados numa árvore descartável com dois grupos: OAuth 0700, estado e bundles
+0770; um registo administrativo não montado não é inicializado. Não se alteram
+contratos, permissões autorizadas, secrets, gates ou lógica do consumidor.
+
+O gate bloqueou a publicação e o rollback nativo deixou a versão anterior em
+`ROLLED_BACK_PAUSED`. O perfil OAuth não foi entregue. As verificações do staging
+não representam recursos efetivos no worker restaurado. Antes de repetir o
+deployment é necessário rever a configuração restaurada, as versões, recursos e
+pausa operacional; um estado de recuperação não deve ser editado para PASS sem
+essas provas. O workflow PRD terminou com sucesso; a Casa continua só conformance.
+
 Recibo: [CASA-RESOURCE-DELIVERY.json](evidence/CASA-RESOURCE-DELIVERY.json).
 Coordenar em [Casa #11](https://github.com/PedroMglo/home-infrastructure/issues/11)
 e [manager #20](https://github.com/PedroMglo/Airflow-Management/issues/20).

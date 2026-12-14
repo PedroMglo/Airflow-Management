@@ -1,6 +1,9 @@
 """Generic resource fixes use fictitious registrations, never consumer secrets."""
 import copy
 import json
+import shlex
+import stat
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -118,3 +121,38 @@ class ResourceDeliveryTests(unittest.TestCase):
             for observed,expected in [([1000,0o700],'VERIFIED'),([0,0o700],'DRIFT'),([1000,0o777],'DRIFT')]:
                 docker.return_value=json.dumps(observed)
                 with self.subTest(observed=observed):self.assertEqual(provision_access(item)[0],expected)
+
+    def test_grouped_initializer_keeps_private_mode_after_shared_defaults(self):
+        fixture=fixtures.WorkloadTests();fixture.setUp()
+        projects=[fixture.alpha,fixture.beta];policy=fixture.policy
+        target='/opt/airflow/project-state/alpha/auth'
+        volume='airflow-management_alpha-auth'
+        policy['volumes']['alpha'][volume]={'mount_path':target,'mode':'rw','directory_mode':'0700'}
+        policy['volumes']['alpha']['unused']={'mount_path':target+'/unused','mode':'rw','directory_mode':'0700'}
+        fixture.alpha['resource_envelopes'].append({'project_id':'alpha','environment':'development',
+            'kind':'access','request':{'access':{'type':'volume','volume':volume,'mount_path':target,'mode':'rw'}}})
+        policy['project_profiles']={p['id']:p['id'] for p in projects}
+        policy['execution_profiles']={p['id']:{'service':'worker-'+p['id'],'queue':p['id'],
+            'scope':'project','trusted_projects':[p['id']],'max_memory_mb':512,'max_cpu':1,
+            'max_concurrent_tasks':1} for p in projects}
+        initializer=overlay(projects,policy)['services']['volume-init']
+        command=initializer['command'][0]
+        with tempfile.TemporaryDirectory() as name:
+            root=Path(name)
+            for path in ['/data','/logs','/bundles','/lineage-events',
+                         *[m['target'] for m in initializer['volumes']]]:
+                (root/path.lstrip('/')).mkdir(parents=True,exist_ok=True)
+            # Exercise the generated mkdir/chmod sequence on a disposable tree.
+            # Ownership is independently verified by the effective-volume check.
+            for step in command.split(' && '):
+                program,*args=shlex.split(step)
+                self.assertIn(program,{'mkdir','chown','chmod'})
+                if program=='chown':continue
+                subprocess.run([program,*[str(root/a.lstrip('/')) if a.startswith('/') else a
+                    for a in args]],check=True)
+            self.assertEqual(stat.S_IMODE((root/target.lstrip('/')).stat().st_mode),0o700)
+            self.assertEqual(stat.S_IMODE((root/'opt/airflow/project-state/alpha').stat().st_mode),0o770)
+            self.assertEqual(stat.S_IMODE((root/'bundles-worker-beta').stat().st_mode),0o770)
+            self.assertFalse((root/(target+'/unused').lstrip('/')).exists())
+        fixture.alpha['enabled']=False
+        self.assertNotIn(target,overlay(projects,policy)['services']['volume-init']['command'][0])
