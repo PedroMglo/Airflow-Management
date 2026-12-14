@@ -262,6 +262,12 @@ def project_image(plan,project,primary):
     return plan['worker_images'][profile['service']]
 
 
+def project_runtime(plan,project):
+    if not plan.get('worker_runtimes'):return plan['runtime_image']
+    config=authority();profile=config['execution_profiles'][config['project_profiles'][project['id']]]
+    return plan['worker_runtimes'][profile['service']]
+
+
 def validate_candidate(plan,image,output,*,revision=None):
     def reject(check,reason,project=None):
         # Record only fixed check IDs. Consumer logs, exceptions and paths
@@ -272,7 +278,7 @@ def validate_candidate(plan,image,output,*,revision=None):
             if not revision or (project is not None and project['id']!=name):
                 continue
             matrix=evidence.report(request['manifest'],request['components'],request['proofs'],
-                revision=revision,run=deployment_run(),runtime=plan['runtime_image'],
+                revision=revision,run=deployment_run(),runtime=project_runtime(plan,next(p for p in plan['index']['projects'] if p['id']==name)),
                 fingerprint=[plan['fingerprint'],image],failures={check})
             matrices[name]=matrix
             summary(matrix)
@@ -584,7 +590,7 @@ def rollout_checks(plan, validation, revision, output, *, observed=None, api=Non
                 proofs['continuity']='prior receipt + preserved volumes + healthy scheduler'
                 if project['environment']=='production':proofs['smoke']='native health and non-destructive provider connectivity'
         matrix=evidence.report(request['manifest'],request['components'],proofs,revision=revision,
-                      run=deployment_run(),runtime=plan['runtime_image'],
+                      run=deployment_run(),runtime=project_runtime(plan,project),
                       fingerprint=[plan['fingerprint'],image],failures=failed,post=post)
         summary(matrix)
         matrices[name]=matrix
