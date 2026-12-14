@@ -55,12 +55,13 @@ class MaintenanceTests(unittest.TestCase):
             folder = state / "backups/platform-20261213T130000Z"
             folder.mkdir(parents=True)
             data = b"private fixture payload"
-            archive = folder / (folder.name + ".tar.gpg")
+            archive = folder / "platform-20261213T130001Z.tar.gpg"
             archive.write_bytes(data)
             (folder / "receipt.json").write_text(
                 json.dumps(
                     {
                         "status": "LOCAL_CAPTURE_PASS",
+                        "archive": "/old/backup/location/" + archive.name,
                         "archive_sha256": hashlib.sha256(data).hexdigest(),
                     }
                 )
