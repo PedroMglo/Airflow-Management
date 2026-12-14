@@ -48,3 +48,16 @@ revisto no PR. A tabela contém sempre todos os pedidos. Quando os detalhes comp
 cabem, o PR indica a consulta do contrato na respetiva issue; os registos no diff
 preservam sempre a proveniência e hash imutáveis. Não se divide uma decisão
 silenciosamente. Um lote que exceda estes limites é recusado explicitamente.
+
+
+## Estado no GitHub Projects
+
+`Awaiting approval` corresponde a pedidos sem decisão administrativa. Pedidos
+com aprovação registada em main e issue ainda aberta aparecem `In Progress`:
+aguardam provisionamento, credenciais, promoção do deployment ou validação.
+Rejeições e versões históricas sem decisão, para as quais existe um pedido mais
+recente da mesma identidade, aparecem `Blocked` para revisão. Não se fecham nem
+eliminam recursos por esta classificação. Issues encerradas aparecem `Done`.
+O PR aberto do lote continua `Awaiting approval` até à decisão sobre o conjunto.
+Esta leitura do registo em Git é apenas apresentação; a autorização e o estado
+efetivo continuam a ser verificados integralmente pelo reconciliador existente.
