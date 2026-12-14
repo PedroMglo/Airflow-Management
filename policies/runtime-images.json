@@ -109,6 +109,20 @@
       "production_allowed": true,
       "validation": "docs/evidence/OFFICIAL-RUNTIMES.json",
       "image_audit": "docs/evidence/OFFICIAL-RUNTIMES.json"
+    },
+    "sha256:88ec77005fb5562787842d846d5651ddecdb8c6b39359f44c7199cd5277ce605": {
+      "dependencies_sha256": "69effe68c374d048fff83e3da3d15f514fb5cbcd8fef9d38d45f51c00035fb1b",
+      "locks": {
+        "/tmp/airflow.lock": "fcc4152933393ab92c4c48ca3b67a8d6a670d78f10579a2aaa158499439a6ffd",
+        "/tmp/dbt.lock": "c57ed39c1db9224e9874e6bc56a6c8d1915faa6f079bc0eef49e8cc5c8270933",
+        "/tmp/dlt.lock": "69effe68c374d048fff83e3da3d15f514fb5cbcd8fef9d38d45f51c00035fb1b"
+      },
+      "audit_findings": [],
+      "image_audit_matches": 0,
+      "audit_date": "2026-12-14",
+      "production_allowed": false,
+      "validation": "docs/evidence/DOCUMENT-HARDENED-RUNTIME-VALIDATION.json",
+      "image_audit": "docs/evidence/DOCUMENT-HARDENED-RUNTIME-VALIDATION.json"
     }
   }
 }
