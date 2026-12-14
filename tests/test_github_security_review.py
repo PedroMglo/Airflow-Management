@@ -46,7 +46,7 @@ class SecurityReviewTests(unittest.TestCase):
 
     def test_exact_native_controls_and_independent_identity_remain_distinct(self):
         result = review.audit(self.policy, self.config, self.api)
-        self.assertEqual(set(result), set(review.CHECKS))
+        self.assertEqual(set(result), set(review.CHECKS) - {"GH-14", "GH-15"})
         self.assertEqual({k for k, v in result.items() if v != review.PASS}, {"GH-13"})
         self.responses["actions/permissions/workflow"]["can_approve_pull_request_reviews"] = True
         self.responses["branches/main/protection"]["allow_force_pushes"]["enabled"] = True
@@ -72,3 +72,29 @@ class SecurityReviewTests(unittest.TestCase):
         result = review.audit(self.policy, self.config, self.api)
         self.assertEqual(result["GH-08"], review.UNKNOWN)
         self.assertIsNone(review.paginated(lambda *_: [{}] * 100, "test"))
+
+    def test_static_workflow_boundaries_and_negative_fixtures(self):
+        self.assertEqual(review.static_workflow_review(ROOT, self.policy),
+                         {"GH-14": review.PASS, "GH-15": review.PASS})
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            folder = root / ".github/workflows"
+            folder.mkdir(parents=True)
+            policy = self.policy | {"self_hosted_jobs": {"fixture.yml:job": ["airflow-production"]}}
+            path = folder / "fixture.yml"
+            valid = (
+                "on: [workflow_dispatch]\njobs:\n  job:\n"
+                "    if: github.ref == 'refs/heads/main'\n"
+                "    environment: production\n    runs-on: [airflow-production]\n"
+                "    steps:\n      - uses: actions/checkout@" + "a"*40 + "\n"
+                "        with:\n          ref: main\n          persist-credentials: false\n"
+            )
+            path.write_text(valid)
+            self.assertEqual(review.static_workflow_review(root, policy),
+                             {"GH-14": review.PASS, "GH-15": review.PASS})
+            for changed, failed in [(valid.replace("a"*40, "v4"), "GH-14"),
+                                    (valid.replace("workflow_dispatch", "pull_request"), "GH-15"),
+                                    (valid.replace("ref: main", "ref: feature"), "GH-15"),
+                                    (valid.replace("persist-credentials: false", "persist-credentials: true"), "GH-15")]:
+                path.write_text(changed)
+                self.assertEqual(review.static_workflow_review(root, policy)[failed], review.FAIL)

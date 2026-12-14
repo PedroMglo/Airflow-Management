@@ -1,9 +1,11 @@
 """Read-only native GitHub governance evidence; never a grant or settings writer."""
 
 import json
+import re
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 
+import yaml
 from resource_requests import ROOT, authority, gh
 
 PASS = "PASS"
@@ -145,6 +147,55 @@ def audit(policy, config, api=gh):
     return results
 
 
+def static_workflow_review(root, policy):
+    """Check declared workflow boundaries. Not proof of runner isolation."""
+    directory = root / ".github/workflows"
+    files = sorted(directory.glob("*.yml")) + sorted(directory.glob("*.yaml"))
+    if not files:
+        return {"GH-14": UNKNOWN, "GH-15": UNKNOWN}
+    allowed = policy["self_hosted_jobs"]
+    seen = set()
+    pins_ok = True
+    boundaries_ok = True
+    for path in files:
+        if path.is_symlink() or not path.is_file():
+            return {"GH-14": FAIL, "GH-15": FAIL}
+        try:
+            workflow = yaml.load(path.read_text(), Loader=yaml.BaseLoader)
+            events = workflow["on"]
+            events = {events} if isinstance(events, str) else set(events)
+            jobs = workflow["jobs"]
+            if not isinstance(jobs, dict) or not jobs:
+                raise ValueError("Invalid jobs")
+            for name, job in jobs.items():
+                uses = [job.get("uses"), *(v.get("uses") for v in job.get("steps", []))]
+                for value in uses:
+                    if value is not None and not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}", value):
+                        pins_ok = False
+                runner = job.get("runs-on")
+                if runner == "ubuntu-latest":
+                    continue
+                identity = path.name + ":" + name
+                if identity not in allowed or runner != allowed[identity]:
+                    boundaries_ok = False
+                    continue
+                seen.add(identity)
+                if (not events <= {"workflow_dispatch", "workflow_run", "schedule"}
+                    or "github.ref == 'refs/heads/main'" not in job.get("if", "")
+                    or not job.get("environment")):
+                    boundaries_ok = False
+                checkouts = [v for v in job.get("steps", [])
+                             if (v.get("uses") or "").startswith("actions/checkout@")]
+                if len(checkouts) != 1 or checkouts[0].get("with", {}).get("ref") != "main":
+                    boundaries_ok = False
+                elif checkouts[0].get("with", {}).get("persist-credentials") != "false":
+                    boundaries_ok = False
+        except (ValueError, KeyError, TypeError, AttributeError, OSError, yaml.YAMLError):
+            return {"GH-14": UNKNOWN, "GH-15": UNKNOWN}
+    return {"GH-14": PASS if pins_ok else FAIL,
+            "GH-15": PASS if boundaries_ok and seen == set(allowed) else FAIL}
+
+
 CHECKS = {
     "GH-01": "Main protegida",
     "GH-02": "CI obrigatório vinculado à App e base atualizada",
@@ -159,12 +210,15 @@ CHECKS = {
     "GH-11": "Inventário de colaboradores com escrita dentro da autoridade",
     "GH-12": "Environments administrativos restringem branches",
     "GH-13": "Identidades independentes e revisão real (prova externa)",
+    "GH-14": "Dependências Actions fixadas por SHA no código",
+    "GH-15": "Declarações de jobs self-hosted, eventos e checkout main",
 }
 
 
 def security_review(summary, *, api=gh, root=ROOT):
     policy = json.loads((root / "policies/github-security.json").read_text())
     results = audit(policy, authority(), api)
+    results.update(static_workflow_review(root, policy))
     state = FAIL if FAIL in results.values() else UNKNOWN if UNKNOWN in results.values() else PASS
     lines = ["## Segurança administrativa · " + state, "", "| ID | Controlo | Estado |",
              "|---|---|---|"]

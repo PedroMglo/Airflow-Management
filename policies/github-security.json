@@ -38,5 +38,16 @@
     "production",
     "consumer-bootstrap",
     "consumer-update"
-  ]
+  ],
+  "self_hosted_jobs": {
+    "deploy.yml:deploy": [
+      "airflow-production"
+    ],
+    "reconcile-resources.yml:reconcile": [
+      "airflow-production"
+    ],
+    "platform-maintenance.yml:inspect": [
+      "airflow-production"
+    ]
+  }
 }
