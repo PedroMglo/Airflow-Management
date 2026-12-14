@@ -43,7 +43,9 @@ def apply(container_id,control_image,endpoints):
     nft(container_id,control_image,['--check','--file','-'],desired)
     nft(container_id,control_image,['--file','-'],desired)
     observed=json.loads(nft(container_id,control_image,['--json','list','table','inet','data_platform']))
-    if not any(item.get('chain',{}).get('policy')=='drop' for item in observed['nftables']):
+    chains = [item['chain'] for item in observed['nftables'] if 'chain' in item]
+    expected = {'family':'inet','table':'data_platform','name':'output','hook':'output','type':'filter','policy':'drop'}
+    if len(chains)!=1 or not expected.items() <= chains[0].items():
         raise RuntimeError('Native ACL did not enforce default drop')
     return {'container_id':container_id,'configuration_sha256':hashlib.sha256(desired.encode()).hexdigest(),
             'endpoints':[{'host':host,'port':port} for host,port in sorted(endpoints)],'default_policy':'drop'}

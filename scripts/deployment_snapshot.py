@@ -8,19 +8,38 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from platform_environment import compose_project, state_root
 from resource_requests import ROOT
 
 SERVICES=['api','scheduler','dag-processor','worker','triggerer']
 
 
+def live_services():
+    ids = subprocess.check_output([
+        'docker', 'ps', '--filter', 'label=com.docker.compose.project='+compose_project(),
+        '--format', '{{.ID}} {{.Label "com.docker.compose.service"}}',
+    ], text=True).splitlines()
+    import re
+    selected = [line.split()[0] for line in ids if len(line.split()) == 2 and
+                (line.split()[1] in SERVICES or re.fullmatch(r'worker-[a-z0-9][a-z0-9-]*',line.split()[1]))]
+    inspected = json.loads(subprocess.check_output(['docker','inspect',*selected],text=True))
+    services = {obj['Config']['Labels']['com.docker.compose.service']:obj for obj in inspected}
+    required={'api','scheduler','dag-processor','triggerer'}
+    if (not required<=set(services) or not any(k.startswith('worker') for k in services)
+        or len(services)!=len(selected)) or any(
+        obj['Config']['Labels']['com.docker.compose.project'] != compose_project()
+        or not obj['State']['Running'] or obj['State'].get('Paused')
+        or obj['State'].get('Health', {}).get('Status') != 'healthy'
+        for obj in inspected
+    ):
+        raise RuntimeError('Unhealthy or ambiguous Airflow installation')
+    return services
+
+
 def capture(folder):
     folder=Path(folder);folder.mkdir(parents=True,mode=0o700,exist_ok=True)
     services={};networks={};volumes={}
-    for service in SERVICES:
-        ids=subprocess.check_output(['docker','ps','--filter','label=com.docker.compose.project=airflow-management',
-            '--filter','label=com.docker.compose.service='+service,'--format','{{.ID}}'],text=True).splitlines()
-        if len(ids)!=1:raise RuntimeError('Expected exactly one platform component: '+service)
-        info=json.loads(subprocess.check_output(['docker','inspect',ids[0]],text=True))[0]
+    for service,info in live_services().items():
         cfg=info['Config'];host=info['HostConfig']
         value={'image':info['Image'],'entrypoint':cfg['Entrypoint'],'command':cfg['Cmd'],'user':cfg['User'],
             'working_dir':cfg['WorkingDir'],'hostname':cfg['Hostname'],'environment':cfg['Env'],
@@ -60,8 +79,8 @@ def capture(folder):
         if isinstance(value,list):return [escape(v) for v in value]
         if isinstance(value,dict):return {k:escape(v) for k,v in value.items()}
         return value
-    model=escape({'name':'airflow-management','services':services,'networks':networks,'volumes':volumes})
+    model=escape({'name':compose_project(),'services':services,'networks':networks,'volumes':volumes})
     path=folder/'compose.json';path.write_text(json.dumps(model,indent=2)+'\n');path.chmod(0o600)
-    shutil.copy2(ROOT/'.local/generated/airflow.cfg',folder/'airflow.cfg')
+    shutil.copy2(state_root(root=ROOT)/'generated/airflow.cfg',folder/'airflow.cfg')
     subprocess.run(['docker','compose','-f',str(path),'config','--quiet'],check=True)
     return path

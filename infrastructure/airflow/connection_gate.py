@@ -7,7 +7,7 @@ def converted(project,states):
     if 'resource_requirements' in project:return project,states
     requests=[{'kind':'connection','id':conn_id,**value} for conn_id,value in project.get('connection_requirements',{}).items()]
     resources={project['id']+':connection:'+conn_id:value for conn_id,value in states.get('connections',{}).items()}
-    return project|{'resource_requirements':requests},{'resources':resources}
+    return project|{'resource_requirements':requests},{**states,'resources':resources}
 
 
 def pending_connections(dag_id,project,states):

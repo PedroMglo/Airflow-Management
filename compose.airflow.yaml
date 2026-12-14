@@ -1,0 +1,206 @@
+name: airflow-management
+include:
+  - path: infrastructure/lineage/compose.yaml
+    project_directory: .
+x-airflow: &airflow
+  init: true
+  dns_opt: ['timeout:1', 'attempts:1']
+  image: ${AIRFLOW_RUNTIME_IMAGE:?Set immutable runtime image in .local/release.env}
+  user: "1000:0"
+  entrypoint: [python, /opt/airflow/management/entrypoint.py]
+  env_file: ${AIRFLOW_STATE_DIR:-./.local}/runtime.env
+  environment:
+    AIRFLOW_CONFIG: /opt/airflow/runtime-config/airflow.cfg
+    AIRFLOW_MANAGEMENT_PROJECT_INDEX: /opt/airflow/runtime-config/approved.json
+  volumes:
+    - ${AIRFLOW_STATE_DIR:-./.local}/secrets:/run/airflow-secrets:ro,z
+    - ${AIRFLOW_STATE_DIR:-./.local}/secrets/native-connections:/run/airflow-connections:ro,z
+    - ${AIRFLOW_STATE_DIR:-./.local}/generated/airflow.cfg:/opt/airflow/airflow.cfg:ro,z
+    - ${AIRFLOW_STATE_DIR:-./.local}/generated/runtime-config/control:/opt/airflow/runtime-config:ro,z
+    - type: volume
+      source: logs
+      target: /opt/airflow/logs
+      volume: {nocopy: true}
+    - type: volume
+      source: bundles
+      target: /opt/airflow/dag_bundles
+      volume: {nocopy: true}
+    - ./infrastructure/lineage/openlineage.yml:/run/openlineage/config.yml:ro,z
+    - type: volume
+      source: lineage-events
+      target: /opt/airflow/lineage-events
+      volume: {nocopy: true}
+    - ${AIRFLOW_STATE_DIR:-./.local}/generated/authorization:/opt/airflow/authorization:ro,z
+  networks: [control, postgres, egress, lineage]
+  restart: unless-stopped
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  pids_limit: 256
+  mem_limit: 1536m
+  cpus: 1.0
+  logging:
+    driver: json-file
+    options: {max-size: 10m, max-file: '3'}
+
+services:
+  volume-init:
+    image: ${REDIS_IMAGE:?Set pinned Redis image}
+    user: "0:0"
+    entrypoint: [sh, -ec]
+    command: ['chown 1000:0 /data /logs /bundles /lineage-events && chmod 0770 /data /logs /bundles /lineage-events']
+    volumes:
+      - type: volume
+        source: redis
+        target: /data
+        volume: {nocopy: true}
+      - type: volume
+        source: logs
+        target: /logs
+        volume: {nocopy: true}
+      - type: volume
+        source: bundles
+        target: /bundles
+        volume: {nocopy: true}
+      - type: volume
+        source: lineage-events
+        target: /lineage-events
+        volume: {nocopy: true}
+    network_mode: none
+    cap_drop: [ALL]
+    cap_add: [CHOWN, FOWNER]
+    security_opt: [no-new-privileges:true]
+    restart: 'no'
+    profiles: [maintenance]
+  redis:
+    image: ${REDIS_IMAGE:?Set pinned Redis image}
+    command: [redis-server, /run/airflow-secrets/redis.conf]
+    user: "1000:0"
+    volumes:
+      - ${AIRFLOW_STATE_DIR:-./.local}/secrets/redis.conf:/run/airflow-secrets/redis.conf:ro,z
+      - type: volume
+        source: redis
+        target: /data
+        volume: {nocopy: true}
+    networks: [control]
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 64
+    healthcheck:
+      test: [CMD-SHELL, 'redis-cli ping 2>&1 | grep -q NOAUTH']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: '3'}
+  init:
+    <<: *airflow
+    command: [bash, -ec, 'airflow db migrate && python /opt/airflow/management/init_admin.py']
+    restart: 'no'
+    profiles: [maintenance]
+  api:
+    <<: *airflow
+    command: [api-server]
+    ports: ['127.0.0.1:18880:8080']
+    healthcheck:
+      test: [CMD, curl, --fail, http://localhost:8080/api/v2/monitor/health]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+  scheduler:
+    <<: *airflow
+    command: [scheduler]
+    depends_on:
+      redis: {condition: service_healthy}
+      api: {condition: service_healthy}
+    healthcheck:
+      test: [CMD-SHELL, 'airflow jobs check --job-type SchedulerJob --hostname "$${HOSTNAME}"']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+  dag-processor:
+    <<: *airflow
+    command: [dag-processor]
+    healthcheck:
+      test: [CMD-SHELL, 'airflow jobs check --job-type DagProcessorJob --hostname "$${HOSTNAME}"']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+  worker:
+    <<: *airflow
+    command: [celery, worker]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,size=256m,uid=1000,gid=0
+      - /home/airflow/.cache:rw,size=64m,uid=1000,gid=0
+    volumes:
+      - ${AIRFLOW_STATE_DIR:-./.local}/secrets/known_hosts:/run/airflow-secrets/known_hosts:ro,z
+      - ${AIRFLOW_STATE_DIR:-./.local}/secrets/broker-url:/run/airflow-secrets/broker-url:ro,z
+      - ${AIRFLOW_STATE_DIR:-./.local}/secrets/worker-result-backend:/run/airflow-secrets/worker-result-backend:ro,z
+      - ${AIRFLOW_STATE_DIR:-./.local}/secrets/api-secret:/run/airflow-secrets/api-secret:ro,z
+      - ${AIRFLOW_STATE_DIR:-./.local}/generated/airflow.cfg:/opt/airflow/airflow.cfg:ro,z
+      - ./infrastructure/lineage/openlineage.yml:/run/openlineage/config.yml:ro,z
+      - type: volume
+        source: logs
+        target: /opt/airflow/logs
+        volume: {nocopy: true}
+      - type: volume
+        source: bundles
+        target: /opt/airflow/dag_bundles
+        volume: {nocopy: true}
+      - type: volume
+        source: lineage-events
+        target: /opt/airflow/lineage-events
+        volume: {nocopy: true}
+      - ${AIRFLOW_STATE_DIR:-./.local}/generated/authorization:/opt/airflow/authorization:ro,z
+    mem_limit: 2048m
+    cpus: 2.0
+    environment:
+      AIRFLOW_CONFIG: /opt/airflow/runtime-config/airflow.cfg
+      AIRFLOW_MANAGEMENT_PROJECT_INDEX: /opt/airflow/runtime-config/approved.json
+      DUMB_INIT_SETSID: '0'
+      CONNECTION_CHECK_MAX_COUNT: '0'
+      AIRFLOW__DATABASE__CHECK_MIGRATIONS: 'false'
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: sqlite:////tmp/worker-unused.db
+      AIRFLOW__CORE__FERNET_KEY: ''
+      AIRFLOW__API_AUTH__JWT_SECRET: worker-has-no-signing-authority
+      OPENLINEAGE_CONFIG: /run/openlineage/config.yml
+      DBT_SEND_ANONYMOUS_USAGE_STATS: 'false'
+      DLT_USE_JSON: simplejson
+    depends_on:
+      redis: {condition: service_healthy}
+      api: {condition: service_healthy}
+    healthcheck:
+      test: [CMD-SHELL, 'celery --app airflow.providers.celery.executors.celery_executor.app inspect ping -d "celery@$${HOSTNAME}"']
+      interval: 30s
+      timeout: 15s
+      retries: 5
+      start_period: 60s
+  triggerer:
+    <<: *airflow
+    command: [triggerer]
+    healthcheck:
+      test: [CMD-SHELL, 'airflow jobs check --job-type TriggererJob --hostname "$${HOSTNAME}"']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+networks:
+  control: {internal: true}
+  egress: {}
+  lineage: {internal: true}
+  postgres:
+    external: true
+    name: ai-local-postgres-external
+volumes:
+  logs: {}
+  bundles: {}
+  redis: {}
+  lineage-events: {}

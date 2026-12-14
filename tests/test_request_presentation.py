@@ -162,7 +162,7 @@ class PresentationTests(unittest.TestCase):
         self.enterContext(patch('migrate_request_presentation.gh',side_effect=gh))
 
     def issue(self,number,item,**updates):
-        return {'number':number,'body':body(item),'state':'open','title':'original',
+        return {'user':{'login':'github-actions[bot]','type':'Bot'},'number':number,'body':body(item),'state':'open','title':'original',
                 'labels':['operations'],'milestone':{'number':1},'comments':3,'assignees':['owner'],**updates}
 
     def test_migration_dry_run_apply_and_repeat_preserve_every_other_field(self):

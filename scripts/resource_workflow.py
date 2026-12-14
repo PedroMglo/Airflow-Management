@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 from deployments import get_project, load_manifests
+from platform_environment import VARIABLE
 from resource_requests import (
     ROOT,
     authority,
@@ -23,19 +24,45 @@ def output(name,value):
         stream.write(name+'='+value+'\n')
 
 
-def source_config(project_id):
-    p=get_project(project_id)
+def source_config(project_id,target_environment=None):
+    p=get_project(project_id,target_environment=target_environment)
     secret=p['source_key_secret']
     if not re.fullmatch('[A-Z][A-Z0-9_]+',secret):raise ValueError('Invalid central source key reference')
-    return {'id':project_id,'repository':p['repository_slug'],'branch':p['branch'],'source_key_secret':secret}
+    return {'id':project_id,'repository':p['repository_slug'],'branch':p['branch'],'source_key_secret':secret,'environment':p['environment']}
 
 
 def plan(issue_number=None):
-    ids=[p['project_id'] for p in load_manifests() if p['enabled']]
     if issue_number:
         issue=gh('GET',f"repos/{authority()['repository']}/issues/{issue_number}")
-        ids=[marker_item(issue)['project_id']]
-    return {'include':[source_config(project_id) for project_id in ids]}
+        item=marker_item(issue)
+        configs=[source_config(item['project_id'],item.get('environment','conformance'))]
+    else:
+        configs=[source_config(p['project_id'],p['environment'])
+                 for env in ('dev','prd') for p in load_manifests(target_environment=env) if p['enabled']]
+    return {'include':configs}
+
+
+def authorization_source(base,head):
+    """Bound immutable Git data before any source credential becomes available."""
+    if not all(re.fullmatch('[0-9a-f]{40}',v or '') for v in (base,head)):
+        raise ValueError('Immutable revisions required')
+    paths=subprocess.check_output(['git','-C',str(ROOT),'diff','--name-only',base,head],text=True).splitlines()
+    pattern=r'policies/approvals/(?:(?:dev|prd)/)?[a-z0-9_-]+/(?:connection|runtime|resource|access|security_exception)/[a-z0-9_-]+/[0-9a-f]{64}\.json'
+    if not paths or len(paths)>200 or any(not re.fullmatch(pattern,p) for p in paths):
+        raise ValueError('Bounded authorization data only')
+    values=[]
+    from approval_registry import record_path
+    for path in paths:
+        row=subprocess.check_output(['git','-C',str(ROOT),'ls-tree','-l',head,'--',path],text=True).strip()
+        metadata=row.split('\t',1)[0].split()
+        if len(metadata)!=4 or metadata[:2]!=['100644','blob'] or int(metadata[3])>32768:
+            raise ValueError('Expected regular bounded approval record')
+        value=json.loads(subprocess.check_output(['git','-C',str(ROOT),'show',head+':'+path],text=True))
+        if record_path(value)!=path:raise ValueError('Approval path mismatch')
+        values.append(value)
+    scopes={(v['project_id'],v['environment']) for v in values}
+    if len(scopes)!=1:raise ValueError('Authorization PR must concern one project and environment')
+    return source_config(*scopes.pop())
 
 
 def comment_dispatch(event):
@@ -69,22 +96,29 @@ def process(project_id,issue_number=None,decision='approve'):
 
 
 if __name__=='__main__':
-    parser=argparse.ArgumentParser();parser.add_argument('action',choices=['plan','source','comment','process'])
+    parser=argparse.ArgumentParser();parser.add_argument('action',choices=['plan','source','comment','process','deployment-plan','deployment-request'])
     parser.add_argument('--issue',type=int);parser.add_argument('--project-id');parser.add_argument('--decision',choices=['approve','reject'],default='approve')
     args=parser.parse_args()
     if args.action=='plan':
         result=plan(args.issue)
         output('matrix',json.dumps(result,separators=(',',':')))
     elif args.action=='source':
-        # Authorization batches contain immutable records for a single project.
-        paths=[p for p in (ROOT/'policies/approvals').rglob('*.json') if p.is_file()]
-        changed=subprocess.check_output(['git','-C',str(ROOT),'diff','--name-only',os.environ['BASE'],os.environ['HEAD']],text=True).splitlines()
-        selected=[p for p in paths if str(p.relative_to(ROOT)) in changed]
-        ids={json.loads(p.read_text())['project_id'] for p in selected}
-        if len(ids)!=1:raise ValueError('Short authorization PRs must concern one project')
-        result=source_config(ids.pop())
+        result=authorization_source(os.environ['BASE'],os.environ['HEAD'])
         for key,value in result.items():output(key,value)
     elif args.action=='comment':
         result=comment_dispatch(json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text()))
+    elif args.action=='deployment-plan':
+        from deployment_requests import plan as deployment_plan
+        entries=deployment_plan()
+        result={'include':entries}
+        output('enabled',str(bool(entries)).lower())
+        output('matrix',json.dumps(result,separators=(',',':')))
+    elif args.action=='deployment-request':
+        from deployment_requests import plan as deployment_plan
+        from deployment_requests import process as deployment_process
+        entries=deployment_plan()
+        if len(entries)!=1:raise ValueError('One registered environment required')
+        os.environ[VARIABLE]=entries[0]['environment']
+        result=deployment_process(entries[0])
     else:result=process(args.project_id,args.issue,args.decision)
     print(json.dumps(result,indent=2))

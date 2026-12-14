@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import yaml
+from platform_environment import compose_project, environment, state_root
 from resource_requests import ROOT, authority, gh
 
 LABEL='platform:incident'
@@ -14,7 +15,7 @@ PENDING='alert:pending'
 
 
 def native_send(title,body):
-    receipt=json.loads((ROOT/'.local/deployments/current.json').read_text())
+    receipt=json.loads((state_root(root=ROOT)/'deployments/current.json').read_text())
     channel=yaml.safe_load((ROOT/'policies/alerts.yml').read_text())['profiles']['high']['channel']
     code="""import json,sys
 from platform_alerts import configure_smtp
@@ -27,7 +28,7 @@ SmtpNotifier(smtp_conn_id='platform_smtp',to=request['to'],subject=request['subj
         '--cap-drop','ALL','--security-opt','no-new-privileges','--read-only','--memory','384m','--cpus','1',
         '--pids-limit','64','--tmpfs','/tmp:rw,size=64m,uid=1000,gid=0',
         '--env','AIRFLOW_HOME=/tmp/airflow',
-        '--volume',str(ROOT/'.local/secrets/platform-smtp.json')+':/run/airflow-secrets/platform-smtp.json:ro,z',
+        '--volume',str(state_root(root=ROOT)/'secrets/platform-smtp.json')+':/run/airflow-secrets/platform-smtp.json:ro,z',
         '--entrypoint','python','-i',receipt['image'],'-c',code],
         input=json.dumps({'to':channel['to'],'subject':title,'body':body}),text=True,
         capture_output=True,check=False,timeout=90)
@@ -36,7 +37,8 @@ SmtpNotifier(smtp_conn_id='platform_smtp',to=request['to'],subject=request['subj
 
 def faults():
     names=['api','scheduler','dag-processor','worker','triggerer','marquez','marquez-web','redis']
-    containers=['airflow-management-'+name+'-1' for name in names]+['pmglo-postgresql']
+    owners=authority().get('platform_service_projects',{})
+    containers=[owners.get(name,compose_project())+'-'+name+'-1' for name in names]+['pmglo-postgresql']
     result=[]
     for container in containers:
         command=subprocess.run(['docker','inspect',container,'--format','{{json .State}}'],
@@ -45,8 +47,13 @@ def faults():
         state=json.loads(command.stdout)
         if not state.get('Running') or state.get('Health',{}).get('Status')!='healthy':
             result.append(container+': '+state.get('Health',{}).get('Status',state.get('Status','unknown')))
-    receipt=json.loads((ROOT/'.local/deployments/current.json').read_text())
-    states=json.loads((ROOT/'.local/generated/authorization/resources.json').read_text())['resources']
+    path=state_root(root=ROOT)/'deployments/current.json'
+    if not path.exists():
+        from deployments import load_manifests
+        if any(m['enabled'] for m in load_manifests()):result.append('Deployment receipt: MISSING')
+        return result
+    receipt=json.loads(path.read_text())
+    states=json.loads((state_root(root=ROOT)/'generated/authorization/resources.json').read_text())['resources']
     for project in receipt['projects']:
         for request in project.get('resource_requirements',[]):
             key=project['id']+':'+request['kind']+':'+request['id']
@@ -93,12 +100,13 @@ def reconcile_incident(key,errors):
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--event',choices=['health','deployment_failure','deployment_success'],default='health')
     parser.add_argument('--result-path',type=Path);args=parser.parse_args()
-    if args.event=='health':result=reconcile_incident('health',faults())
-    elif args.event=='deployment_failure':result=reconcile_incident('deployment',['O workflow de deployment falhou; consultar os logs oficiais do GitHub Actions.'])
+    suffix='' if environment()['id']=='dev' else ':prd'
+    if args.event=='health':result=reconcile_incident('health'+suffix,faults())
+    elif args.event=='deployment_failure':result=reconcile_incident('deployment'+suffix,['O workflow de deployment falhou; consultar os logs oficiais do GitHub Actions.'])
     else:
         if not args.result_path or not args.result_path.is_file():raise RuntimeError('Native deployment result is required')
         state=json.loads(args.result_path.read_text())['status']
-        result=reconcile_incident('deployment',[]) if state in ['PASS','UNCHANGED'] else {'status':state,'changed':False}
+        result=reconcile_incident('deployment'+suffix,[]) if state in ['PASS','UNCHANGED'] else {'status':state,'changed':False}
     if result.get('changed'):
         gh('POST',f"repos/{authority()['repository']}/actions/workflows/issue-organization.yml/dispatches",{'ref':'main'})
     print(json.dumps(result,indent=2))

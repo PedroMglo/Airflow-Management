@@ -13,6 +13,12 @@ permissions:
   actions: write
 jobs:
   reconcile:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [dev, prd]
+    env:
+      AIRFLOW_MANAGEMENT_ENVIRONMENT: ${{ matrix.target }}
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name != 'workflow_run' ||
@@ -20,9 +26,10 @@ jobs:
         github.event.workflow_run.event == 'push' &&
         github.event.workflow_run.conclusion == 'success'))
     concurrency:
-      group: airflow-production
+      group: airflow-deployment-${{ matrix.target }}
       cancel-in-progress: false
       queue: max
+    environment: ${{ matrix.target == 'prd' && 'production' || 'development' }}
     runs-on: [airflow-production]
     timeout-minutes: 10
     steps:
@@ -32,27 +39,20 @@ jobs:
           ref: main
           fetch-depth: 0
           persist-credentials: false
-      - name: Attach private administrative state without copying credentials
-        run: |
-          python3 -I - <<'PY'
-          from pathlib import Path
-          state=Path('/home/pmglo/Projects/Airflow-Management/.local')
-          target=Path('.local')
-          if not state.is_dir():raise SystemExit('Administrative state unavailable')
-          if target.is_symlink():
-              if target.resolve()!=state.resolve():raise SystemExit('Unexpected state link')
-          elif target.exists():raise SystemExit('Refuse to replace an existing state directory')
-          else:target.symlink_to(state,target_is_directory=True)
-          PY
+      - name: Attach owner-controlled private administrative state
+        run: python3 scripts/runner_state.py --attach
+
       - name: Revalidate approvals, provision natively and verify effective resources
         env:
           GH_TOKEN: ${{ github.token }}
         # No consumer code, dependency installation or issue command is executed.
-        run: /home/pmglo/Projects/Airflow-Management/.local/tools/bin/python scripts/reconcile_workflow.py
+        run: |
+          "$MANAGER_PYTHON" scripts/reconcile_workflow.py
       - name: Native health and resource alert lifecycle
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         # Official Docker/Airflow health + official SmtpNotifier. GitHub Issues
         # deduplicate an incident; no new service, dataset retry or custom queue.
-        run: /home/pmglo/Projects/Airflow-Management/.local/tools/bin/python scripts/platform_observability.py --event health
+        run: |
+          "$MANAGER_PYTHON" scripts/platform_observability.py --event health

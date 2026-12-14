@@ -10,7 +10,7 @@ import re
 from pathlib import Path
 
 from approval_registry import record_path
-from authorization_batch import batch_project
+from authorization_batch import batch_scope
 from deployments import load_manifests
 from github_projects import (
     ensure_project,
@@ -33,6 +33,7 @@ def project_label(project_id):
 
 
 def classify(issue,config,known):
+    if deployment:=deployment_classification(issue):return deployment
     if str(issue['number']) in config['engineering']['issues']:
         return {'lane':'engineering','area':config['engineering']['issues'][str(issue['number'])]}
     raw=issue.get('body') or ''
@@ -76,16 +77,31 @@ def request_lifecycle(issues,classified):
         if (i.get('body') or '').startswith((MARKER,LEGACY_MARKER))}
     latest={}
     for number,item in requests.items():
-        key=(item['project_id'],item['kind'],item['id'])
+        key=(item.get('environment','conformance'),item['project_id'],item['kind'],item['id'])
         latest[key]=max(number,latest.get(key,0))
     for number,item in requests.items():
         value=classified.get(number)
         if not value:continue
         decision=approval_display(item)
         if decision:value['approval']=decision
-        elif latest[(item['project_id'],item['kind'],item['id'])]>number:
+        elif latest[(item.get('environment','conformance'),item['project_id'],item['kind'],item['id'])]>number:
             value['approval']='historical'
     return classified
+
+
+def deployment_classification(item):
+    if (item.get('user') or {}).get('login')!='github-actions[bot]':return None
+    match=re.match(r'^<!-- platform-deployment ([a-z][a-z0-9-]{2,47}) (development|production) [0-9a-f]{64} -->',item.get('body') or '')
+    if match:
+        return {'lane':'operations','project_id':match[1],'parent':False,'request':True,
+                'environment':match[2],'category':'deployments'}
+
+
+def engineering_parents(classified,config):
+    root=config['engineering']['parent_issue']
+    groups=config['engineering'].get('groups',{})
+    return {n:next((int(parent) for parent,children in groups.items() if n in children),root)
+            for n,c in classified.items() if c['lane']=='engineering' and n!=root}
 
 
 def parent_state(children):
@@ -93,9 +109,10 @@ def parent_state(children):
 
 
 def classify_pr(pr,config):
+    if deployment:=deployment_classification(pr):return deployment
     raw=pr.get('body') or ''
-    project_id=batch_project(raw)
-    if project_id:return {'lane':'operations','project_id':project_id,'category':'consumer','request':True,'parent':False}
+    batch=batch_scope(raw)
+    if batch:return {'lane':'operations','project_id':batch[1],'environment':batch[0],'category':'consumer','request':True,'parent':False}
     match=re.match(r'^<!-- resource-authorization ([a-z][a-z0-9_-]{2,47}):(connection|runtime|resource|access|security_exception):([a-z0-9_-]+):([0-9a-f]{64}):(approve|reject) -->',raw)
     if match:
         return {'lane':'operations','project_id':match[1],
@@ -148,8 +165,7 @@ def reconcile(*,with_projects=True):
         issue=gh('POST',f'repos/{repo}/issues',payload)
         issues[issue['number']]=issue;classified[issue['number']]=classify(issue,config,manifests)
         parents[project_id]=issue['number'];changes.append('create consumer parent #'+str(issue['number']))
-    root=config['engineering']['parent_issue']
-    desired_parents={n:root for n,c in classified.items() if c['lane']=='engineering' and n!=root}
+    desired_parents=engineering_parents(classified,config)
     desired_parents.update({n:parents[c['project_id']] for n,c in classified.items() if c['lane']=='operations' and not c.get('parent')})
     for parent in set(desired_parents.values()):
         children={v['number'] for v in pages(f'repos/{repo}/issues/{parent}/sub_issues')}
@@ -174,7 +190,7 @@ def reconcile(*,with_projects=True):
             changes.append('classify #'+str(number))
     # Lifecycle is native issue state; resource closure remains the provisioner's
     # responsibility. Only managed parent issues are closed/reopened here.
-    for parent in [root,*parents.values()]:
+    for parent in [*set(desired_parents.values()),*parents.values()]:
         children=[n for n,p in desired_parents.items() if p==parent]
         if not children:continue
         # Include existing native sub-issues, so a new organizational rule cannot

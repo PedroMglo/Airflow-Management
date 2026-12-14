@@ -1,0 +1,96 @@
+# Cold PRD topology. Requires an independently approved release and private state.
+# Compose 2.24.4+ replaces complete lists so DEV credentials never merge into PRD.
+name: airflow-management-production
+x-control: &control
+  env_file: !override ['${AIRFLOW_STATE_DIR:-./.local/environments/prd}/runtime.env']
+  environment: &environment
+    AIRFLOW_CONFIG: /opt/airflow/runtime-config/airflow.cfg
+    AIRFLOW_MANAGEMENT_PROJECT_INDEX: /opt/airflow/runtime-config/approved.json
+    AIRFLOW__CELERY__WORKER_CONCURRENCY: '4'
+    AIRFLOW__CORE__PARALLELISM: '4'
+    AIRFLOW__OPENLINEAGE__NAMESPACE: data-platform-production
+    OPENLINEAGE_NAMESPACE: data-platform-production
+  volumes: !override
+    - ${AIRFLOW_STATE_DIR:-./.local/environments/prd}/secrets:/run/airflow-secrets:ro,z
+    - ${AIRFLOW_STATE_DIR:-./.local/environments/prd}/secrets/native-connections:/run/airflow-connections:ro,z
+    - ${AIRFLOW_STATE_DIR:-./.local/environments/prd}/generated/airflow.cfg:/opt/airflow/airflow.cfg:ro,z
+    - ${AIRFLOW_STATE_DIR:-./.local/environments/prd}/generated/runtime-config/control:/opt/airflow/runtime-config:ro,z
+    - ${AIRFLOW_STATE_DIR:-./.local/environments/prd}/generated/authorization:/opt/airflow/authorization:ro,z
+    - ./infrastructure/lineage/openlineage.yml:/run/openlineage/config.yml:ro,z
+    - type: volume
+      source: logs
+      target: /opt/airflow/logs
+      volume: {nocopy: true}
+    - type: volume
+      source: bundles
+      target: /opt/airflow/dag_bundles
+      volume: {nocopy: true}
+    - type: volume
+      source: lineage-events
+      target: /opt/airflow/lineage-events
+      volume: {nocopy: true}
+services:
+  volume-init:
+    extends: {file: compose.airflow.yaml, service: volume-init}
+  init:
+    <<: *control
+    extends: {file: compose.airflow.yaml, service: init}
+  redis:
+    extends: {file: compose.airflow.yaml, service: redis}
+    volumes: !override
+      - ${AIRFLOW_STATE_DIR:-./.local/environments/prd}/secrets/redis.conf:/run/airflow-secrets/redis.conf:ro,z
+      - type: volume
+        source: redis
+        target: /data
+        volume: {nocopy: true}
+  api:
+    <<: *control
+    extends: {file: compose.airflow.yaml, service: api}
+    ports: !override ['127.0.0.1:19880:8080']
+  scheduler:
+    <<: *control
+    extends: {file: compose.airflow.yaml, service: scheduler}
+  dag-processor:
+    <<: *control
+    extends: {file: compose.airflow.yaml, service: dag-processor}
+  triggerer:
+    <<: *control
+    extends: {file: compose.airflow.yaml, service: triggerer}
+  worker:
+    extends: {file: compose.airflow.yaml, service: worker}
+    env_file: !override ['${AIRFLOW_STATE_DIR:-./.local/environments/prd}/runtime.env']
+    environment:
+      <<: *environment
+    mem_limit: 4096m
+    cpus: 4.0
+    volumes: !override
+      - ${AIRFLOW_STATE_DIR:-./.local/environments/prd}/secrets/known_hosts:/run/airflow-secrets/known_hosts:ro,z
+      - ${AIRFLOW_STATE_DIR:-./.local/environments/prd}/secrets/broker-url:/run/airflow-secrets/broker-url:ro,z
+      - ${AIRFLOW_STATE_DIR:-./.local/environments/prd}/secrets/worker-result-backend:/run/airflow-secrets/worker-result-backend:ro,z
+      - ${AIRFLOW_STATE_DIR:-./.local/environments/prd}/secrets/api-secret:/run/airflow-secrets/api-secret:ro,z
+      - ${AIRFLOW_STATE_DIR:-./.local/environments/prd}/generated/airflow.cfg:/opt/airflow/airflow.cfg:ro,z
+      - ${AIRFLOW_STATE_DIR:-./.local/environments/prd}/generated/authorization:/opt/airflow/authorization:ro,z
+      - ./infrastructure/lineage/openlineage.yml:/run/openlineage/config.yml:ro,z
+      - type: volume
+        source: logs
+        target: /opt/airflow/logs
+        volume: {nocopy: true}
+      - type: volume
+        source: bundles
+        target: /opt/airflow/dag_bundles
+        volume: {nocopy: true}
+      - type: volume
+        source: lineage-events
+        target: /opt/airflow/lineage-events
+        volume: {nocopy: true}
+networks:
+  control: {internal: true}
+  egress: {}
+  # Separate attachments to the central services. No DEV service joins these networks.
+  postgres: {external: true, name: airflow-management-production-postgres}
+  lineage: {external: true, name: airflow-management-production-lineage}
+volumes:
+  logs: {}
+  bundles: {}
+  redis: {}
+  lineage-events: {}

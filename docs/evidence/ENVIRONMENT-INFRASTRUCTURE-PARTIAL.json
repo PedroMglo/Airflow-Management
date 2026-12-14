@@ -1,0 +1,176 @@
+{
+  "scope": "empty-instance infrastructure only",
+  "checked_at": "2026-12-14T01:49:37.756782+00:00",
+  "checks": [
+    {
+      "name": "dev PostgreSQL health",
+      "status": "PASS",
+      "observed": "official monitor endpoint"
+    },
+    {
+      "name": "dev container health",
+      "status": "PASS",
+      "observed": "six native health checks"
+    },
+    {
+      "name": "dev private UI",
+      "status": "PASS",
+      "observed": "loopback binding only"
+    },
+    {
+      "name": "dev worker has no metadata credential",
+      "status": "PASS",
+      "observed": "individual platform files only"
+    },
+    {
+      "name": "prd PostgreSQL health",
+      "status": "PASS",
+      "observed": "official monitor endpoint"
+    },
+    {
+      "name": "PRD starts empty",
+      "status": "PASS",
+      "observed": 0
+    },
+    {
+      "name": "prd container health",
+      "status": "PASS",
+      "observed": "six native health checks"
+    },
+    {
+      "name": "prd private UI",
+      "status": "PASS",
+      "observed": "loopback binding only"
+    },
+    {
+      "name": "prd worker has no metadata credential",
+      "status": "PASS",
+      "observed": "individual platform files only"
+    },
+    {
+      "name": "dev token rejected by prd",
+      "status": "PASS",
+      "observed": 403
+    },
+    {
+      "name": "prd token rejected by dev",
+      "status": "PASS",
+      "observed": 403
+    },
+    {
+      "name": "no shared durable volume",
+      "status": "PASS",
+      "observed": []
+    },
+    {
+      "name": "no shared credential mount",
+      "status": "PASS",
+      "observed": 0
+    },
+    {
+      "name": "DEV worker has less allocated CPU and RAM",
+      "status": "PASS",
+      "observed": "Docker effective limits"
+    },
+    {
+      "name": "same immutable dependency base",
+      "status": "PASS",
+      "observed": [
+        "sha256:584a16df1f39f334e99e58db7b2924f79ba09f71ad87fe3ad00bc3a63dbe2fd0"
+      ]
+    },
+    {
+      "name": "dev database isolation",
+      "status": "PASS",
+      "observed": {
+        "own_database": "airflow_metadata",
+        "own_role": "airflow_metadata",
+        "cross_database_denied": true
+      }
+    },
+    {
+      "name": "prd database isolation",
+      "status": "PASS",
+      "observed": {
+        "own_database": "airflow_prd_metadata",
+        "own_role": "airflow_prd_metadata",
+        "cross_database_denied": true
+      }
+    }
+  ],
+  "environments": {
+    "dev": {
+      "api_url": "http://127.0.0.1:18880",
+      "dag_count": 1,
+      "worker_image": "sha256:ec902e00980dab8ec67611da1c47571587cc21f78651cf8bd83e3f87855cb190",
+      "worker_memory_mb": 2048,
+      "worker_cpu": 2.0,
+      "services": {
+        "api": {
+          "id": "6b5cb2bea53fdf9d6f14e0cf42d2991473bc084f005f20014080acfafdcae108",
+          "started_at": "2026-12-14T01:03:33.394491794Z"
+        },
+        "scheduler": {
+          "id": "c55870814bd93f46884bbe5523d42f998719d80406c4617231a7fdf4d6e2b323",
+          "started_at": "2026-12-14T01:03:50.626755326Z"
+        },
+        "dag-processor": {
+          "id": "3bd4a9feda3737e27e09e472674e936398e71cffea5e500f901b69e41f92fd66",
+          "started_at": "2026-12-14T01:03:33.039743107Z"
+        },
+        "worker": {
+          "id": "2b05d2a1011517a0d1d6d564ff2f3a556efa06b67b9a5cb9bd41caefaaa13b54",
+          "started_at": "2026-12-14T01:03:50.333176427Z"
+        },
+        "triggerer": {
+          "id": "f618abbc861303f06e49955d592b5b4feb161f22ceb63edb75247f69031ed43e",
+          "started_at": "2026-12-14T01:03:33.828857845Z"
+        },
+        "redis": {
+          "id": "557e843979edb2c04b3f48c0b6f0dad8d9f6c8bfbae4ee5892aea2ef159487ed",
+          "started_at": "2026-12-14T00:26:29.718228983Z"
+        }
+      }
+    },
+    "prd": {
+      "api_url": "http://127.0.0.1:19880",
+      "dag_count": 0,
+      "worker_image": "sha256:25c87d08e09d73ff778a6da85502102326482dc465a638bcf7da93c6f44a55d7",
+      "worker_memory_mb": 4096,
+      "worker_cpu": 4.0,
+      "services": {
+        "api": {
+          "id": "b4007ea9d7ef8cdc866c87e06a3028eb2588610755f249efaf9abe6108efb065",
+          "started_at": "2026-12-14T01:47:54.267385305Z"
+        },
+        "scheduler": {
+          "id": "179ae4d70f24f696750a1ab33248c5917f57c0218ac60b027281ec012033b280",
+          "started_at": "2026-12-14T01:48:10.975959074Z"
+        },
+        "dag-processor": {
+          "id": "6753da472066cfd9b20d98cc2d8c25685985e579e3ed8ab3b4f6ff2cf2c77fc1",
+          "started_at": "2026-12-14T01:47:55.193620347Z"
+        },
+        "worker": {
+          "id": "f646788bfe4639b44eed2fe188f1f9a6e0cc5837698b84ebb60429b8a0eb219a",
+          "started_at": "2026-12-14T01:48:10.698281705Z"
+        },
+        "triggerer": {
+          "id": "9a08c5cd5169f6869b3805ecc405eeb0baa0ff76789b7d25a1012effc5b80a0a",
+          "started_at": "2026-12-14T01:47:54.617753208Z"
+        },
+        "redis": {
+          "id": "1aef31c8ef528934bc41bd610353a980de228f36ba954b361bec38f47debf3e2",
+          "started_at": "2026-12-14T01:47:54.953007771Z"
+        }
+      }
+    }
+  },
+  "status": "PASS",
+  "limitations": [
+    "Not a full deployment acceptance test",
+    "Two-consumer execution/promotion/rollback not established",
+    "Platform code images may differ until the consolidated release is installed in DEV",
+    "No production exception or consumer permissions granted"
+  ]
+}

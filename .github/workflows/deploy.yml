@@ -13,6 +13,12 @@ permissions:
   pull-requests: read
 jobs:
   deploy:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [dev, prd]
+    env:
+      AIRFLOW_MANAGEMENT_ENVIRONMENT: ${{ matrix.target }}
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name != 'workflow_run' ||
@@ -20,11 +26,11 @@ jobs:
         github.event.workflow_run.event == 'push' &&
         github.event.workflow_run.conclusion == 'success'))
     concurrency:
-      group: airflow-production
+      group: airflow-deployment-${{ matrix.target }}
       cancel-in-progress: false
       queue: max
     runs-on: [airflow-production]
-    environment: production
+    environment: ${{ matrix.target == 'prd' && 'production' || 'development' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -32,18 +38,9 @@ jobs:
           ref: main
           fetch-depth: 0
           persist-credentials: false
-      - name: Attach private deployment state
-        run: |
-          python3 -I - <<'PY'
-          from pathlib import Path
-          source=Path('/home/pmglo/Projects/Airflow-Management/.local')
-          target=Path('.local')
-          if not source.is_dir():raise SystemExit('Administrative state unavailable')
-          if target.is_symlink():
-              if target.resolve()!=source.resolve():raise SystemExit('Unexpected state link')
-          elif target.exists():raise SystemExit('Refuse to replace deployment state')
-          else:target.symlink_to(source,target_is_directory=True)
-          PY
+      - name: Attach owner-controlled private administrative state
+        run: python3 scripts/runner_state.py --attach
+
       - name: Install pinned project secret scanner
         run: |
           validation/security/install-gitleaks.sh "$RUNNER_TEMP/bin"
@@ -53,7 +50,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           revision=$(git rev-parse HEAD)
-          /home/pmglo/Projects/Airflow-Management/.local/tools/bin/python scripts/gitops_deploy.py --apply --output ".local/deployments/$revision"
+          state=.local
+          if test "$AIRFLOW_MANAGEMENT_ENVIRONMENT" = prd; then state=.local/environments/prd; fi
+          output="$state/deployments/$revision"
+          echo "DEPLOYMENT_OUTPUT=$output" >> "$GITHUB_ENV"
+          "$MANAGER_PYTHON" scripts/gitops_deploy.py --apply --output "$output"
       - name: Native deployment alert lifecycle
         if: always()
         env:
@@ -62,4 +63,4 @@ jobs:
         run: |
           event=deployment_success
           if test "$DEPLOYMENT_JOB_STATUS" != success; then event=deployment_failure; fi
-          /home/pmglo/Projects/Airflow-Management/.local/tools/bin/python scripts/platform_observability.py --event "$event" --result-path ".local/deployments/$(git rev-parse HEAD)/result.json"
+          "$MANAGER_PYTHON" scripts/platform_observability.py --event "$event" --result-path "$DEPLOYMENT_OUTPUT/result.json"

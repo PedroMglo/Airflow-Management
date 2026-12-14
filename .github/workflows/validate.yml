@@ -82,7 +82,11 @@ jobs:
           base=os.environ['BASE'];head=os.environ['HEAD']
           if not all(re.fullmatch('[0-9a-f]{40}',v) for v in [base,head]):raise SystemExit('Immutable revisions required')
           paths=subprocess.check_output(['git','diff','--name-only',base,head],text=True).splitlines()
-          if not paths or not all(re.fullmatch(r'policies/approvals/[a-z0-9_-]+/(?:connection|runtime|resource|access|security_exception)/[a-z0-9_-]+/[0-9a-f]{64}\.json',v) for v in paths):raise SystemExit('Authorization data only')
+          if len(paths)>200:raise SystemExit('Too many approval records')
+          if not paths or not all(re.fullmatch(r'policies/approvals/(?:(?:dev|prd)/)?[a-z0-9_-]+/(?:connection|runtime|resource|access|security_exception)/[a-z0-9_-]+/[0-9a-f]{64}\.json',v) for v in paths):raise SystemExit('Authorization data only')
+          for path in paths:
+              row=subprocess.check_output(['git','ls-tree','-l',head,'--',path],text=True).split('\t',1)[0].split()
+              if len(row)!=4 or row[:2]!=['100644','blob'] or int(row[3])>32768:raise SystemExit('Regular bounded JSON records only')
           PYCODE
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
@@ -107,6 +111,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RESOURCE_SOURCE_REPOSITORY: ${{ github.workspace }}/.local/connection-source
+          AIRFLOW_MANAGEMENT_ENVIRONMENT: ${{ steps.source.outputs.environment }}
           BASE: ${{ inputs.base_sha || github.event.pull_request.base.sha || github.event.before }}
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: python validation/approval.py --base "$BASE" --head "$HEAD"
@@ -143,7 +148,7 @@ jobs:
       pull-requests: write
       actions: write
     concurrency:
-      group: resource-authorization-${{ matrix.id }}
+      group: resource-authorization-${{ matrix.environment }}-${{ matrix.id }}
       cancel-in-progress: false
       queue: max
     steps:
@@ -172,6 +177,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RESOURCE_SOURCE_REPOSITORY: ${{ github.workspace }}/.local/connection-source
           PROJECT_ID: ${{ matrix.id }}
+          AIRFLOW_MANAGEMENT_ENVIRONMENT: ${{ matrix.environment }}
           ISSUE_NUMBER: ${{ inputs.issue_number }}
           DECISION: ${{ inputs.decision || 'approve' }}
         run: |
