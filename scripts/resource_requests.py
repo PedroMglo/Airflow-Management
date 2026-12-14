@@ -398,6 +398,10 @@ def publish(p,commit):
         value=load(manager_file(manager_commit,path).decode())
         if value.get('request',{}).get('project_id')!=p['id']:continue
         if value['security_exception']['environment']!=p['environment']:continue
+        # Keep older exceptions for the installed worker and rollback. Only the
+        # selected immutable runtime participates in new request discovery.
+        manifest=load(git_file(p,p['commit'],'airflow/project.yml'))
+        if value['security_exception']['runtime_id']!=manifest['resources']['runtime']:continue
         value=fetch_request(p,manager_commit,path)
         item=envelope(p,manager_commit,path,value)
         found[(item['kind'],item['id'])]=item
