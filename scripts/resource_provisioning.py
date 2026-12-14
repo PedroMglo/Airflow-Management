@@ -3,15 +3,27 @@
 Only trusted manager code calls these after immutable administrative approval.
 No shell evaluation, plugins, consumer code, host mounts or privileged workloads.
 """
+import ipaddress
 import json
-import socket
 import subprocess
 from pathlib import Path
 
 from airflow_api import client
 from network_policy import apply as apply_network
 from platform_environment import compose_project
-from resource_requests import ROOT, authority
+from resource_requests import ROOT, authority, gh
+
+
+def github_git_endpoints():
+    """Official Git SSH ranges tolerate DNS rotation; no arbitrary egress."""
+    values=gh('GET','meta')['git']
+    if not isinstance(values,list) or not values or len(values)>512:
+        raise ValueError('Invalid official GitHub Git network inventory')
+    networks=[ipaddress.ip_network(value,strict=True) for value in values]
+    if any(not net.is_global or (net.version==4 and net.prefixlen<16) for net in networks):
+        raise ValueError('Overbroad official GitHub Git network inventory')
+    # IPv6 remains denied by the existing platform network policy.
+    return {(str(net),22) for net in networks if net.version==4}
 
 
 def docker(*arguments):
@@ -131,8 +143,7 @@ def reconcile_network(project_id,approved_items):
         for network in target['NetworkSettings']['Networks'].values():
             if network['IPAddress']:endpoints.add((network['IPAddress'],port))
     # GitDagBundle read-only source access is a platform dependency, not arbitrary egress.
-    for result in socket.getaddrinfo('github.com',22,type=socket.SOCK_STREAM,family=socket.AF_INET):
-        endpoints.add((result[4][0],22))
+    endpoints.update(github_git_endpoints())
     for item in approved_items:
         kind=item['kind']
         if kind=='connection':value=item.get('bindings',{}).get('connection',item['request']['connection']);host=value['host'];port=value['port']
