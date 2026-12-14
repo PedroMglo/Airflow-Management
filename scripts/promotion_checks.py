@@ -83,7 +83,9 @@ def dev_proofs(project,runtime):
         if not path.exists():break  # Retention can remove historical evidence, never invent a binding.
         path=path.resolve(strict=True)
         if not path.is_relative_to((state/'deployments').resolve()):raise ValueError('Snapshot outside administrative state')
-        history=json.loads((path.parent/'receipt.json').read_text())
+        prior_receipt=path.parent/'receipt.json'
+        if not prior_receipt.is_file():break
+        history=json.loads(prior_receipt.read_text())
         if history.get('status')!='PASS':break
         old=next((p for p in history['projects'] if p['id']==project['id']),None)
         if not old or old['commit']!=project['commit']:continue
