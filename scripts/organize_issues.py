@@ -9,6 +9,7 @@ import json
 import re
 from pathlib import Path
 
+from approval_registry import record_path
 from authorization_batch import batch_project
 from deployments import load_manifests
 from github_projects import (
@@ -55,6 +56,38 @@ def classify(issue,config,known):
     return {'lane':'engineering','area':'General'}
 
 
+def approval_display(item):
+    """Git administrative projection only, never an effective resource grant."""
+    from validation.approval import validate_record
+    path=record_path(item)
+    target=ROOT/path
+    if not target.is_file() or target.is_symlink():return None
+    try:
+        value=json.loads(target.read_text())
+        if validate_record(value,path,item):return None
+    except (ValueError,KeyError,OSError):return None
+    return value['decision']
+
+
+def request_lifecycle(issues,classified):
+    # Compare request identities, not arbitrary title/label text. Historical
+    # issues remain open for review; this projection closes/deletes no resources.
+    requests={n:normalized(marker_item(i)) for n,i in issues.items()
+        if (i.get('body') or '').startswith((MARKER,LEGACY_MARKER))}
+    latest={}
+    for number,item in requests.items():
+        key=(item['project_id'],item['kind'],item['id'])
+        latest[key]=max(number,latest.get(key,0))
+    for number,item in requests.items():
+        value=classified.get(number)
+        if not value:continue
+        decision=approval_display(item)
+        if decision:value['approval']=decision
+        elif latest[(item['project_id'],item['kind'],item['id'])]>number:
+            value['approval']='historical'
+    return classified
+
+
 def parent_state(children):
     return 'closed' if children and all(v['state']=='closed' for v in children) else 'open'
 
@@ -73,6 +106,8 @@ def classify_pr(pr,config):
 def status_for(issue,classification,dependencies):
     if issue['state']=='closed':return 'Done'
     if dependencies:return 'Blocked'
+    if classification.get('approval') in ['reject','historical']:return 'Blocked'
+    if classification.get('approval')=='approve':return 'In Progress'
     if classification['lane']=='operations':return 'Awaiting approval' if classification.get('request',True) and not classification.get('parent') else 'Todo'
     return 'In Progress'
 
@@ -88,6 +123,7 @@ def reconcile(*,with_projects=True):
     wanted.update({'category:'+v:'8250df' for v in config['operations']['categories'].values()})
     classified={number:classify(issue,config,manifests) for number,issue in issues.items()}
     classified={number:value for number,value in classified.items() if value}
+    classified=request_lifecycle(issues,classified)
     consumers=sorted({c['project_id'] for c in [*classified.values(),*pull_classified.values()] if c['lane']=='operations'})
     if any(not re.fullmatch(r'[a-z][a-z0-9_-]{2,47}',v) for v in consumers):
         raise ValueError('Invalid consumer identity in issue metadata')

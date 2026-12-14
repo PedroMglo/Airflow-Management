@@ -2,6 +2,7 @@
 import json
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -12,6 +13,7 @@ from organize_issues import (
     classify_pr,
     parent_state,
     project_label,
+    request_lifecycle,
     status_for,
 )
 from resource_requests import body
@@ -38,6 +40,27 @@ class IssueOrganizationTests(unittest.TestCase):
         self.assertEqual(value['project_id'],'example')
         self.assertEqual(value['category'],'consumer')
         self.assertEqual(status_for({'state':'open'},value,[]),'Awaiting approval')
+
+    def test_approval_is_distinct_from_provisioning_and_historical_review(self):
+        current={'lane':'operations','request':True,'parent':False}
+        self.assertEqual(status_for(issue(),current|{'approval':'approve'},[]),'In Progress')
+        self.assertEqual(status_for(issue(),current|{'approval':'reject'},[]),'Blocked')
+        self.assertEqual(status_for(issue(),current|{'approval':'historical'},[]),'Blocked')
+        self.assertEqual(status_for(issue(state='closed'),current|{'approval':'approve'},[]),'Done')
+        self.assertEqual(status_for(issue(),current,[]),'Awaiting approval')
+
+    @patch('organize_issues.approval_display',side_effect=lambda v:'approve' if v['request_sha256']=='b'*64 else None)
+    def test_existing_approval_and_old_request_do_not_look_unapproved(self,approved):
+        def request(number,digest):
+            value={'display_version':4,'kind':'access','id':'example_state','project_id':'example',
+                'request':{'request':{'project_id':'example'},'access':{}},'request_sha256':digest*64}
+            return issue(number=number,body=body(value))
+        values={1:request(1,'a'),2:request(2,'b'),3:issue(number=3)}
+        classified={n:{'lane':'operations'} for n in values}
+        result=request_lifecycle(values,classified)
+        self.assertEqual(result[1]['approval'],'historical')
+        self.assertEqual(result[2]['approval'],'approve')
+        self.assertNotIn('approval',result[3])
 
     def test_future_platform_work_is_classified_without_registration(self):
         self.assertEqual(classify(issue(),CONFIG,{}),{'lane':'engineering','area':'General'})
