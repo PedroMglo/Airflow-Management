@@ -133,6 +133,8 @@ def prepare(output):
                 effective.append(p);images[pid]=runtime
                 if request:requests[pid]=request
                 continue
+        except StaleAdministrativeSnapshot:
+            raise  # A newer administrative decision is not a rejected consumer.
         except (ValueError,OSError,KeyError,TypeError,subprocess.SubprocessError):
             deferred[pid]={'status':'NOT_VERIFIED','check':stage,'resources':pending,'issue':number}
         # Reuse the already observed code version; never install the rejected/pending one.
@@ -753,8 +755,8 @@ def apply(output):
         raise RuntimeError('Incomplete deployment. Review previous snapshot and pause intent before retrying')
     os.environ.setdefault('AIRFLOW_MANAGEMENT_EXECUTION_ID','local-'+revision)
     api=client()
-    if not load_manifests() and not receipt.get('projects'):
-        return {'status':'NO_DEPLOYMENTS','services_changed':False,'environment':environment()['id']}
+    # An empty consumer catalog still has a control plane to reconcile. The
+    # native idle worker follows the same audited build/validation/rollback path.
     plan=prepare(output)
     if plan.get('deferred_projects') and not any(p['enabled'] for p in plan['index']['projects']):
         return {'status':'PENDING_APPROVAL','projects':plan['deferred_projects'],'services_changed':False}

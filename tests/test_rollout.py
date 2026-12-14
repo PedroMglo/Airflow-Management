@@ -113,6 +113,30 @@ class RolloutTests(unittest.TestCase):
                     candidate == branch,
                 )
 
+    def test_empty_environment_still_enters_the_validated_control_rollout(self):
+        with tempfile.TemporaryDirectory() as temp, ExitStack() as stack:
+            stack.enter_context(patch.object(deploy, 'state_root', return_value=Path(temp)))
+            stack.enter_context(patch.object(deploy, 'reviewed_main', return_value='a'*40))
+            stack.enter_context(patch.object(deploy, 'command', return_value=''))
+            stack.enter_context(patch.object(deploy, 'client'))
+            stack.enter_context(patch.object(deploy, 'load_manifests', return_value=[]))
+            prepare=stack.enter_context(patch.object(deploy, 'prepare', side_effect=ValueError('candidate rejected')))
+            build=stack.enter_context(patch.object(deploy, 'build_release'))
+            with self.assertRaisesRegex(ValueError, 'candidate rejected'):
+                deploy.apply(Path(temp)/'candidate')
+            prepare.assert_called_once()
+            build.assert_not_called()
+
+    def test_empty_control_rollout_keeps_native_idle_worker(self):
+        plan={'index':{'projects':[]},'worker_images':{'worker':'candidate'}}
+        with tempfile.TemporaryDirectory() as temp, patch.object(deploy,'authority',return_value={}):
+            Path(temp,'workloads.json').write_text(json.dumps({'services':{'worker':{}}}))
+            scope=deploy.rollout_scope(plan|{'output':temp},{'image':'old'},'candidate')
+            self.assertTrue(scope['platform_change'])
+            self.assertIsNone(scope['drain_projects'])
+            self.assertEqual(scope['worker_services'],['worker'])
+            self.assertEqual(scope['retire_worker_services'],[])
+
     def test_selected_tools_require_their_actual_audited_environments(self):
         for component in ['dbt','dlt']:
             project=self.project|{'components':['airflow',component]}

@@ -1,0 +1,112 @@
+{
+  "schema": 1,
+  "collected_at": "2026-12-14T14:31:50.069761+00:00",
+  "status": "PASS",
+  "scope": "Dependency images: installed Python inventories, active OS filesystem and required provider imports. Not a completed production rollout.",
+  "recipe": "infrastructure/runtime/official-runtime.Dockerfile",
+  "recipe_sha256": "70a53337f3d951a42a5391fbdb7106d07c359aed24469328a9376c07c396ec62",
+  "base": "apache/airflow:3.4.1-python3.12@sha256:b988b8debfe3aa993395fb5d276547e50c0e4dd38f53ecac457cb38586b8e3e7",
+  "database": {
+    "built": "2026-12-14T06:33:18Z",
+    "schemaVersion": "v6.1.10",
+    "valid": true
+  },
+  "images": {
+    "core": {
+      "image": "sha256:3e52a5bd795e4d1bc6a4dbdbc436af79c6f142a9b4632521417dc028cc611a73",
+      "scanner_image_config_id": "sha256:ef836cdd931aa6be7d577a5eddeef6bebc024b49a3c43ec8560709e298fde11d",
+      "scanner_repo_digests": [
+        "airflow-management@sha256:3e52a5bd795e4d1bc6a4dbdbc436af79c6f142a9b4632521417dc028cc611a73"
+      ],
+      "installed_packages": 433,
+      "inventory_sha256": "616b9cb6187fc945efeebbf85914cd5b3ea053dc4e219a4ef8217d36acb0b7af",
+      "grype": {
+        "version": "0.122.1",
+        "scope": "squashed active filesystem",
+        "matches": 0,
+        "ignored_matches": 0,
+        "report_sha256": "4dfffcaa0c4719df82aee3bb4a235f90de6ebe99b3a4194a8dcf733e70fd9da3",
+        "distro": {
+          "name": "dhi",
+          "version": "13",
+          "idLike": [
+            "debian"
+          ]
+        }
+      },
+      "pip_audit": {
+        "arguments": [
+          "--disable-pip",
+          "--no-deps",
+          "--strict"
+        ],
+        "dependencies": 433,
+        "findings": 0,
+        "report_sha256": "8a0df8fcd0879bd73f3bada0346cc1115d50d04ad7188b1e9ef18f402691a8e0"
+      },
+      "pip_check": "PASS",
+      "dlt_installed": false,
+      "orjson_installed": false
+    },
+    "dbt": {
+      "image": "sha256:b5b70669f8b0249b99c2d43232ae16ffa2f258fb4235956918230f116b4810e4",
+      "scanner_image_config_id": "sha256:631a460eddacc77fb2d622d6c3b279c4c92a1390dc853179585c27f5717d7e35",
+      "scanner_repo_digests": [
+        "airflow-management@sha256:b5b70669f8b0249b99c2d43232ae16ffa2f258fb4235956918230f116b4810e4"
+      ],
+      "installed_packages": 71,
+      "inventory_sha256": "c9cba24a9a92b5a0d08fe587a2fde07c42e87512c80294d935a95021813ef37d",
+      "grype": {
+        "version": "0.122.1",
+        "scope": "squashed active filesystem",
+        "matches": 0,
+        "ignored_matches": 0,
+        "report_sha256": "46269baa6c16f7a0acb28ac1450384dda1848e2bd1e6c392f9852126eb0e4b78",
+        "distro": {
+          "name": "dhi",
+          "version": "13",
+          "idLike": [
+            "debian"
+          ]
+        }
+      },
+      "pip_audit": {
+        "arguments": [
+          "--disable-pip",
+          "--no-deps",
+          "--strict"
+        ],
+        "dependencies": 71,
+        "findings": 0,
+        "report_sha256": "6459cb0cc79544746a65fcedc21a949f88ec2e63c985c076844337c0b7e4200c"
+      },
+      "pip_check": "PASS",
+      "dlt_installed": false,
+      "orjson_installed": false
+    }
+  },
+  "locks": {
+    "runtime/airflow.lock": "fcc4152933393ab92c4c48ca3b67a8d6a670d78f10579a2aaa158499439a6ffd",
+    "runtime/dbt.lock": "c57ed39c1db9224e9874e6bc56a6c8d1915faa6f079bc0eef49e8cc5c8270933"
+  },
+  "native_candidate_preflight": {
+    "status": "PASS",
+    "image": "sha256:759dd94c4f363d1ad01b4dcf14d7dadb2e1e3e192f5b3b1de18d12b6f929ef58",
+    "manager_commit": "6e06c0b6ce9d757179fcd3253f7dcad77ebdb6c8",
+    "native_policy_and_sdk_preflight": [
+      "CANDIDATE_STAGE PRE-07",
+      "CANDIDATE_STAGE PRE-05",
+      "CANDIDATE_PREFLIGHT 4e0247734df032e37e71152c0765bee604e09fe9c83b0614b988d131e89e83a1"
+    ],
+    "network": "none",
+    "read_only": true,
+    "secrets_mounted": false,
+    "consumer_code_executed": false
+  },
+  "limitations": [
+    "No dlt runtime or orjson remediation is attested. Existing dlt production restrictions and exception boundaries remain in force.",
+    "Grype active filesystem scope does not audit deleted package bytes in historical OCI layers. Default upstream matcher exclusions remain; there were zero ignored matches.",
+    "Core and dbt-only images use unmodified upstream packages; no dlt package metadata is repacked.",
+    "Production eligibility of dependency images does not approve any project, resource, source data or deployment. Native PRE/POST and environment gates remain mandatory."
+  ]
+}

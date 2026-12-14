@@ -85,6 +85,29 @@
       "production_allowed": false,
       "validation": "docs/evidence/CASA-CANDIDATE-READINESS.json",
       "security_follow_up": "https://github.com/PedroMglo/Airflow-Management/issues/163"
+    },
+    "sha256:3e52a5bd795e4d1bc6a4dbdbc436af79c6f142a9b4632521417dc028cc611a73": {
+      "dependencies_sha256": "1a1096b241d0a566718ce217a2ff3ec714b3615cd785315411f590934e101f0f",
+      "locks": {
+        "/tmp/airflow.lock": "fcc4152933393ab92c4c48ca3b67a8d6a670d78f10579a2aaa158499439a6ffd"
+      },
+      "audit_findings": [],
+      "audit_date": "2026-12-14",
+      "production_allowed": true,
+      "validation": "docs/evidence/OFFICIAL-RUNTIMES.json",
+      "image_audit": "docs/evidence/OFFICIAL-RUNTIMES.json"
+    },
+    "sha256:b5b70669f8b0249b99c2d43232ae16ffa2f258fb4235956918230f116b4810e4": {
+      "dependencies_sha256": "c57ed39c1db9224e9874e6bc56a6c8d1915faa6f079bc0eef49e8cc5c8270933",
+      "locks": {
+        "/tmp/airflow.lock": "fcc4152933393ab92c4c48ca3b67a8d6a670d78f10579a2aaa158499439a6ffd",
+        "/tmp/dbt.lock": "c57ed39c1db9224e9874e6bc56a6c8d1915faa6f079bc0eef49e8cc5c8270933"
+      },
+      "audit_findings": [],
+      "audit_date": "2026-12-14",
+      "production_allowed": true,
+      "validation": "docs/evidence/OFFICIAL-RUNTIMES.json",
+      "image_audit": "docs/evidence/OFFICIAL-RUNTIMES.json"
     }
   }
 }
