@@ -186,9 +186,8 @@ def static_workflow_review(root, policy):
                     boundaries_ok = False
                 checkouts = [v for v in job.get("steps", [])
                              if (v.get("uses") or "").startswith("actions/checkout@")]
-                if len(checkouts) != 1 or checkouts[0].get("with", {}).get("ref") != "main":
-                    boundaries_ok = False
-                elif checkouts[0].get("with", {}).get("persist-credentials") != "false":
+                if (len(checkouts) != 1 or checkouts[0].get("with", {}).get("ref") != "main"
+                    or checkouts[0].get("with", {}).get("persist-credentials") != "false"):
                     boundaries_ok = False
         except (ValueError, KeyError, TypeError, AttributeError, OSError, yaml.YAMLError):
             return {"GH-14": UNKNOWN, "GH-15": UNKNOWN}
