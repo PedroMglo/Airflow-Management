@@ -74,12 +74,13 @@ def previous_manifest(project):
         'environment':project['environment'],'enabled':project['enabled']}
 
 
-def prepare(output):
+def prepare(output, *, receipt=None):
     """Validate desired projects independently; retain an approved effective version on pending."""
     from deployment_requests import verify_promotion
     output=Path(output);sources={};snapshots={};requests={};effective=[];deferred={};images={}
-    current=state_root(root=ROOT)/'deployments/current.json'
-    receipt=json.loads(current.read_text()) if current.exists() else {}
+    if receipt is None:
+        current=state_root(root=ROOT)/'deployments/current.json'
+        receipt=json.loads(current.read_text()) if current.exists() else {}
     if receipt and receipt.get('status')!='PASS':raise ValueError('Previous release requires recovery')
     previous={p['id']:p for p in receipt.get('projects',[])}
     legacy=json.loads((ROOT/'policies/legacy-approvals.json').read_text())['approvals']
@@ -537,6 +538,7 @@ def verify_inventory(api, expected, projects, *, paused=False, paused_projects=N
                or actual[k].get('is_stale') or (paused and (paused_projects is None or any(k.startswith(pid+'.') for pid in paused_projects)) and actual[k].get('is_paused') is not True)
                for k, sha in expected.items())):
         raise RuntimeError('DAG inventory, admission or import drift')
+    return dags
 
 
 def matches_receipt(receipt, plan, api, output):
@@ -741,7 +743,53 @@ def stage_resources(plan,output,env,scope,revision):
     plan['resource_observations']=observations
 
 
-def apply(output):
+def verify_rolled_back_release(output, transition, failed, revision, api):
+    if (transition.get('status') != 'ROLLED_BACK_PAUSED'
+        or transition.get('target_manager') != failed or len(failed) != 40
+        or any(c not in '0123456789abcdef' for c in failed)):
+        raise RuntimeError('Expected the specified completed rollback')
+    deployments = (state_root(root=ROOT) / 'deployments').resolve()
+    snapshot = (ROOT / transition['previous_snapshot']).resolve()
+    previous = snapshot.parent
+    failed_output = previous.parent
+    recovery_output = output.resolve()
+    if (snapshot.name != 'compose.json' or previous.name != 'previous'
+        or failed_output == deployments or not failed_output.is_relative_to(deployments)
+        or recovery_output == deployments or not recovery_output.is_relative_to(deployments)
+        or recovery_output.is_relative_to(failed_output) or failed_output.is_relative_to(recovery_output)):
+        raise RuntimeError('Retain the rollback snapshot and use a separate deployment output')
+    failure = json.loads((failed_output / 'failure.json').read_text())
+    receipt = json.loads((previous / 'receipt.json').read_text())
+    pause_intent = transition['paused_intent']
+    transition_fields = ('status', 'target_manager', 'previous_snapshot', 'paused_intent')
+    expected_transition = receipt | {key: transition[key] for key in transition_fields}
+    if (failure['status'] != 'ROLLED_BACK_PAUSED' or failure['manager_commit'] != failed
+        or receipt['status'] != 'PASS'
+        or transition != expected_transition
+        or not set(pause_intent) <= receipt['observed_versions'].keys()
+        or any(type(paused) is not bool for paused in pause_intent.values())):
+        raise RuntimeError('Rollback evidence differs from the retained release')
+    for ancestor in (receipt['manager_commit'], failed):
+        command('git', '-C', str(ROOT), 'merge-base', '--is-ancestor', ancestor, revision)
+    if active_runs(api):
+        raise RuntimeError('Wait for active DagRuns before reviewed recovery')
+    desired = {m['project_id']: m['enabled'] for m in load_manifests()}
+    retained = {p['id'] for p in receipt['projects'] if p['enabled']}
+    retired = {pid for pid in retained if desired.get(pid) is False}
+    ready = retained - retired
+    admission = current_states().get('projects', {})
+    if any(admission.get(pid, {}).get('enabled') is not False for pid in retired):
+        raise RuntimeError('The reviewed disabled projects must already be blocked for recovery')
+    dags = verify_inventory(api, receipt['observed_versions'], receipt['projects'], ready_projects=ready)
+    if any(dag['is_paused'] is not True for name, dag in dags.items()
+           if name in pause_intent or name.split('.', 1)[0] in retired):
+        raise RuntimeError('Affected DAGs must remain paused for recovery')
+    verify_live(receipt['image'], previous, receipt['projects'],
+                worker_images=receipt.get('worker_images'), selected=ready)
+    return receipt
+
+
+def apply(output, *, recover_rolled_back=None):
     state = state_root(root=ROOT)
     holds = sorted(pid for pid, row in read_maintenance(maintenance_path(state)).items()
                    if row['phase'] != 'released')
@@ -751,14 +799,16 @@ def apply(output):
     if command('git','-C',str(ROOT),'status','--porcelain'):
         raise ValueError('Deployment requires an unmodified reviewed administrative tree')
     current=state/'deployments/current.json'
-    receipt=json.loads(current.read_text()) if current.exists() else {}
-    if receipt and receipt.get('status') != 'PASS':
+    initial=json.loads(current.read_text()) if current.exists() else {}
+    if initial and initial.get('status') != 'PASS' and recover_rolled_back is None:
         raise RuntimeError('Incomplete deployment. Review previous snapshot and pause intent before retrying')
     os.environ.setdefault('AIRFLOW_MANAGEMENT_EXECUTION_ID','local-'+revision)
     api=client()
     # An empty consumer catalog still has a control plane to reconcile. The
     # native idle worker follows the same audited build/validation/rollback path.
-    plan=prepare(output)
+    receipt = (initial if recover_rolled_back is None else
+               verify_rolled_back_release(output, initial, recover_rolled_back, revision, api))
+    plan=prepare(output, receipt=receipt)
     if plan.get('deferred_projects') and not any(p['enabled'] for p in plan['index']['projects']):
         return {'status':'PENDING_APPROVAL','projects':plan['deferred_projects'],'services_changed':False}
     if plan['pending']:
@@ -768,7 +818,7 @@ def apply(output):
                            run=deployment_run(),runtime=plan['runtime_image'],
                            fingerprint=plan['fingerprint'],pending={'PRE-11','PRE-12'}))
         return {'status':'PENDING_APPROVAL','resources':plan['pending'],'services_changed':False}
-    if receipt and matches_receipt(receipt,plan,api,output):
+    if recover_rolled_back is None and receipt and matches_receipt(receipt,plan,api,output):
         if reviewed_main()!=revision:raise ValueError('Main changed before confirming receipt')
         finish_publication(current,receipt,plan)
         return {'status':'UNCHANGED','fingerprint':plan['fingerprint'],'services_changed':False}
@@ -792,6 +842,7 @@ def apply(output):
     affected=scope['changed_projects'] if drain is not None else [p['id'] for p in plan['index']['projects']]
     prefixes=tuple(pid+'.' for pid in set(affected)|set(drain or []))
     intended={key:d['is_paused'] for key,d in dags.items() if key.startswith(prefixes)}
+    resume_intent = intended if recover_rolled_back is None else intended | initial['paused_intent']
     changed={}
     # Write intent before the first PATCH. An interrupted runner cannot claim
     # UNCHANGED or replace the only rollback snapshot on a scheduled retry.
@@ -799,7 +850,7 @@ def apply(output):
     atomic_json(previous_receipt,receipt)
     atomic_json(output/'previous/admission.json',current_states())
     transition=receipt|{'status':'APPLYING','target_manager':revision,
-                        'previous_snapshot':str(snapshot),'paused_intent':intended}
+                        'previous_snapshot':str(snapshot),'paused_intent':resume_intent}
     atomic_json(current,transition)
     env=output/'release.env'
     try:
@@ -809,7 +860,7 @@ def apply(output):
                 api('/api/v2/dags/'+dag_id,{'is_paused':True},'PATCH')
         if active_runs(api,drain):
             restore_pauses(changed)
-            atomic_json(current,receipt)
+            atomic_json(current,initial)
             return {'status':'DEFERRED_DRAIN','services_changed':False}
         # This pinned ancillary image is unchanged by an Airflow deployment.
         redis=json.loads(command('docker','inspect',compose_project()+'-redis-1'))[0]['Config']['Image']
@@ -892,10 +943,10 @@ def apply(output):
         if active_runs(api,drain):raise RuntimeError('Affected DagRun appeared before release commit')
         if reviewed_main()!=revision:raise ValueError('Main changed before deployment commit')
         matrices=rollout_checks(plan,validation,revision,output,observed=observed,api=api,image=image)
-        final_pauses={d:paused or any(not p['enabled'] and d.startswith(p['id']+'.') for p in plan['index']['projects']) for d,paused in intended.items()}
+        final_pauses={d:paused or any(not p['enabled'] and d.startswith(p['id']+'.') for p in plan['index']['projects']) for d,paused in resume_intent.items()}
         receipt={'status':'PASS','deployment_checks':matrices,'fingerprint':plan['fingerprint'],'manager_commit':revision,
             'image':image,'runtime_image':plan['runtime_image'],'worker_images':plan.get('worker_images',{}),'deferred_projects':plan.get('deferred_projects',{}),'projects':plan['index']['projects'],
-            'observed_versions':expected,'previous_snapshot':str(snapshot),'paused_intent':intended}
+            'observed_versions':expected,'previous_snapshot':str(snapshot),'paused_intent':resume_intent}
         release=state_root(root=ROOT)/'release.env'
         staged=release.with_suffix('.next')
         shutil.copy2(env,staged)
@@ -946,12 +997,16 @@ if __name__=='__main__':
     parser.add_argument('--plan',action='store_true')
     parser.add_argument('--build',action='store_true')
     parser.add_argument('--apply',action='store_true')
+    parser.add_argument('--recover-rolled-back', metavar='FAILED_MANAGER_SHA',
+                        help='Verify a completed rollback before applying reviewed main to a separate output')
     parser.add_argument('--output',default=str(state_root(root=ROOT)/'generated/deployment-candidate'))
     args=parser.parse_args()
+    if args.recover_rolled_back and not args.apply:
+        parser.error('--recover-rolled-back requires --apply')
     if args.apply:
         with (state_root(root=ROOT)/'deploy.lock').open('a') as lock:
             fcntl.flock(lock,fcntl.LOCK_EX)
-            try:result=apply(args.output)
+            try:result=apply(args.output,recover_rolled_back=args.recover_rolled_back)
             except (StaleAdministrativeSnapshot,PendingAdministrativeCI) as exc:
                 current=state_root(root=ROOT)/'deployments/current.json'
                 if current.exists() and json.loads(current.read_text()).get('status')!='PASS':raise
