@@ -393,11 +393,17 @@ def publish(p,commit):
     # Administrative exceptions originate only from published manager main.
     manager_commit=subprocess.check_output(['git','-C',str(ROOT),'rev-parse','origin/main'],text=True).strip()
     manager_paths=subprocess.check_output(['git','-C',str(ROOT),'ls-tree','-r','--name-only',manager_commit,'--','policies/security-exceptions/'],text=True).splitlines()
+    selected_runtime=None
     for path in manager_paths:
         if path.endswith('/.gitkeep'):continue
         value=load(manager_file(manager_commit,path).decode())
         if value.get('request',{}).get('project_id')!=p['id']:continue
         if value['security_exception']['environment']!=p['environment']:continue
+        if selected_runtime is None:
+            selected_runtime=load(git_file(p,commit,'airflow/project.yml'))['resources']['runtime']
+        # Retain historical requests, but never bind an old exception to a new
+        # runtime. Match the immutable source selection, not the registry default.
+        if value['security_exception']['runtime_id']!=selected_runtime:continue
         value=fetch_request(p,manager_commit,path)
         item=envelope(p,manager_commit,path,value)
         found[(item['kind'],item['id'])]=item

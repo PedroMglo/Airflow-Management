@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from contextlib import ExitStack
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import yaml
@@ -16,6 +17,7 @@ sys.path.insert(0,str(ROOT/'scripts'))
 import generate_release as release
 import resource_requests
 from deployments import validate_manifest
+from test_governance import sample
 
 from validation import governance
 
@@ -104,3 +106,46 @@ class CandidateReadinessTests(unittest.TestCase):
             audits['images']['selected']['dependencies_sha256']='different'
             with patch.object(resource_requests,'manager_file',return_value=json.dumps(audits).encode()),self.assertRaisesRegex(ValueError,'exact audited'):
                 resource_requests.security_bindings(project,'c'*40,value)
+
+
+class PublishedExceptionTests(unittest.TestCase):
+    def publish(self, *, reject_current=False):
+        current=sample('security_exception')
+        old=copy.deepcopy(current)
+        old['security_exception'].update(id='example_old',runtime_id='example_old_runtime',
+                                         expires_at='2000-01-01T00:00:00Z')
+        project={'id':'example','repository_slug':'team/example','branch':'airflow',
+                 'environment':'conformance','runtime_id':'example_old_runtime'}
+        paths={'policies/security-exceptions/example_old.yml':old,
+               'policies/security-exceptions/example_exception.yml':current}
+        requested=[]
+        def fetch(p,commit,path):
+            requested.append(path)
+            if path.endswith('example_old.yml'):raise AssertionError('Old exception must not be rebound')
+            if reject_current:raise ValueError('Selected exception has expired')
+            return copy.deepcopy(current)
+        runtime={'example_runtime':{'image':'sha256:'+'1'*64,'dependencies_sha256':'a'*64}}
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(resource_requests,'source',side_effect=lambda p,args:'b'*40 if args[0]=='rev-list' else ''))
+            stack.enter_context(patch.object(resource_requests.subprocess,'check_output',side_effect=lambda args,**kw:'c'*40 if 'rev-parse' in args else '\n'.join(paths)))
+            stack.enter_context(patch.object(resource_requests,'manager_file',side_effect=lambda c,path:yaml.safe_dump(paths[path]).encode()))
+            stack.enter_context(patch.object(resource_requests,'git_file',return_value=b'resources: {runtime: example_runtime}'))
+            stack.enter_context(patch.object(resource_requests,'fetch_request',side_effect=fetch))
+            stack.enter_context(patch.object(resource_requests,'security_bindings',side_effect=lambda p,c,v:governance.bindings('security_exception',v,None,runtime)))
+            stack.enter_context(patch.object(resource_requests.subprocess,'run',return_value=SimpleNamespace(returncode=0)))
+            stack.enter_context(patch.object(resource_requests,'issue_inventory',return_value=[]))
+            stack.enter_context(patch.object(resource_requests,'find_issue',return_value=None))
+            stack.enter_context(patch.object(resource_requests,'find_pending_issue',return_value=None))
+            api=stack.enter_context(patch.object(resource_requests,'gh',return_value={'number':7,'html_url':'https://example.invalid/7'}))
+            result=resource_requests.publish(project,'b'*40)
+            return result,requested,api.call_count
+
+    def test_publisher_selects_source_runtime_and_preserves_old_exception_history(self):
+        result,requested,writes=self.publish()
+        self.assertEqual([x['id'] for x in result],['example_exception'])
+        self.assertEqual(requested,['policies/security-exceptions/example_exception.yml'])
+        self.assertEqual(writes,1)
+
+    def test_invalid_selected_exception_still_blocks_publication(self):
+        with self.assertRaisesRegex(ValueError,'Selected exception has expired'):
+            self.publish(reject_current=True)
