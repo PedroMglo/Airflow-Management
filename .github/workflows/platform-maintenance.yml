@@ -8,6 +8,18 @@ on:
         options: [repository, dev, prd]
         default: repository
         required: true
+      baseline_start:
+        description: Optional baseline start UTC YYYY-MM-DDTHH:MM:SSZ (repository only)
+        type: string
+        required: false
+      comparison_start:
+        description: Optional comparison start UTC YYYY-MM-DDTHH:MM:SSZ (repository only)
+        type: string
+        required: false
+      window_minutes:
+        description: Equal window duration in minutes (5-60)
+        type: number
+        default: 15
       report_incident:
         description: Open or resolve one deduplicated maintenance issue from fixed check IDs
         type: boolean
@@ -39,6 +51,9 @@ jobs:
       - name: Review native history and recent workflow timing
         env:
           GH_TOKEN: ${{ github.token }}
+          MAINTENANCE_BASELINE_START: ${{ inputs.baseline_start }}
+          MAINTENANCE_COMPARISON_START: ${{ inputs.comparison_start }}
+          MAINTENANCE_WINDOW_MINUTES: ${{ inputs.window_minutes }}
         run: python scripts/platform_observability.py --event repository --result-path "$GITHUB_STEP_SUMMARY"
   inspect:
     if: github.ref == 'refs/heads/main' && github.ref_protected && inputs.scope != 'repository' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner

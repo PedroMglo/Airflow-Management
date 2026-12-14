@@ -73,6 +73,7 @@ class MaintenanceTests(unittest.TestCase):
                 patch.object(monitor, "faults", return_value=["private fixture"]),
                 patch.object(monitor, "gh") as gh,
                 patch.object(monitor, "native_send") as send,
+                patch.object(monitor.shutil, "disk_usage", return_value=SimpleNamespace(total=100*1024**3, free=50*1024**3)),
             ):
                 report = root / "summary"
                 output = root / "github_output"
@@ -180,3 +181,10 @@ class MaintenanceTests(unittest.TestCase):
             self.assertEqual(write.call_count, 1)
             self.assertTrue(monitor.maintenance_incident("PASS")["incident_closed"])
             send.assert_not_called()
+
+    @patch("platform_observability.shutil.disk_usage")
+    def test_storage_capacity_threshold_is_actionable(self, usage):
+        for total, free, status in [(100, 50, "WARNING"), (100*1024**3, 10*1024**3, "PASS"),
+                                    (100*1024**3, 9*1024**3, "WARNING"), (0, 0, "NOT_VERIFIED")]:
+            usage.return_value = SimpleNamespace(total=total, free=free)
+            self.assertEqual(monitor.storage_check(Path(".")), status)

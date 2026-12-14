@@ -25,6 +25,29 @@
   "limitations": [
     "CODEOWNERS enforcement is effective only after the file exists on main; negative merge validation pending",
     "Resource/deployment authorization remains the reviewed protected merge, not a workflow approval",
-    "Native runner labels and review policies do not sandbox arbitrary code; only trusted administrative authors are authorized"
-  ]
+    "Native runner labels and review policies do not sandbox arbitrary code; only trusted administrative authors are authorized",
+    "GH-13 requires independent identity evidence; API readback alone cannot certify it",
+    "Default workflow token must not approve pull requests; this is a desired check, not an applied settings change"
+  ],
+  "workflow_permissions": {
+    "default_workflow_permissions": "read",
+    "can_approve_pull_request_reviews": false
+  },
+  "administrative_environments": [
+    "development",
+    "production",
+    "consumer-bootstrap",
+    "consumer-update"
+  ],
+  "self_hosted_jobs": {
+    "deploy.yml:deploy": [
+      "airflow-production"
+    ],
+    "reconcile-resources.yml:reconcile": [
+      "airflow-production"
+    ],
+    "platform-maintenance.yml:inspect": [
+      "airflow-production"
+    ]
+  }
 }
