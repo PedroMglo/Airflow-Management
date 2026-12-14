@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "collected_at": "2026-12-14T05:38:14.510498+00:00",
+  "status": "PASS",
+  "scope": "Image vulnerability audit and required-provider imports; production functional acceptance not attested",
+  "image": "sha256:72157a7f5c68c8968b8febe12de4ec9d350d22b682550dfa8f3dfee6e8fa3815",
+  "scanner_image_id": "sha256:64e957192a26c2d6e527b01760a60bb4aae87b060990c34f13e4eac9894b2c40",
+  "scanner_repo_digests": [
+    "airflow-management@sha256:72157a7f5c68c8968b8febe12de4ec9d350d22b682550dfa8f3dfee6e8fa3815"
+  ],
+  "parent_image": "sha256:2d2f3e7b37af7eaf7a5c2e024b01c012a2f058de88afa597fe2e51c2d256f579",
+  "recipe": "infrastructure/runtime/hardened-runtime.Dockerfile",
+  "scanner": "grype 0.122.1",
+  "scanner_archive_sha256": "f1ba7e2917ee1395618de20a98da0aa7c0fb1788927797651047c50502a37538",
+  "distro": {
+    "name": "dhi",
+    "version": "13",
+    "idLike": [
+      "debian"
+    ]
+  },
+  "database": {
+    "built": "2026-12-13T06:22:24Z",
+    "schema_version": "v6.1.10",
+    "dhi_feed": {
+      "captured": "2026-12-13T00:26:11Z",
+      "input": "xxh64:11e39ca3e1a4ea4e"
+    }
+  },
+  "findings": 0,
+  "ignored_findings": 0,
+  "raw_report_sha256": "2513a4eefa89c7764a437662d86c0b0e3efcfdbdf08d6a4f9e9e4998a858c4c7",
+  "removed_unused_components": [
+    "apache-airflow-providers-google",
+    "google-cloud-aiplatform",
+    "ray",
+    "uv",
+    "docker-ce-cli"
+  ],
+  "no_dependency_upgrades": true,
+  "provider_imports": "PASS",
+  "python": "3.12.16",
+  "ray_absent": true,
+  "uv_absent": true,
+  "packages": 433,
+  "production_allowed": false,
+  "limitations": [
+    "Projects credential separation and effective critical-code protections remain pending in issue 73",
+    "No current running container or approved resource was modified",
+    "Separate production execution and promotion acceptance are still pending in issue 75"
+  ],
+  "supplier_scanner_reference": "https://docs.docker.com/dhi/explore/scanner-integrations/"
+}
