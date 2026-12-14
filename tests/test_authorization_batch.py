@@ -59,31 +59,34 @@ class BatchTests(unittest.TestCase):
             [record()|{'decision':'reject'}])[0]['decision'],'approve')
 
     @patch('open_authorization_pr.project',return_value={'id':'example','environment':'conformance'})
-    @patch('open_authorization_pr.authority',return_value={'repository':'owner/manager'})
+    @patch('open_authorization_pr.authority',return_value={'repository':'owner/manager','administrators':['operator']})
     @patch('open_authorization_pr.pages')
     @patch('open_authorization_pr.marker_item',side_effect=lambda i:i['item'])
+    @patch('open_authorization_pr.managed_issue',side_effect=lambda i:i.get('user',{}).get('login')=='github-actions[bot]')
     @patch('open_authorization_pr.decode_issue',side_effect=lambda i:i['item'])
     @patch('open_authorization_pr.current_request',side_effect=lambda i,p:i['id']!='superseded')
     @patch('open_authorization_pr.approved_decision',side_effect=lambda i:{'decision':'approve'} if i['id']=='approved' else None)
-    def test_current_pending_only_and_duplicates_coalesced(self,approved,current,decode,read,pages,authority,project):
+    def test_current_pending_only_and_duplicates_coalesced(self,approved,current,decode,managed,read,pages,authority,project):
         def issue(number,identity,digest='a'):
-            return {'number':number,'state':'closed','body':'<!-- airflow-resource-v1 anything','item':record(identity,digest)}
-        pages.return_value=[issue(4,'new'),issue(5,'new'),issue(6,'approved'),issue(7,'superseded')]
+            return {'number':number,'state':'closed','body':'<!-- airflow-resource-v1 anything','user':{'login':'github-actions[bot]'},'item':record(identity,digest)}
+        pages.return_value=[issue(4,'new'),issue(5,'new'),issue(6,'approved'),issue(7,'superseded'),
+                            issue(8,'forged')|{'user':{'login':'external'}}]
         self.assertEqual([e['issue'] for e in pending_requests('example')],[4])
         pages.return_value=[issue(4,'new'),issue(5,'new','b')]
         with self.assertRaisesRegex(ValueError,'Conflicting'):pending_requests('example')
 
     @patch('open_authorization_pr.project',return_value={'id':'example','environment':'conformance'})
-    @patch('open_authorization_pr.authority',return_value={'repository':'owner/manager'})
+    @patch('open_authorization_pr.authority',return_value={'repository':'owner/manager','administrators':['operator']})
     @patch('open_authorization_pr.pages')
     @patch('open_authorization_pr.marker_item',side_effect=lambda i:i['item'])
+    @patch('open_authorization_pr.managed_issue',side_effect=lambda i:i.get('user',{}).get('login')=='github-actions[bot]')
     @patch('open_authorization_pr.decode_issue',side_effect=lambda i:i['item'])
     @patch('open_authorization_pr.current_request',side_effect=lambda i,p:i['id']!='old_exception')
     @patch('open_authorization_pr.approved_decision',return_value=None)
-    def test_historical_exception_does_not_block_current_approval_batch(self,_approved,_current,decode,_read,pages,_authority,_project):
+    def test_historical_exception_does_not_block_current_approval_batch(self,_approved,_current,decode,_managed,_read,pages,_authority,_project):
         old=record('old_exception')|{'kind':'security_exception'}
         current=record('new_connection','b')
-        pages.return_value=[{'number':n,'state':'closed','body':'<!-- airflow-resource-v1 anything','item':item}
+        pages.return_value=[{'number':n,'state':'closed','body':'<!-- airflow-resource-v1 anything','user':{'login':'github-actions[bot]'},'item':item}
                             for n,item in [(4,old),(5,current)]]
         self.assertEqual([e['issue'] for e in pending_requests('example')],[5])
         self.assertEqual([call.args[0]['number'] for call in decode.call_args_list],[5])
