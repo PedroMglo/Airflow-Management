@@ -96,3 +96,17 @@ class IssueRecoveryTests(unittest.TestCase):
         history.return_value=''
         self.assertEqual(retire_unapproved_history(p),[7])
         gh.assert_any_call('PATCH','repos/owner/manager/issues/7',{'state':'closed','state_reason':'not_planned'})
+
+    @patch('reconcile_resources.authority',return_value={'repository':'owner/manager'})
+    @patch('reconcile_resources.managed_issue',return_value=True)
+    @patch('reconcile_resources.marker_item',return_value={'request_sha256':'a'*64})
+    @patch('reconcile_resources.gh')
+    def test_verified_rollback_restores_completion_receipt(self,gh,_marker,_managed,_authority):
+        issue={'state':'closed','state_reason':'not_planned','body':'original',
+               'labels':[{'name':'resource-state:verified'},{'name':'request-lifecycle:superseded'}]}
+        gh.return_value=issue
+        reconcile_issue({'request_sha256':'a'*64},{'status':'VERIFIED','issue':7,
+            'approval':{'pull_request':24},'verified_at':'now'},known=issue)
+        gh.assert_any_call('DELETE','repos/owner/manager/issues/7/labels/request-lifecycle:superseded')
+        gh.assert_any_call('PATCH','repos/owner/manager/issues/7',{'state':'closed','state_reason':'completed'})
+        self.assertTrue(any(c.args[0]=='POST' and 'Verificação nativa' in c.args[2].get('body','') for c in gh.call_args_list))
