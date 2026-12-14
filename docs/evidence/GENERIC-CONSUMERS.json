@@ -1,0 +1,220 @@
+{
+  "schema": 1,
+  "collected_at": "2026-12-14T04:47:55.932715+00:00",
+  "status": "DEV_EXECUTION_PASS_INGESTION_LINEAGE_FIX_PENDING",
+  "manager_commit": "682f9f0bbdbf59261a95be5142528b5b4d556088",
+  "scope": "two private synthetic consumers; no business data or operational Casa code",
+  "initial_runs": [
+    {
+      "project_id": "conformance-tabular",
+      "dag_id": "conformance-tabular.synthetic.materialize",
+      "run_id": "issues74_75_initial_20261214T042230Z",
+      "original_paused": true,
+      "bundle_version": "488f83cdb3053683a542543f4a261586bd062943",
+      "triggered_state": "queued",
+      "state": "success",
+      "tasks": [
+        {
+          "task_id": "ingestion.ingest_records",
+          "state": "success",
+          "try_number": 1,
+          "hostname": "0b003359af4f"
+        },
+        {
+          "task_id": "transformation.build_models",
+          "state": "success",
+          "try_number": 1,
+          "hostname": "0b003359af4f"
+        },
+        {
+          "task_id": "publish.publish_dataset",
+          "state": "success",
+          "try_number": 1,
+          "hostname": "0b003359af4f"
+        },
+        {
+          "task_id": "prepare.prepare_run",
+          "state": "success",
+          "try_number": 2,
+          "hostname": "0b003359af4f"
+        }
+      ],
+      "artifact_directory_id": "c0e97104-9516-5e20-baf8-7d74f65c7cef"
+    },
+    {
+      "project_id": "conformance-files",
+      "dag_id": "conformance-files.synthetic.materialize",
+      "run_id": "issues74_75_initial_20261214T042230Z",
+      "original_paused": true,
+      "bundle_version": "be3b7e937bcff70c6872eea45a22c01a65af7fb9",
+      "triggered_state": "queued",
+      "state": "success",
+      "tasks": [
+        {
+          "task_id": "transformation.build_models",
+          "state": "success",
+          "try_number": 1,
+          "hostname": "c159c65315dc"
+        },
+        {
+          "task_id": "publish.publish_dataset",
+          "state": "success",
+          "try_number": 1,
+          "hostname": "c159c65315dc"
+        },
+        {
+          "task_id": "prepare.prepare_run",
+          "state": "success",
+          "try_number": 2,
+          "hostname": "c159c65315dc"
+        }
+      ],
+      "artifact_directory_id": "c0e97104-9516-5e20-baf8-7d74f65c7cef"
+    }
+  ],
+  "physical_observations": [
+    {
+      "project_id": "conformance-tabular",
+      "database": "conformance_tabular_dev",
+      "raw_count": 3,
+      "marts_totals": [
+        3,
+        120
+      ],
+      "negative_permissions": {
+        "conformance_tabular_prd": "DENIED",
+        "conformance_files_dev": "DENIED",
+        "raw_create_staging": "DENIED",
+        "raw_create_intermediate": "DENIED",
+        "raw_create_marts": "DENIED",
+        "raw_create_public": "DENIED",
+        "dbt_write_raw": "DENIED"
+      },
+      "dbt_invocation_id": "ad3ee06c-0388-4927-9083-30ac7b65a6f5",
+      "dbt_tests": 7,
+      "dlt_load_info_present": true
+    },
+    {
+      "project_id": "conformance-files",
+      "database": "conformance_files_dev",
+      "raw_count": 3,
+      "marts_totals": [
+        3,
+        120
+      ],
+      "negative_permissions": {
+        "conformance_files_prd": "DENIED",
+        "conformance_tabular_dev": "DENIED"
+      },
+      "dbt_invocation_id": "5704c35a-96c8-4467-956f-f2f199028d08",
+      "dbt_tests": 7,
+      "dlt_load_info_present": false
+    }
+  ],
+  "incremental": {
+    "project_id": "conformance-tabular",
+    "dag_id": "conformance-tabular.synthetic.materialize",
+    "run_id": "issues74_75_incremental_20261214T042622Z",
+    "batch": 2,
+    "state": "success",
+    "raw_counts": [
+      6,
+      6
+    ],
+    "marts_totals": [
+      6,
+      420
+    ],
+    "cursor": {
+      "conformance_tabular_synthetic_observations": {
+        "resources": {
+          "observations": {
+            "incremental": {
+              "sequence": {
+                "initial_value": 0,
+                "last_value": 6,
+                "unique_hashes": [
+                  "Idkwk/6E20TE"
+                ],
+                "start_value": 3
+              }
+            }
+          }
+        }
+      }
+    },
+    "load_ids": [
+      "1797222386.9234776"
+    ],
+    "dbt_invocation_id": "f536f4a3-5793-4e52-9a85-62fe65e636f1",
+    "dbt_tests": 7
+  },
+  "recovery_and_idempotence": {
+    "project_id": "conformance-tabular",
+    "dag_id": "conformance-tabular.synthetic.materialize",
+    "run_id": "issues74_75_checkpoint_recovery_20261214T043043Z",
+    "batch": 2,
+    "state": "success",
+    "local_state": {
+      "local_workdir_absent": true,
+      "original_preserved_at": "/opt/airflow/project-state/conformance-tabular/development/recovery-evidence-20261214T043043Z"
+    },
+    "raw_count": 6,
+    "distinct_ids": 6,
+    "marts_totals": [
+      6,
+      420
+    ],
+    "restored_state_version": 2,
+    "restored_cursor": 6,
+    "original_directory_preserved": true,
+    "mechanism": "native dlt destination state restoration; local work directory absent before run"
+  },
+  "failed_revision_correctly_blocked": {
+    "project_id": "conformance-tabular",
+    "dag_id": "conformance-tabular.synthetic.materialize",
+    "run_id": "issues74_75_lineage_20261214T044159Z",
+    "batch": 3,
+    "bundle_version": "c0205a8cb84e4f57140497cca89a5e1dac05bb6c",
+    "state": "failed",
+    "cause": "OpenLineage RunState imported from wrong module; failure before pipeline.run",
+    "correctly_blocked_tasks": [
+      "transformation.build_models",
+      "publish.publish_dataset"
+    ]
+  },
+  "native_promotion_observations": {
+    "conformance-files": {
+      "commit": "be3b7e937bcff70c6872eea45a22c01a65af7fb9",
+      "proofs": {
+        "integration": "DEV API + native artifacts: issues74_75_initial_20261214T042230Z",
+        "regression": "DEV unit validation + DEV API + native artifacts: issues74_75_initial_20261214T042230Z",
+        "quality": "DEV API + native artifacts: issues74_75_initial_20261214T042230Z",
+        "dbt_quality": "DEV API + native artifacts: issues74_75_initial_20261214T042230Z"
+      }
+    },
+    "conformance-tabular": {
+      "commit": "c0205a8cb84e4f57140497cca89a5e1dac05bb6c",
+      "status": "NOT_VERIFIED",
+      "reason": "ValueError"
+    }
+  },
+  "published_worker_images": {
+    "worker": "sha256:9357c4137c9823fc397b5c32cbc8d156b702d43f39ab925815653fe77cd8255c",
+    "worker-conformance-files": "sha256:78ff034ad97abed4104c1881a711fa59ed21214997dffd649b40f307c3af457b",
+    "worker-conformance-tabular": "sha256:78ff034ad97abed4104c1881a711fa59ed21214997dffd649b40f307c3af457b"
+  },
+  "limitations": [
+    "Corrected source-to-raw OpenLineage revision still awaits deployment and execution",
+    "No production workload deployed; runtime production_allowed remains false",
+    "Independent rollout and A/B/A evidence remains incomplete",
+    "P0 issue #73 remains a production prerequisite"
+  ],
+  "inventory": {
+    "no_consumer_literals_in_active_manager_code": true,
+    "historical_bootstrap_archived_as_non_executable_fixture": true,
+    "native_provider_evidence": "docs/evidence/NATIVE-PROVIDERS-74.json",
+    "infrastructure_isolation_evidence": "docs/evidence/ENVIRONMENT-INFRASTRUCTURE-PARTIAL.json",
+    "legacy_live_configuration_changed": false
+  }
+}
