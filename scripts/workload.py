@@ -247,6 +247,7 @@ def overlay(projects,policy,*,target_environment=None):
         'api':{'volumes':[{'type':'bind','source':state+'/secrets/api-connections',
             'target':'/run/airflow-connections','read_only':True,'bind':{'create_host_path':False,'selinux':'z'}}]}},'volumes':{}}
     volume_init=[]
+    private_targets=set()
     if not any(p['enabled'] for p in projects):
         model['services']['worker']={'volumes':[
             {'type':'bind','source':state+'/secrets/native-connections','target':'/run/airflow-connections','read_only':True,'bind':{'create_host_path':False,'selinux':'z'}},
@@ -279,7 +280,12 @@ def overlay(projects,policy,*,target_environment=None):
             if key in model['volumes']:raise ValueError('Worker groups cannot share data volumes')
             model['volumes'][key]=value
         if 'volume-init' in part['services']:
-            volume_init.extend(part['services']['volume-init']['volumes'])
+            mounts=part['services']['volume-init']['volumes']
+            volume_init.extend(mounts)
+            targets={m['target'] for m in mounts}
+            private_targets.update(v['mount_path'] for p in group['projects']
+                for v in policy['volumes'].get(p['id'],{}).values()
+                if v.get('directory_mode')=='0700' and v['mount_path'] in targets)
     if volume_init:
         targets=[v['target'] for v in volume_init]
         # Paths originate from fixed validated roots or generated service names.
@@ -287,5 +293,6 @@ def overlay(projects,policy,*,target_environment=None):
         commands=['mkdir -p '+p for p in targets if p.startswith('/opt/airflow/')]
         commands.extend(['chown 1000:0 /data /logs /bundles /lineage-events '+' '.join(unique),
                          'chmod 0770 /data /logs /bundles /lineage-events '+' '.join(unique)])
+        if private_targets:commands.append('chmod 0700 '+' '.join(sorted(private_targets)))
         model['services']['volume-init']={'volumes':list(unique.values()),'command':[' && '.join(commands)]}
     return copy.deepcopy(model)
