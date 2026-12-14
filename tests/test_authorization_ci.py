@@ -105,17 +105,17 @@ class DeploymentCITests(unittest.TestCase):
         current=previous
         def api(method,path):
             if '/issues/7' in path:return issue
-            if '/commits?' in path:return [{'sha':current}]
             return self.api(method,path)
-        self.assertTrue(pending_deployment_provenance(pr,self.files,self.repo,'e'*40,api))
-        current='f'*40
-        self.assertFalse(pending_deployment_provenance(pr,self.files,self.repo,'e'*40,api))
-        current=previous
-        approval.return_value={'decision':'reject'}
-        self.assertFalse(pending_deployment_provenance(pr,self.files,self.repo,'e'*40,api))
-        approval.return_value={'decision':'approve'}
-        self.value=self.value|{'commit_sha':'c'*40}
-        self.assertFalse(pending_deployment_provenance(pr,self.files,self.repo,'e'*40,api))
+        with patch('authorization_ci.subprocess.check_output',side_effect=lambda *a,**kw:current):
+            self.assertTrue(pending_deployment_provenance(pr,self.files,self.repo,'e'*40,api))
+            current='f'*40
+            self.assertFalse(pending_deployment_provenance(pr,self.files,self.repo,'e'*40,api))
+            current=previous
+            approval.return_value={'decision':'reject'}
+            self.assertFalse(pending_deployment_provenance(pr,self.files,self.repo,'e'*40,api))
+            approval.return_value={'decision':'approve'}
+            self.value=self.value|{'commit_sha':'c'*40}
+            self.assertFalse(pending_deployment_provenance(pr,self.files,self.repo,'e'*40,api))
 
     @patch('authorization_ci.pending_deployment_provenance',side_effect=lambda p,f,r,m,api:deployment_data_only(p,f,r,api))
     @patch('authorization_ci.project_binding')
