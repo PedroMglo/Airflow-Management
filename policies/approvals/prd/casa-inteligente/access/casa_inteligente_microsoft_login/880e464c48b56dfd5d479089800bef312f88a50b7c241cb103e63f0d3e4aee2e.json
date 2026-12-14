@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "production",
+  "id": "casa_inteligente_microsoft_login",
+  "issue_number": 241,
+  "kind": "access",
+  "project_id": "casa-inteligente",
+  "request_sha256": "880e464c48b56dfd5d479089800bef312f88a50b7c241cb103e63f0d3e4aee2e",
+  "source": {
+    "branch": "main",
+    "commit_sha": "80d97c553f1be35034083d994c266ae859797cc7",
+    "path": "airflow/contracts/access/casa_inteligente_microsoft_login.yml",
+    "repository": "PedroMglo/home-infrastructure"
+  }
+}
