@@ -285,11 +285,19 @@ registada em [OFFICIAL-RUNTIMES.json](evidence/OFFICIAL-RUNTIMES.json), vinculad
 aos digests e inventários efetivamente auditados. O runtime dlt continua sujeito
 às suas restrições próprias. Não se alteram os pacotes dlt para obter elegibilidade.
 
-Uma main administrativa mais recente durante a leitura de aprovações interrompe
-a reconciliação. Não converte uma aprovação existente em pedido pendente nem
-substitui o catálogo efetivo por uma decisão obtida de um snapshot desatualizado.
-O próximo workflow relê a main protegida; uma transação já interrompida mantém
-o estado protegido e exige recuperação verificada antes de novo rollout.
+O código e as aprovações de uma transação ficam vinculados ao snapshot
+administrativo validado. Se main avançar, compara-se o diff Git completo:
+apenas adições de registos de aprovação válidos, regulares e limitados são
+toleradas. Essas novas aprovações não são usadas pela transação em curso;
+serão lidas pelo próximo workflow a partir da nova main. A leitura de grants e
+da sua proveniência continua no SHA original. Não se reutilizam decisões de
+uma versão diferente nem se concede um recurso a partir de um diff.
+
+Qualquer alteração de código, manifestos, políticas, registos existentes,
+remoção, rejeição/revogação ou histórico incompatível interrompe a reconciliação.
+Uma transação já interrompida mantém o estado protegido e exige recuperação
+verificada antes de novo rollout. Não converter um snapshot incompatível em
+ausência de aprovação nem reabrir pedidos por esse motivo.
 
 A verificação de pedidos de uma release retida usa o runtime do seu SHA efetivo,
 sem o substituir pelo runtime de um candidato pendente. Repositório, branch e
