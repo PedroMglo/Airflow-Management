@@ -53,11 +53,17 @@ silenciosamente. Um lote que exceda estes limites é recusado explicitamente.
 ## Estado no GitHub Projects
 
 `Awaiting approval` corresponde a pedidos sem decisão administrativa. Pedidos
-com aprovação registada em main e issue ainda aberta aparecem `In Progress`:
-aguardam provisionamento, credenciais, promoção do deployment ou validação.
-Rejeições e versões históricas sem decisão, para as quais existe um pedido mais
-recente da mesma identidade, aparecem `Blocked` para revisão. Não se fecham nem
-eliminam recursos por esta classificação. Issues encerradas aparecem `Done`.
+com aprovação registada em main e issue ainda aberta aparecem `Awaiting provisioning`
+ou o estado nativo do reconciliador (credenciais, rollout, falha, etc.). Uma versão
+histórica sem decisão aparece `Historical review`; um issue mais recente não
+prova que o anterior deixou de ser efetivo. Só o reconciliador, depois de verificar
+o hash efetivo substituto, encerra pedidos anteriores da mesma identidade e âmbito
+como `Superseded`, sem revogar/apagar recursos ou alterar autorizações. Uma rejeição
+terminal é distinta de entrega; PR fechado sem merge aparece `Cancelled` e um
+pedido fechado sem verificação nunca aparece `Done`. As milestones de engenharia
+não incluem operações; os cartões em Projects incompatíveis são arquivados, não
+eliminados. As vistas Provisioning, Action Required, Deployments e History separam
+intervenção humana, entrega e histórico.
 O PR aberto do lote continua `Awaiting approval` até à decisão sobre o conjunto.
 Esta leitura do registo em Git é apenas apresentação; a autorização e o estado
 efetivo continuam a ser verificados integralmente pelo reconciliador existente.
