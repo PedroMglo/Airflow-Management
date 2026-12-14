@@ -39,3 +39,17 @@ def active_runs(api,project_ids=None):
             if offset>=page['total_entries']:break
             if not rows:raise RuntimeError('Incomplete native active-run inventory')
     return False
+
+
+def list_dags(api):
+    dags = {}
+    while True:
+        page = api(f'/api/v2/dags?limit=100&offset={len(dags)}&order_by=dag_id')
+        previous = len(dags)
+        dags.update((dag['dag_id'], dag) for dag in page['dags'])
+        if len(dags) != previous + len(page['dags']):
+            raise RuntimeError('DAG inventory changed during pagination')
+        if len(dags) == page['total_entries']:
+            return dags
+        if not page['dags'] or len(dags) > page['total_entries']:
+            raise RuntimeError('Incomplete DAG inventory')
