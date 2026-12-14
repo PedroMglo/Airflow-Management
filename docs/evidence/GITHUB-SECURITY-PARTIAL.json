@@ -23,10 +23,10 @@
   },
   "limitations": [
     "The owner CLI is still used by this explicitly delegated maintenance session; no separate agent identity is attested",
-    "Personal Projects credential still pending; the old organization job has not yet been moved",
     "A self-hosted runner label is not a security sandbox; public fork execution requires explicit administrator approval",
     "Runner hooks alone are not relied upon as arbitrary-code isolation",
-    "Image supply-chain classification remains pending; production remains blocked"
+    "Image supply-chain classification remains pending; production remains blocked",
+    "Hosted organization workflow still awaiting integration and end-to-end execution"
   ],
   "image_audits": [
     {
@@ -43,5 +43,43 @@
       "status": "NOT_APPLICABLE_FOR_DHI_OS_GATE",
       "reason": "Actual /etc/os-release ID=dhi; supplier requires a DHI-feed-aware scanner. Raw Debian matches are not confirmed vulnerabilities."
     }
-  ]
+  ],
+  "native_hardening_applied": {
+    "actions_permissions": {
+      "enabled": true,
+      "allowed_actions": "all",
+      "sha_pinning_required": true
+    },
+    "required_status_checks": {
+      "strict": true,
+      "checks": [
+        {
+          "context": "platform-required",
+          "app_id": 15368
+        }
+      ]
+    },
+    "required_pull_request_reviews": {
+      "url": "https://api.github.com/repos/PedroMglo/Airflow-Management/branches/main/protection/required_pull_request_reviews",
+      "dismiss_stale_reviews": true,
+      "require_code_owner_reviews": true,
+      "require_last_push_approval": false,
+      "required_approving_review_count": 0
+    },
+    "code_owner_negative_test": "NOT_VERIFIED"
+  },
+  "projects_credential": {
+    "schema": 1,
+    "scope": "Dedicated automation credential, same personal Projects owner; no separate human identity claimed",
+    "scopes": [
+      "project"
+    ],
+    "project_boards": 2,
+    "native_project_noop_write": "PASS",
+    "repository_issue_noop_write": "DENIED",
+    "denied_http_status": 403,
+    "secret_name": "PROJECTS_TOKEN",
+    "secret_installed": true,
+    "token_expiration": null
+  }
 }
