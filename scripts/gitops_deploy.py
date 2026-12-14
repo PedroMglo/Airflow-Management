@@ -23,6 +23,8 @@ from platform_environment import compose_project, environment, state_root
 from provision_connections import atomic_json
 from reconcile_resources import current_states, reconcile
 from reconcile_workflow import (
+    PendingAdministrativeCI,
+    StaleAdministrativeSnapshot,
     prepare_source,
     refresh_bundle_ui,
     reviewed_main,
@@ -887,7 +889,11 @@ if __name__=='__main__':
     if args.apply:
         with (state_root(root=ROOT)/'deploy.lock').open('a') as lock:
             fcntl.flock(lock,fcntl.LOCK_EX)
-            result=apply(args.output)
+            try:result=apply(args.output)
+            except (StaleAdministrativeSnapshot,PendingAdministrativeCI) as exc:
+                current=state_root(root=ROOT)/'deployments/current.json'
+                if current.exists() and json.loads(current.read_text()).get('status')!='PASS':raise
+                result={'status':'DEFERRED_CI' if isinstance(exc,PendingAdministrativeCI) else 'DEFERRED_REVISION','services_changed':False}
             atomic_json(Path(args.output)/'result.json',result)
         print(json.dumps(result,indent=2));raise SystemExit(0)
     plan=prepare(args.output)

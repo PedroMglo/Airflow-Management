@@ -197,3 +197,10 @@ processos de controlo. Na topologia de API única isto é feito após drain, sem
 recriar workers cuja configuração permaneça igual. Mudar apenas o SHA de um
 bundle já registado não reinicia API/scheduler: recarrega apenas o DAG processor,
 com versões anteriores disponíveis nos workers para os runs iniciados.
+
+CI ainda pendente ou um snapshot ultrapassado antes de alterações produz
+`DEFERRED_CI`/`DEFERRED_REVISION`, mantendo os gates e a versão ativa. CI falhado ou
+uma transação já iniciada continuam a falhar; não se disfarçam erros como sucesso.
+A monitorização usa os workers efetivos do recibo e suporta a instância vazia
+antes do primeiro consumidor. O canal SMTP aprovado é configurado separadamente
+no estado privado de cada ambiente; nenhuma password é colocada no Git.
