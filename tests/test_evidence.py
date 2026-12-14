@@ -198,6 +198,7 @@ class EvidenceTests(unittest.TestCase):
     def test_candidate_checks_precede_source_and_require_exact_index_and_image(self):
         directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.object(deploy, "ROOT", directory))
+        self.enterContext(patch.object(deploy, 'inputs_digest', return_value='validator-inputs'))
         probe = self.enterContext(patch("validation.dags.parse.isolated"))
         parse = self.enterContext(patch.object(deploy, "parse"))
         scan = self.enterContext(patch.object(deploy, "scan_bundle", return_value=True))

@@ -307,6 +307,7 @@ class RolloutTests(unittest.TestCase):
                     "rollout_scope":{"changed_projects":["alpha"],"worker_services":["worker"],"drain_projects":None,"platform_change":True},
                     "current_states":{"resources":{}},
                     "publish_runtime_configuration":None,
+                    "stage_resources":None,
                     "authority": {"repository": "org/manager"},
                     "validate_candidate": [
                         {"project_id": "alpha", "dag_ids": ["alpha.job.run"]}

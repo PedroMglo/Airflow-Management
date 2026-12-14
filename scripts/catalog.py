@@ -18,7 +18,7 @@ def render(data, output, *, production=False):
         raise ValueError('Cannot render PRD and other environments together')
     production='production' in environments
     concurrency='4' if production else '2'
-    namespace='data-platform-'+('conformance' if 'conformance' in environments else next(iter(environments),'development'))
+    namespace='data-platform-'+('production' if production else 'development')
     bundles = [{'name': p['id'], 'classpath': 'airflow.providers.git.bundles.git.GitDagBundle',
                 'kwargs': {'repo_url': p['repository'], 'git_conn_id': p['git_conn_id'],
                            'tracking_ref': p['commit'], 'subdir': p['subdir'],
