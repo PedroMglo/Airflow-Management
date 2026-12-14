@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "airflow-manager validate",
+            "command": "airflow-manager validate >&2 && printf '{}'",
             "timeout": 15
           }
         ]
