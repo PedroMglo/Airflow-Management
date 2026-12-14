@@ -17,9 +17,11 @@ USER root
 RUN if ! getent passwd 1000 >/dev/null; then \
       useradd --uid 1000 --gid 0 --home-dir /home/airflow --no-create-home --shell /bin/bash airflow_runtime; \
     fi
-USER 1000:0
+# Audited dependency bases may already contain root-owned provenance here.
 RUN mkdir -p /opt/airflow/runtime-locks \
- && cp /tmp/airflow.lock /tmp/dbt.lock /tmp/dlt.lock /opt/airflow/runtime-locks/
+ && cp /tmp/airflow.lock /tmp/dbt.lock /tmp/dlt.lock /opt/airflow/runtime-locks/ \
+ && chown 1000:0 /opt/airflow/runtime-locks /opt/airflow/runtime-locks/airflow.lock /opt/airflow/runtime-locks/dbt.lock /opt/airflow/runtime-locks/dlt.lock
+USER 1000:0
 COPY --chown=1000:0 scripts /opt/airflow/management
 COPY --chown=1000:0 projects /opt/airflow/projects
 COPY --chown=1000:0 policies /opt/airflow/policies

@@ -22,7 +22,14 @@ from generate_release import generate, write_artifacts
 from platform_environment import compose_project, environment, state_root
 from provision_connections import atomic_json
 from reconcile_resources import current_states, reconcile
-from reconcile_workflow import prepare_source, reviewed_main, scan_bundle
+from reconcile_workflow import (
+    PendingAdministrativeCI,
+    StaleAdministrativeSnapshot,
+    prepare_source,
+    refresh_bundle_ui,
+    reviewed_main,
+    scan_bundle,
+)
 from resource_requests import (
     ROOT,
     authority,
@@ -215,7 +222,10 @@ def rollout_scope(plan,receipt,image,previous_model=None):
             hard.add(service)
         if model is not None and (previous_model or {}).get('services',{}).get(service)!=model['services'].get(service):
             hard.add(service)
-    platform_change=receipt.get('image')!=image
+    def bundles(values):
+        return sorted((p['id'],p.get('repository'),p.get('subdir'),p.get('git_conn_id')) for p in values if p['enabled'])
+    control_reload=bundles(projects)!=bundles(receipt.get('projects',[]))
+    platform_change=receipt.get('image')!=image or control_reload
     if platform_change:
         groups={config['execution_profiles'][config['project_profiles'][p['id']]]['service'] for p in projects if p['enabled']}
     drain=None if platform_change else [p['id'] for p in projects if config['execution_profiles'][config['project_profiles'][p['id']]]['service'] in hard]
@@ -223,7 +233,7 @@ def rollout_scope(plan,receipt,image,previous_model=None):
     retired={name for name in (previous_model or {}).get('services',{}) if name.startswith('worker') and name not in desired}
     if model is not None:groups=desired & set(model.get('services',{})) if platform_change else groups & desired
     return {'changed_projects':sorted(changed),'worker_services':sorted(groups),'retire_worker_services':sorted(retired),
-            'drain_projects':drain,'platform_change':platform_change}
+            'drain_projects':drain,'platform_change':platform_change,'control_reload':control_reload}
 
 def build_release(plan,output):
     """One native image per approved dependency base, shared only when compatible."""
@@ -252,6 +262,12 @@ def project_image(plan,project,primary):
     return plan['worker_images'][profile['service']]
 
 
+def project_runtime(plan,project):
+    if not plan.get('worker_runtimes'):return plan['runtime_image']
+    config=authority();profile=config['execution_profiles'][config['project_profiles'][project['id']]]
+    return plan['worker_runtimes'][profile['service']]
+
+
 def validate_candidate(plan,image,output,*,revision=None):
     def reject(check,reason,project=None):
         # Record only fixed check IDs. Consumer logs, exceptions and paths
@@ -262,7 +278,7 @@ def validate_candidate(plan,image,output,*,revision=None):
             if not revision or (project is not None and project['id']!=name):
                 continue
             matrix=evidence.report(request['manifest'],request['components'],request['proofs'],
-                revision=revision,run=deployment_run(),runtime=plan['runtime_image'],
+                revision=revision,run=deployment_run(),runtime=project_runtime(plan,{'id':name}),
                 fingerprint=[plan['fingerprint'],image],failures={check})
             matrices[name]=matrix
             summary(matrix)
@@ -347,7 +363,8 @@ def publish_runtime_configuration(projects,previous):
         'key_file':'/run/airflow-secrets/'+p['id']+'-git','known_hosts_file':'/run/airflow-secrets/known_hosts',
         'strict_host_key_checking':'yes'}} for p in projects if p['enabled']}
     layouts=groups(projects,authority())
-    destinations=[('control',state/'secrets/native-connections',sources,variables(projects)),
+    destinations=[('api',state/'secrets/api-connections',sources,variables(projects)),
+                  ('control',state/'secrets/native-connections',sources,variables(projects)),
                   ('source',state/'secrets',sources,variables(projects))]
     for service,group in layouts.items():
         if service=='worker':continue  # Existing shared backend is also used by the control plane.
@@ -364,7 +381,9 @@ def publish_runtime_configuration(projects,previous):
             for identity,value in connections.items() if filename=='connections.json' else []:
                 if identity in original and original[identity]!=value:
                     raise ValueError('Existing Git source identity differs from authorized registration')
-            final=original|updates
+            # API fallback may serve public metastore metadata, never a worker's
+            # data credentials. Git descriptors contain paths, not key material.
+            final=updates if name=='api' else original|updates
             if final==original and target.exists():continue
             backup=previous/name/filename
             if backup.exists():raise ValueError('Preserve the previous native configuration snapshot')
@@ -467,7 +486,7 @@ def verify_live(image,output,projects,*,worker_images=None,selected=None):
         if worker_identity(worker['Id'])!=identity:raise RuntimeError('Worker changed during verification')
 
 
-def verify_inventory(api, expected, projects, *, paused=False, paused_projects=None):
+def verify_inventory(api, expected, projects, *, paused=False, paused_projects=None, ready_projects=None):
     dags = list_dags(api)
     prefixes = tuple(p['id']+'.' for p in projects)
     enabled=tuple(p['id']+'.' for p in projects if p['enabled'])
@@ -475,6 +494,12 @@ def verify_inventory(api, expected, projects, *, paused=False, paused_projects=N
     disabled={k:v for k,v in dags.items() if k.startswith(prefixes) and not k.startswith(enabled)}
     if any(v.get('is_paused') is not True for v in disabled.values()):
         raise RuntimeError('Disabled project retains an unpaused DAG')
+    if ready_projects is not None:
+        pending={'connections:pending','runtimes:pending','resources:pending','access:pending','security:pending','deployment:disabled'}
+        for name,dag in actual.items():
+            if any(name.startswith(pid+'.') for pid in ready_projects):
+                tags={tag if isinstance(tag,str) else tag.get('name') for tag in dag.get('tags',[])}
+                if tags & pending:raise RuntimeError('Approved DAG still exposes pending admission')
     if (set(actual) != set(expected) or api('/api/v2/importErrors?limit=1')['total_entries']
         or any(actual[k].get('bundle_version') != sha or actual[k].get('has_import_errors')
                or actual[k].get('is_stale') or (paused and (paused_projects is None or any(k.startswith(pid+'.') for pid in paused_projects)) and actual[k].get('is_paused') is not True)
@@ -565,7 +590,7 @@ def rollout_checks(plan, validation, revision, output, *, observed=None, api=Non
                 proofs['continuity']='prior receipt + preserved volumes + healthy scheduler'
                 if project['environment']=='production':proofs['smoke']='native health and non-destructive provider connectivity'
         matrix=evidence.report(request['manifest'],request['components'],proofs,revision=revision,
-                      run=deployment_run(),runtime=plan['runtime_image'],
+                      run=deployment_run(),runtime=project_runtime(plan,project),
                       fingerprint=[plan['fingerprint'],image],failures=failed,post=post)
         summary(matrix)
         matrices[name]=matrix
@@ -767,7 +792,10 @@ def apply(output):
                 states.setdefault('projects',{})[p['id']]={'enabled':False,'manager_commit':revision}
         atomic_json(CATALOG,states)
         compose(env,'up','-d','--no-deps','--wait','--wait-timeout','180',*(['api','scheduler','dag-processor','triggerer']+scope['worker_services']))
-        if not scope['platform_change']:
+        if scope.get('control_reload'):
+            compose(env,'restart','api','scheduler','dag-processor','triggerer')
+            compose(env,'up','-d','--no-deps','--wait','--wait-timeout','180','api','scheduler','dag-processor','triggerer')
+        elif not scope['platform_change']:
             compose(env,'restart','dag-processor')
             compose(env,'up','-d','--no-deps','--wait','--wait-timeout','180','dag-processor')
         # Inspect actual versioned exports on workers; dbt logic was validated
@@ -801,7 +829,9 @@ def apply(output):
             if p['enabled'] and p['id'] not in plan.get('deferred_projects',{}):
                 states.setdefault('projects',{})[p['id']]={'enabled':True,'manager_commit':revision}
         atomic_json(CATALOG,states)
-        verify_inventory(api,expected,plan['index']['projects'],paused=True,paused_projects=affected)
+        ready={p['id'] for p in plan['index']['projects'] if p['enabled'] and p['id'] not in plan.get('deferred_projects',{})}
+        for pid in sorted(ready & set(scope['changed_projects'])):refresh_bundle_ui(pid)
+        verify_inventory(api,expected,plan['index']['projects'],paused=True,paused_projects=affected,ready_projects=ready)
         verify_live(image,output,plan['index']['projects'],worker_images=plan.get('worker_images'),selected=set(scope['changed_projects']))
         if active_runs(api,drain):raise RuntimeError('Affected DagRun appeared before release commit')
         if reviewed_main()!=revision:raise ValueError('Main changed before deployment commit')
@@ -865,7 +895,11 @@ if __name__=='__main__':
     if args.apply:
         with (state_root(root=ROOT)/'deploy.lock').open('a') as lock:
             fcntl.flock(lock,fcntl.LOCK_EX)
-            result=apply(args.output)
+            try:result=apply(args.output)
+            except (StaleAdministrativeSnapshot,PendingAdministrativeCI) as exc:
+                current=state_root(root=ROOT)/'deployments/current.json'
+                if current.exists() and json.loads(current.read_text()).get('status')!='PASS':raise
+                result={'status':'DEFERRED_CI' if isinstance(exc,PendingAdministrativeCI) else 'DEFERRED_REVISION','services_changed':False}
             atomic_json(Path(args.output)/'result.json',result)
         print(json.dumps(result,indent=2));raise SystemExit(0)
     plan=prepare(args.output)

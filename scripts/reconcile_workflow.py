@@ -43,16 +43,28 @@ def refresh_bundle_ui(project_id):
         check=True,capture_output=True,timeout=120)
 
 
+class StaleAdministrativeSnapshot(ValueError):
+    """Protected main advanced before a safe administrative mutation."""
+
+
+class PendingAdministrativeCI(ValueError):
+    """The selected main revision is still awaiting its native CI."""
+
+
 def reviewed_main():
     repo=authority()['repository']
     branch=gh('GET',f'repos/{repo}/branches/main')
     head=command('git','-C',str(ROOT),'rev-parse','HEAD')
-    if not branch.get('protected') or branch['commit']['sha']!=head:
-        raise ValueError('Privileged reconciliation requires current protected main')
+    if not branch.get('protected'):raise ValueError('Protected main required')
+    if branch['commit']['sha']!=head:
+        raise StaleAdministrativeSnapshot('Privileged reconciliation requires current protected main')
     if command('git','-C',str(ROOT),'rev-parse','origin/main')!=head:
-        raise ValueError('Administrative source is stale; retry without changing resources')
-    runs=gh('GET',f'repos/{repo}/actions/workflows/validate.yml/runs?head_sha={head}&event=push&status=success')['workflow_runs']
-    if not any(r['head_sha']==head and r['head_branch']=='main' and r['conclusion']=='success' for r in runs):
+        raise StaleAdministrativeSnapshot('Administrative source is stale; retry without changing resources')
+    runs=gh('GET',f'repos/{repo}/actions/workflows/validate.yml/runs?head_sha={head}&event=push')['workflow_runs']
+    selected=[r for r in runs if r['head_sha']==head and r['head_branch']=='main']
+    if not selected or (selected[0].get('status') not in (None,'completed') and selected[0].get('conclusion')!='success'):
+        raise PendingAdministrativeCI('Successful native CI for this exact main revision is pending')
+    if selected[0]['conclusion']!='success':
         raise ValueError('Successful native CI for this exact main revision is required')
     return head
 
@@ -169,8 +181,15 @@ def run(dry_run=False):
         if reviewed_main()!=revision:raise ValueError('Main changed; retry with a fresh administrative snapshot')
         # A reviewed candidate may still fail parsing, audit or dependency
         # checks. Until GitOps installs it, maintain only the worker's grants.
-        from resource_provisioning import inspect_worker, read_worker_index
-        _,worker=inspect_worker(p['id'])
+        from resource_provisioning import (
+            WorkerNotProvisioned,
+            inspect_worker,
+            read_worker_index,
+        )
+        try:_,worker=inspect_worker(p['id'])
+        except WorkerNotProvisioned:
+            reports.append({'project_id':p['id'],'status':'AWAITING_ROLLOUT','effective_commit':None,'desired_commit':p['commit']})
+            continue
         index=read_worker_index(worker['Id'])
         effective=next((v for v in index['projects'] if v['id']==p['id'] and v['enabled']),None)
         if effective and effective.get('environment','conformance')!=p['environment']:
@@ -201,4 +220,7 @@ if __name__=='__main__':
     lock=state_root(root=ROOT)/'deploy.lock';lock.parent.mkdir(parents=True,exist_ok=True)
     with lock.open('a') as handle:
         fcntl.flock(handle,fcntl.LOCK_EX)
-        print(json.dumps(run(args.dry_run),indent=2))
+        try:result=run(args.dry_run)
+        except (StaleAdministrativeSnapshot,PendingAdministrativeCI) as exc:
+            result={'status':'DEFERRED_CI' if isinstance(exc,PendingAdministrativeCI) else 'DEFERRED_REVISION','services_changed':False}
+        print(json.dumps(result,indent=2))
