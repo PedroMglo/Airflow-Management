@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "collected_at": "2026-12-14T05:30:35.155826+00:00",
+  "issue": 73,
+  "scope": "Native repository readback; partial security remediation, production remains blocked",
+  "collaborators": [
+    {
+      "login": "PedroMglo",
+      "role_name": "admin"
+    }
+  ],
+  "fork_approval": {
+    "approval_policy": "all_external_contributors"
+  },
+  "workflow_permissions": {
+    "default_workflow_permissions": "read",
+    "can_approve_pull_request_reviews": true
+  },
+  "actions_permissions": {
+    "enabled": true,
+    "allowed_actions": "all",
+    "sha_pinning_required": false
+  },
+  "limitations": [
+    "The owner CLI is still used by this explicitly delegated maintenance session; no separate agent identity is attested",
+    "Personal Projects credential still pending; the old organization job has not yet been moved",
+    "A self-hosted runner label is not a security sandbox; public fork execution requires explicit administrator approval",
+    "Runner hooks alone are not relied upon as arbitrary-code isolation",
+    "Image supply-chain classification remains pending; production remains blocked"
+  ],
+  "image_audits": [
+    {
+      "tool": "Trivy 0.72.0",
+      "report": "runtime-image.json",
+      "sha256": "c60af5aa69d65e102d899e8ad5166206c97407b2634da17a9a30319c5301ff1e",
+      "status": "NOT_APPLICABLE_FOR_DHI_OS_GATE",
+      "reason": "Actual /etc/os-release ID=dhi; supplier requires a DHI-feed-aware scanner. Raw Debian matches are not confirmed vulnerabilities."
+    },
+    {
+      "tool": "Trivy 0.72.0",
+      "report": "runtime-image-vex.json",
+      "sha256": "565d97813a3c763e919209a77942a94541fad3c2e83eceb8065fb75b6afe1e40",
+      "status": "NOT_APPLICABLE_FOR_DHI_OS_GATE",
+      "reason": "Actual /etc/os-release ID=dhi; supplier requires a DHI-feed-aware scanner. Raw Debian matches are not confirmed vulnerabilities."
+    }
+  ]
+}
