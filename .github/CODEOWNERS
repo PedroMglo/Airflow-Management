@@ -1,0 +1,19 @@
+# Critical administrative changes require native code-owner review.
+# Resource/deployment decisions remain approval by protected merge: their
+# immutable records are checked against the real administrator who merged.
+/.github/ @PedroMglo
+/scripts/ @PedroMglo
+/validation/ @PedroMglo
+/contracts/ @PedroMglo
+/infrastructure/ @PedroMglo
+/runtime/ @PedroMglo
+/templates/ @PedroMglo
+/tests/ @PedroMglo
+/policies/ @PedroMglo
+/policies/approvals/
+/Dockerfile @PedroMglo
+/compose*.yaml @PedroMglo
+/.githooks/ @PedroMglo
+/.gitleaks.toml @PedroMglo
+/.dockerignore @PedroMglo
+/AGENTS.md @PedroMglo
