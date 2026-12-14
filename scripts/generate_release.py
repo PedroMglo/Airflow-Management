@@ -11,27 +11,36 @@ import subprocess
 from pathlib import Path
 
 from catalog import render
+from dbt_profiles import write as write_dbt_profile
 from deployments import load_manifests, project_binding
-from resource_requests import envelope, fetch_request, git_file, source
+from platform_environment import environment, state_root
+from resource_requests import authority, envelope, fetch_request, git_file, source
+from workload import groups, overlay
 
-from validation.governance import discover_security, fingerprint
+from validation.governance import discover_security, fingerprint, load
 
 ROOT=Path(__file__).resolve().parents[1]
 
 
-def generate(sources,output):
+def generate(sources,output,*,manifests=None):
     projects=[]
-    for manifest in load_manifests():
+    for manifest in load_manifests() if manifests is None else manifests:
         p=project_binding(manifest)
+        policy=authority()
+        assigned=policy['execution_profiles'][policy['project_profiles'][p['id']]]
+        p['execution_queue']=assigned['queue']
         if not p['enabled']:
             projects.append(p);continue
         if p['id'] not in sources:raise ValueError('Missing authorized source repository: '+p['id'])
         os.environ['RESOURCE_SOURCE_REPOSITORY']=str(Path(sources[p['id']]).resolve())
         if p['commit'] not in source(p,['rev-list','origin/'+p['branch']]).splitlines():
             raise ValueError('Selected immutable commit is not published on authorized source branch')
+        if p['environment']!='conformance':
+            selected=load(git_file(p,p['commit'],'airflow/project.yml'))['components']
+            if not isinstance(selected,list) or not set(selected)<=set(p['components']):
+                raise ValueError('Component outside administrative registration')
+            p['components']=selected
         names=source(p,['ls-tree','-r','--name-only',p['commit'],'--','airflow/']).splitlines()
-        for required in ['airflow/project.yml','airflow/.airflowignore','airflow/requirements.lock']:
-            if required not in names:raise ValueError('Missing required immutable source file: '+required)
         declarations={}
         for name in names:
             if not name.startswith(('airflow/contracts/','airflow/connections/')) or name.endswith('/.gitkeep'):
@@ -64,17 +73,33 @@ def generate(sources,output):
         p['deployment_sha256']=fingerprint('deployment',{
             'manifest':manifest,'resource_fingerprints':sorted(r['request_sha256'] for r in p['resource_requirements'])})
         projects.append(p)
+    return write_artifacts(projects,sources,output)
+
+
+def write_artifacts(projects,sources,output):
+    """The effective index may retain a previous approved project while another upgrades."""
     result={'schema':1,'projects':projects}
     target=Path(output);target.mkdir(parents=True,exist_ok=True)
+    for p in projects:
+        if p['enabled'] and 'dbt' in p['components']:
+            os.environ['RESOURCE_SOURCE_REPOSITORY']=str(Path(sources[p['id']]).resolve())
+            write_dbt_profile(p,git_file(p,p['commit'],'airflow/dbt/dbt_project.yml'),authority(),target/'dbt-profiles')
     (target/'project-index.json').write_text(json.dumps(result,indent=2)+'\n')
-    render(result,target/'airflow.cfg')
+    (target/'workloads.json').write_text(json.dumps(overlay(projects,authority()),indent=2)+'\n')
+    render(result,target/'airflow.cfg',production=environment()['id']=='prd')
+    layouts={'control':projects,'worker':[],**{name:group['projects'] for name,group in groups(projects,authority()).items()}}
+    for name,selected in layouts.items():
+        folder=target/'runtime-config'/name
+        folder.mkdir(parents=True,exist_ok=True)
+        (folder/'approved.json').write_text(json.dumps({'schema':1,'projects':selected},indent=2)+'\n')
+        render({'projects':selected},folder/'airflow.cfg',production=environment()['id']=='prd')
     return result
 
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('--source',action='append',default=[],help='project_id=/authorized/git/checkout')
-    parser.add_argument('--output',default=str(ROOT/'.local/generated/release'))
+    parser.add_argument('--output',default=str(state_root(root=ROOT)/'generated/release'))
     args=parser.parse_args()
     mappings=dict(value.split('=',1) for value in args.source)
     generated=generate(mappings,args.output)

@@ -3,14 +3,56 @@
   "owner": "PedroMglo",
   "repository": "PedroMglo/Airflow-Management",
   "engineering": {
-    "project_title": "Airflow-Management — Engineering",
+    "project_title": "Airflow-Management \u2014 Engineering",
     "parent_issue": 1,
-    "issues": {"1":"Governance", "2":"Runtime and CI", "3":"Reference data", "4":"Lineage", "5":"Validation"},
-    "dependencies": {"3":[2], "4":[3], "5":[2,3,4]}
+    "issues": {
+      "1": "Governance",
+      "2": "Runtime and CI",
+      "3": "Reference data",
+      "4": "Lineage",
+      "5": "Validation"
+    },
+    "dependencies": {
+      "3": [
+        2
+      ],
+      "4": [
+        3
+      ],
+      "5": [
+        2,
+        3,
+        4
+      ]
+    },
+    "groups": {
+      "70": [
+        73,
+        74,
+        75,
+        76,
+        77,
+        78,
+        104
+      ]
+    }
   },
   "operations": {
-    "project_title": "Airflow-Management — Operations",
-    "categories": {"connection":"connections", "runtime":"runtimes", "resource":"resources", "access":"access", "security_exception":"security"}
+    "project_title": "Airflow-Management \u2014 Operations",
+    "categories": {
+      "connection": "connections",
+      "runtime": "runtimes",
+      "resource": "resources",
+      "access": "access",
+      "security_exception": "security",
+      "deployment": "deployments"
+    }
   },
-  "statuses": ["Todo", "In Progress", "Awaiting approval", "Blocked", "Done"]
+  "statuses": [
+    "Todo",
+    "In Progress",
+    "Awaiting approval",
+    "Blocked",
+    "Done"
+  ]
 }

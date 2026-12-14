@@ -27,8 +27,11 @@
       "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
     },
     "branch": {
-      "type": "string",
-      "const": "airflow"
+      "enum": [
+        "air-dev",
+        "main",
+        "airflow"
+      ]
     },
     "commit_sha": {
       "type": "string",
@@ -50,5 +53,37 @@
     "enabled": {
       "type": "boolean"
     }
-  }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "environment": {
+          "const": "development"
+        },
+        "branch": {
+          "const": "air-dev"
+        }
+      }
+    },
+    {
+      "properties": {
+        "environment": {
+          "const": "production"
+        },
+        "branch": {
+          "const": "main"
+        }
+      }
+    },
+    {
+      "properties": {
+        "environment": {
+          "const": "conformance"
+        },
+        "branch": {
+          "const": "airflow"
+        }
+      }
+    }
+  ]
 }

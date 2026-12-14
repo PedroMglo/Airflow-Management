@@ -1,4 +1,8 @@
-# Backup e recuperação da plataforma
+# Backup e recuperação da referência legada
+
+Este procedimento reproduz o arquivo v1 já validado. Não é uma garantia de backup
+genérico DEV/PRD nem deve ser aplicado a novos consumidores. A captura e o restauro
+de novos projetos precisam do procedimento de recuperação do respetivo release.
 
 O procedimento usa pg_dump/pg_restore, tar, docker image save e GnuPG nativos.
 Não instala um serviço de backups, não inclui dados de negócio nem restaura sobre
@@ -11,7 +15,7 @@ armazenamento privado do projeto.
    queued/running e manter a referência sintética pausada. Reservar espaço interno
    para as imagens e para duas cópias temporárias do payload. Não apagar artefactos
    ou imagens para abrir espaço sem inventário/autorização.
-2. Executar `.local/tools/bin/python scripts/platform_backup.py`. O comando toma
+2. Executar `.local/tools/bin/python tests/legacy_conformance_backup.py`. O comando toma
    o lock nativo de deployment e falha se aparecer uma execução. Captura somente
    airflow_metadata, marquez_metadata e casa_inteligente_conformance, quatro roles
    delimitadas, owners/ACLs, secrets locais do projeto, autorizações, código Git,

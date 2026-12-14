@@ -1,0 +1,5 @@
+# Independent PRD state; native Compose merges only this environment's approvals.
+name: airflow-management-production
+include:
+  - path: [compose.production.base.yaml, '${AIRFLOW_STATE_DIR:-./.local/environments/prd}/generated/workloads.json']
+    project_directory: .

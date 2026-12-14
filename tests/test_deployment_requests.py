@@ -1,0 +1,246 @@
+"""GitHub calls are simulated. No live request, approval or deployment."""
+
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import deployment_requests as requests
+from deployments import load_manifests
+from organize_issues import classify, classify_pr, engineering_parents
+
+
+class DeploymentRequestTests(unittest.TestCase):
+    def setUp(self):
+        self.repo = "owner/manager"
+        self.binding = {
+            "repository_slug": "team/example",
+            "source_key_secret": "EXAMPLE_SOURCE_READ_KEY",
+            "deployment_environments": ["development", "production"],
+        }
+        self.dev, self.prd = requests.targets({"sample": self.binding})
+        self.manifest = {
+            "project_id": "sample",
+            "bundle_path": "airflow",
+            "contract_version": 1,
+            "repository": "team/example",
+            "branch": "air-dev",
+            "environment": "development",
+            "commit_sha": "b" * 40,
+            "enabled": True,
+        }
+        self.marker, self.digest, self.body = requests.request_body(
+            self.manifest, "initial", []
+        )
+        self.issue = {
+            "number": 42,
+            "user": {"login": requests.BOT},
+            "state": "open",
+            "body": self.body,
+        }
+        self.comment = {
+            "id": 22,
+            "body": "/approve-deployment " + self.digest,
+            "user": {"login": "operator", "type": "User"},
+            "created_at": "T1",
+            "updated_at": "T1",
+        }
+        auth = {"repository": self.repo, "administrators": ["operator"]}
+        for module in ["resource_requests", "deployment_requests"]:
+            self.enterContext(patch(module + ".authority", return_value=auth))
+        self.gh = self.enterContext(
+            patch("deployment_requests.gh", return_value={"permission": "admin"})
+        )
+        self.pages = self.enterContext(patch("deployment_requests.pages"))
+        self.open_pr = self.enterContext(
+            patch(
+                "deployment_requests.verified_pr", return_value={"status": "OPENED_PR"}
+            )
+        )
+
+    def test_isolated_targets_and_legacy(self):
+        self.assertEqual(self.dev["branch"], "air-dev")
+        self.assertEqual(self.prd["branch"], "main")
+        self.assertEqual(requests.targets({"legacy": {}}), [])
+        with self.assertRaises(ValueError):
+            requests.targets({"sample": self.binding}, "unknown")
+        with tempfile.TemporaryDirectory() as folder:
+            for target in [self.dev, self.prd]:
+                path = Path(folder) / target["path"]
+                path.parent.mkdir(parents=True)
+                path.write_text(
+                    json.dumps(
+                        self.manifest
+                        | {
+                            "branch": target["branch"],
+                            "environment": target["environment"],
+                        }
+                    )
+                )
+            self.assertEqual(load_manifests(Path(folder) / "projects"), [self.manifest])
+            self.assertEqual(
+                load_manifests(Path(folder) / "projects", production=True)[0]["branch"],
+                "main",
+            )
+
+    def request(self, failures=None):
+        return requests.reconcile_request(
+            self.repo, self.dev, self.manifest, "initial", failures or []
+        )["status"]
+
+    def test_creation_and_retry(self):
+        self.pages.side_effect = [[], [self.issue], []]
+        self.gh.return_value = self.issue
+        with patch.dict(os.environ, {"GITHUB_EVENT_NAME": "schedule"}):
+            self.assertEqual(self.request(), "REQUESTED")
+            self.assertEqual(self.request(), "NOT_APPROVED")
+        self.gh.assert_called_once()
+        self.assertEqual(self.gh.call_args.args[2]["body"], self.body)
+        self.open_pr.assert_not_called()
+
+    def test_invalid_is_report_only(self):
+        self.pages.return_value = []
+        self.gh.return_value = self.issue
+        with patch.dict(os.environ, {"GITHUB_EVENT_NAME": "schedule"}):
+            self.assertEqual(self.request(["EXEC-01"]), "INVALID")
+        self.assertNotIn("/approve-deployment", self.gh.call_args.args[2]["body"])
+        self.open_pr.assert_not_called()
+
+    def test_approval_scope_edit_and_rejection(self):
+        for change in [
+            {"updated_at": "T2"},
+            {"user": {"type": "User", "login": "guest"}},
+            {"body": "/approve " + self.digest},
+            {"body": "/reject-deployment " + self.digest},
+            {"body": "/approve-deployment " + "c" * 64},
+        ]:
+            self.pages.side_effect = [[self.issue], [self.comment | change]]
+            self.assertEqual(self.request(), "NOT_APPROVED")
+        self.gh.return_value = {"permission": "write"}
+        self.pages.side_effect = [[self.issue], [self.comment]]
+        self.assertEqual(self.request(), "NOT_APPROVED")
+        self.pages.side_effect = [[self.issue | {"body": self.body + "edited"}]]
+        with self.assertRaises(ValueError):
+            self.request()
+        for candidate, previous in [
+            (self.manifest, "previous"),
+            (
+                self.manifest | {"environment": "production", "branch": "main"},
+                "initial",
+            ),
+        ]:
+            self.assertNotEqual(
+                requests.request_body(candidate, previous, [])[1], self.digest
+            )
+        self.open_pr.assert_not_called()
+
+    def test_approved_pr_is_internal_narrow_and_deduplicated(self):
+        self.pages.side_effect = [[self.issue], [self.comment], []]
+        self.assertEqual(self.request(), "OPENED_PR")
+        call = self.open_pr.call_args
+        self.assertEqual(call.args[2:4], ("projects/dev/sample.json", self.manifest))
+        self.assertEqual(call.kwargs["mode"], "validate")
+        self.assertEqual(len(call.args[3]), 8)
+        existing = {
+            "head": {
+                "ref": call.args[1] + "-abcdef01",
+                "repo": {"full_name": self.repo},
+            },
+            "user": self.issue["user"],
+            "number": 43,
+            "state": "open",
+        }
+        self.pages.side_effect = [[self.issue], [self.comment], [existing]]
+        self.assertEqual(self.request(), "EXISTING_PR")
+        self.open_pr.assert_called_once()
+
+    @patch("deployment_requests.subprocess.check_output", return_value="c" * 40 + "\n")
+    def test_merged_provenance(self, history):
+        brief = {"user": self.issue["user"], "merge_commit_sha": "c" * 40, "number": 43}
+        pr = {
+            "body": self.marker + "\n\nRefs #42 · approval",
+            "base": {"ref": "main"},
+            "merged": True,
+            "head": {"repo": {"full_name": self.repo}},
+            "changed_files": 1,
+            "merged_by": {"login": "operator"},
+        }
+        self.pages.return_value = [self.comment]
+        self.gh.side_effect = [[brief], pr, self.issue, {"permission": "admin"}]
+        requests.verify_promotion(self.manifest)
+        self.gh.side_effect = [[brief], pr | {"changed_files": 2}]
+        with self.assertRaises(ValueError):
+            requests.verify_promotion(self.manifest)
+        self.gh.side_effect = [[]]
+        with self.assertRaises(ValueError):
+            requests.verify_promotion(self.manifest)
+
+    def test_organization(self):
+        config = json.loads((ROOT / "policies/issue-organization.json").read_text())
+        for data in [classify(self.issue, config, {}), classify_pr(self.issue, config)]:
+            self.assertEqual(
+                (data["lane"], data["environment"]), ("operations", "development")
+            )
+        classified = {n: {"lane": "engineering"} for n in (1, 21, 70, 75, 104)}
+        self.assertEqual(
+            engineering_parents(classified, config), {21: 1, 70: 1, 75: 70, 104: 70}
+        )
+
+    def test_real_git_candidate_and_modified_cache(self):
+        import shutil
+        import subprocess
+
+        from validation.consumer_standard import propose, render
+
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "candidate"
+            propose(
+                path, render("sample", "team/example", "development", []), apply=True
+            )
+
+            def git(*args):
+                return subprocess.check_output(
+                    ["git", "-c", "commit.gpgsign=false", "-C", str(path), *args], text=True
+                ).strip()
+
+            git("init", "-q", "-b", "air-dev")
+            git("remote", "add", "origin", "https://github.com/team/example")
+            git("add", ".")
+            git(
+                "-c",
+                "user.name=Synthetic",
+                "-c",
+                "user.email=test@example.invalid",
+                "commit",
+                "-qm",
+                "candidate",
+            )
+            git("update-ref", "refs/remotes/origin/air-dev", "HEAD")
+            sha = git("rev-parse", "HEAD")
+            manifest = self.manifest | {"commit_sha": sha}
+            with patch.dict(os.environ, {"RESOURCE_SOURCE_REPOSITORY": str(path)}):
+                original = subprocess.run
+
+                def run(cmd, **kwargs):
+                    if cmd[0] == "gitleaks" and not shutil.which("gitleaks"):
+                        return subprocess.CompletedProcess(cmd, 0)
+                    return original(cmd, **kwargs)
+
+                with patch("subprocess.run", side_effect=run):
+                    self.assertEqual(
+                        requests.validate_candidate(self.dev, path, manifest), []
+                    )
+                    self.assertEqual(
+                        requests.validate_candidate(
+                            self.dev | {"revision": sha}, path, manifest
+                        ),
+                        [],
+                    )
+                    (path / "airflow/README.md").write_text("drift")
+                    with self.assertRaises(ValueError):
+                        requests.validate_candidate(self.dev, path, manifest)
