@@ -17,13 +17,13 @@ def validate_record(value,filename,item=None):
     schema=json.loads((ROOT/'contracts/v1/approval.schema.json').read_text())
     errors=['Schema rule '+str(error.validator) for error in Draft202012Validator(schema).iter_errors(value)]
     if errors:return errors
-    expected={'project_id':value['project_id'],'kind':value['kind'],'id':value['id'],'request_sha256':value['request_sha256']}
+    expected={'project_id':value['project_id'],'kind':value['kind'],'id':value['id'],'request_sha256':value['request_sha256'],'environment':value['environment']}
     if record_path(expected)!=filename:errors.append('Authorization path does not match project/type/id/hash')
     p=project(value['project_id'],target_environment=value['environment'])
     if p['environment']!=value['environment']:errors.append('Authorization environment differs from permanent deployment manifest')
     if item is not None:
-        for field in ['project_id','kind','id','request_sha256']:
-            if item.get(field)!=value[field]:errors.append('Immutable request mismatch: '+field)
+        for field in ['project_id','kind','id','request_sha256','environment']:
+            if item.get(field,'conformance' if field=='environment' else None)!=value[field]:errors.append('Immutable request mismatch: '+field)
         if value['source']!={'repository':item['repository'],'branch':item['branch'],'commit_sha':item['commit'],'path':item['path']}:
             errors.append('Immutable source provenance does not match issue')
     return errors
