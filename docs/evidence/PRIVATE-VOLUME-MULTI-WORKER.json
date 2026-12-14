@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "observed_at": "2026-12-14T16:23:37.645076+00:00",
+  "status": "PASS",
+  "scope": "Synthetic multi-worker volume initialization; isolated tmpfs only",
+  "image": "sha256:3e52a5bd795e4d1bc6a4dbdbc436af79c6f142a9b4632521417dc028cc611a73",
+  "observed": {
+    "uid": 1000,
+    "mode": "0o700"
+  },
+  "network": "none",
+  "host_bind_mounts": false,
+  "data_or_credentials_read": false,
+  "failed_native_job": 151802228372,
+  "native_deployment_after_fix": "NOT_VERIFIED",
+  "root_cause": "Combined initialization replaced per-worker private directory modes with common 0770 defaults"
+}

@@ -13,6 +13,8 @@ from authorization_ci import (
     eligible,
     pending_deployment_provenance,
     reconcile,
+    report_dispatched_validation,
+    successful_dispatched_validation,
 )
 
 
@@ -153,6 +155,56 @@ class DeploymentCITests(unittest.TestCase):
             with patch('authorization_ci.gh',side_effect=self.api):
                 self.assertEqual(reconcile(),[{'pull_request':12,'status':'BRANCH_UPDATE_REQUESTED'}])
             self.assertFalse(any(p.endswith('/dispatches') or '/actions/runs/' in p for _,p,_ in self.calls))
+
+    def dispatched_run(self):
+        return {'id':42,'event':'workflow_dispatch','status':'completed','conclusion':'success',
+            'path':'.github/workflows/validate.yml','head_sha':self.pr['head']['sha'],
+            'head_branch':self.pr['head']['ref'],'head_repository':{'full_name':self.repo},
+            'actor':{'login':'github-actions[bot]'},
+            'html_url':'https://github.com/'+self.repo+'/actions/runs/42'}
+
+    def test_only_exact_completed_native_validation_can_supply_evidence(self):
+        run=self.dispatched_run()
+        self.assertTrue(successful_dispatched_validation(run,self.pr,self.repo))
+        for field,value in [('id',True),('event','push'),('status','in_progress'),
+                            ('conclusion','failure'),('conclusion','cancelled'),
+                            ('path','.github/workflows/untrusted.yml'),('head_sha','f'*40),
+                            ('head_branch','feature/untrusted'),('head_repository',None),
+                            ('actor',{'login':'attacker'}),('html_url','https://attacker.invalid/')]:
+            with self.subTest(field=field,value=value):
+                self.assertFalse(successful_dispatched_validation(run|{field:value},self.pr,self.repo))
+
+    @patch('authorization_ci.admitted',return_value=True)
+    def test_report_real_success_idempotently_without_approving_or_merging(self,admitted):
+        run=self.dispatched_run();statuses=[];main='e'*40;fresh=copy.deepcopy(self.pr)
+        def api(method,path,payload=None):
+            self.calls.append((method,path,payload))
+            if path.endswith('/statuses') and method=='GET':return statuses
+            if path.endswith('/branches/main'):return {'protected':True,'commit':{'sha':main}}
+            if path.endswith('/pulls/12'):return fresh
+            return {}
+        comparison={'files':self.files,'merge_base_commit':{'sha':main}}
+        with patch('authorization_ci.gh',side_effect=api):
+            result=report_dispatched_validation(self.pr,comparison,self.repo,main,[run])
+            self.assertEqual(result['status'],'NATIVE_CI_STATUS_REPORTED')
+            writes=[(m,p,v) for m,p,v in self.calls if m!='GET']
+            self.assertEqual(len(writes),1)
+            self.assertEqual(writes[0][1],'repos/owner/manager/statuses/'+'c'*40)
+            self.assertEqual(writes[0][2]['target_url'],run['html_url'])
+            statuses.append(writes[0][2]|{'creator':{'login':'github-actions[bot]'}})
+            self.calls=[]
+            self.assertIsNone(report_dispatched_validation(self.pr,comparison,self.repo,main,[run]))
+            self.assertFalse(any(m!='GET' for m,_,_ in self.calls))
+            statuses=[]
+            for scope in ['rejected','changed_head','changed_main','existing_pr_run','failed_validation']:
+                self.calls=[];admitted.return_value=scope!='rejected'
+                fresh=copy.deepcopy(self.pr);main='e'*40
+                if scope=='changed_head':fresh['head']['sha']='f'*40
+                if scope=='changed_main':main='f'*40
+                runs=([run,{'event':'pull_request'}] if scope=='existing_pr_run' else
+                      [run|{'conclusion':'failure'}] if scope=='failed_validation' else [run])
+                self.assertIsNone(report_dispatched_validation(self.pr,comparison,self.repo,'e'*40,runs))
+                self.assertFalse(any(m!='GET' for m,_,_ in self.calls),scope)
 
 
 if __name__=='__main__':unittest.main()

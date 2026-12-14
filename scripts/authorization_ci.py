@@ -103,6 +103,46 @@ def admitted(pr,comparison,repo,main=None):
     except (ValueError,TypeError,KeyError):return False
 
 
+def successful_dispatched_validation(run,pr,repo):
+    """Only a real completed run of the reviewed workflow can supply evidence."""
+    number=run.get('id')
+    return (type(number) is int and number>0
+        and run.get('event')=='workflow_dispatch' and run.get('status')=='completed'
+        and run.get('conclusion')=='success'
+        and run.get('path')=='.github/workflows/validate.yml'
+        and run.get('head_sha')==pr['head']['sha']
+        and run.get('head_branch')==pr['head']['ref']
+        and (run.get('head_repository') or {}).get('full_name')==repo
+        and (run.get('actor') or {}).get('login')=='github-actions[bot]'
+        and run.get('html_url')==f'https://github.com/{repo}/actions/runs/{number}')
+
+
+def report_dispatched_validation(pr,comparison,repo,main,runs):
+    """Report actual CI via native status when no PR run exists to approve.
+
+    workflow_dispatch job checks are not eligible required PR checks. A
+    commit status reports their observed result; it never creates a test PASS.
+    Only trusted-main admission has statuses:write, not the tested branch.
+    """
+    if any(run.get('event')=='pull_request' for run in runs):return None
+    run=next((r for r in runs if successful_dispatched_validation(r,pr,repo)),None)
+    if run is None:return None
+    prefix='repos/'+repo;head=pr['head']['sha']
+    statuses=gh('GET',prefix+'/commits/'+head+'/statuses')
+    if any(s.get('context')=='platform-required' and s.get('state')=='success'
+           and s.get('target_url')==run['html_url']
+           and (s.get('creator') or {}).get('login')=='github-actions[bot]' for s in statuses):return None
+    current=gh('GET',prefix+'/branches/main')
+    fresh=gh('GET',prefix+f"/pulls/{pr['number']}")
+    if (not current.get('protected') or current['commit']['sha']!=main
+        or fresh['head']['sha']!=head or fresh['head']['ref']!=pr['head']['ref']
+        or not admitted(fresh,comparison,repo,main)):return None
+    gh('POST',prefix+'/statuses/'+head,{'state':'success','context':'platform-required',
+        'description':'Reviewed administrative proposal: native CI passed',
+        'target_url':run['html_url']})
+    return {'pull_request':pr['number'],'head':head,'run_id':run['id'],'status':'NATIVE_CI_STATUS_REPORTED'}
+
+
 def reconcile():
     repo=authority()['repository'];prefix=f'repos/{repo}'
     branch=gh('GET',prefix+'/branches/main')
@@ -139,6 +179,8 @@ def reconcile():
                 # immutable workflow/code is inherited from protected main.
                 gh('POST',prefix+f"/actions/runs/{run['id']}/approve")
                 results.append({'pull_request':pr['number'],'run_id':run['id'],'status':'DATA_ONLY_CI_APPROVED'})
+        report=report_dispatched_validation(pr,comparison,repo,main,runs)
+        if report:results.append(report)
         if not runs:
             # Dispatch is an official exception to GITHUB_TOKEN event
             # suppression. Reuse the existing CI lane; no reviews or grants.

@@ -86,6 +86,25 @@ class WorkloadTests(unittest.TestCase):
         self.assertEqual(variables(both), variables([self.beta]))
         self.assertNotIn("alpha", json.dumps(overlay(both, self.policy)))
 
+    def test_multi_worker_initialization_retains_private_directory_mode(self):
+        target="/opt/airflow/project-state/alpha/auth"
+        volume="airflow-management_alpha-auth"
+        self.policy['volumes']['alpha'][volume]={'mount_path':target,'mode':'rw','directory_mode':'0700'}
+        self.alpha['resource_envelopes'].append({'project_id':'alpha','environment':'development',
+            'kind':'access','request':{'access':{'type':'volume','volume':volume,'mount_path':target,'mode':'rw'}}})
+        self.policy['project_profiles']={pid:pid for pid in ['alpha','beta']}
+        self.policy['execution_profiles']={pid:{'service':'worker-'+pid,'queue':pid,
+            'scope':'project','trusted_projects':[pid],'max_cpu':1,'max_memory_mb':512,
+            'max_concurrent_tasks':1} for pid in ['alpha','beta']}
+        model=overlay([self.alpha,self.beta],self.policy)
+        command=model['services']['volume-init']['command'][0]
+        operations=[part.strip().split() for part in command.split('&&')]
+        modes=[args[1] for args in operations if args[0]=='chmod' and target in args[2:]]
+        self.assertTrue(modes)
+        self.assertEqual(modes[-1],'0700')
+        self.assertIn('mkdir -p /opt/airflow/project-state/alpha/development',command)
+        self.assertNotIn('chown -R',command)
+
     def test_cross_project_paths_and_scope_are_rejected(self):
         for label in (
             "scope",
