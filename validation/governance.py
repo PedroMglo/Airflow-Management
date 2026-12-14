@@ -118,7 +118,7 @@ def discover_security(project_id,runtimes,*,environment=None):
     return result
 
 
-def discover(root,project_id,*,manager=False,runtimes=None):
+def discover(root,project_id,*,manager=False,runtimes=None,environment=None):
     root=Path(root)
     if (root/'airflow').is_dir():root=root/'airflow'
     found={}
@@ -159,5 +159,5 @@ def discover(root,project_id,*,manager=False,runtimes=None):
     result=list(found.values())
     if manager:
         effective_runtimes=runtimes or {v['id']:{'image':v['contract']['runtime']['image'],**v['bindings']} for v in result if v['kind']=='runtime'}
-        result.extend(discover_security(project_id,effective_runtimes))
+        result.extend(discover_security(project_id,effective_runtimes,environment=environment))
     return result

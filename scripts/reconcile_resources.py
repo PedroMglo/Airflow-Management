@@ -165,7 +165,7 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
         # worker image. Every request is still revalidated against Git/approval.
         records=[{'kind':v['kind'],'id':v['id'],'path':v['path'],'contract':v['request'],
             'request_sha256':v['request_sha256'],'source_commit':v['commit']} for v in p['resource_envelopes']]
-    else:records=discover(root,project_id,manager=True)
+    else:records=discover(root,project_id,manager=True,environment=p['environment'])
     now=datetime.now(UTC)
     states=expire_and_revoke(current_states(state_path),now)
     previous=states['resources'].copy()

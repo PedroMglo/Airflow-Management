@@ -266,6 +266,14 @@ def overlay(projects,policy,*,target_environment=None):
         worker['mem_limit']=profile['max_memory_mb']*1024**2
         worker['cpus']=profile['max_cpu']
         worker['environment'].update(AIRFLOW__CELERY__WORKER_CONCURRENCY=str(profile['max_concurrent_tasks']))
+        if selected['id']=='prd' and any(
+            item['kind']=='security_exception'
+            and item['request']['security_exception']['artifact']=='pkg:pypi/orjson@3.13.0'
+            for project in group['projects'] for item in project['resource_envelopes']
+        ):
+            if profile['scope']!='project':
+                raise ValueError('Production JSON mitigation requires a dedicated project worker')
+            worker['environment']['DLT_USE_JSON']='simplejson'
         if service!='worker':
             worker['extends']={'file':'compose.production.base.yaml' if selected['id']=='prd' else 'compose.airflow.yaml','service':'worker'}
             for kind,path in [('bundles','dag_bundles'),('logs','logs'),('lineage-events','lineage-events')]:
