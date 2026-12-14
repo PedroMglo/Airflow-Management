@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "production",
+  "id": "casa_inteligente_eredes_dbt",
+  "issue_number": 245,
+  "kind": "connection",
+  "project_id": "casa-inteligente",
+  "request_sha256": "96d297d83e3d6b80dd75109a50cc1a74895d5625460da54334fedfaa8ee9e793",
+  "source": {
+    "branch": "main",
+    "commit_sha": "80d97c553f1be35034083d994c266ae859797cc7",
+    "path": "airflow/contracts/connections/casa_inteligente_eredes_dbt.yml",
+    "repository": "PedroMglo/home-infrastructure"
+  }
+}
