@@ -18,6 +18,10 @@ def docker(*arguments):
     return subprocess.check_output(['docker',*arguments],text=True).strip()
 
 
+class WorkerNotProvisioned(RuntimeError):
+    """A registered native worker has not been deployed yet."""
+
+
 def inspect_worker(project_id):
     config=authority()
     name=config['project_profiles'][project_id]
@@ -25,6 +29,7 @@ def inspect_worker(project_id):
     if project_id not in profile['trusted_projects']:raise ValueError('Project is not assigned to execution trust group')
     ids=docker('ps','--filter','label=com.docker.compose.project='+compose_project(),
                '--filter','label=com.docker.compose.service='+profile['service'],'--format','{{.ID}}').splitlines()
+    if not ids:raise WorkerNotProvisioned('Registered worker awaits its approved rollout')
     if len(ids)!=1:raise RuntimeError('Expected exactly one registered worker instance')
     info=json.loads(docker('inspect',ids[0]))[0]
     if info['HostConfig']['Privileged'] or info['HostConfig'].get('CapAdd'):
@@ -45,8 +50,6 @@ def provision_runtime(item):
     if item['request'].get('request',{}).get('project_id') and item.get('environment')=='production' and not attestation.get('production_allowed'):
         return 'PENDING_SECURITY',{'reason':'Runtime audit findings are not approved for production'}
     profile,worker=inspect_worker(item['project_id'])
-    if value['image']!=profile['runtime_image'] and not item.get('effective_runtime'):
-        return 'PENDING_RUNTIME_DEPLOYMENT',{'reason':'Requested image is not the assigned execution environment'}
     base=json.loads(docker('image','inspect',value['image']))[0]
     actual=json.loads(docker('image','inspect',worker['Image']))[0]
     base_layers=base['RootFS']['Layers']

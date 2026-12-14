@@ -184,3 +184,10 @@ públicos das Connections, mas não passwords dos workers de outros projetos.
 As credenciais de dados mantêm-se nos backends dos respetivos grupos. O SMTP fica
 no ambiente dos processos de controlo que enviam callbacks. Isto reduz exposição;
 não transforma Airflow, RBAC ou Cluster Policies numa sandbox de autores de DAGs.
+
+A imagem efetiva do worker vem do Runtime Contract imutável, do audit registry e
+da autorização específica desse recurso. Um upgrade aprovado não exige uma
+segunda edição manual da imagem no perfil: este limita confiança, queue e
+capacidade. A herança real da imagem e dos locks continua a ser verificada.
+Um worker registado ainda não criado é `AWAITING_ROLLOUT`; a ausência inicial não
+é tratada como falha de um worker existente. Ambiguidade ou drift continuam a falhar.

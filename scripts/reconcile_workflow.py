@@ -169,8 +169,15 @@ def run(dry_run=False):
         if reviewed_main()!=revision:raise ValueError('Main changed; retry with a fresh administrative snapshot')
         # A reviewed candidate may still fail parsing, audit or dependency
         # checks. Until GitOps installs it, maintain only the worker's grants.
-        from resource_provisioning import inspect_worker, read_worker_index
-        _,worker=inspect_worker(p['id'])
+        from resource_provisioning import (
+            WorkerNotProvisioned,
+            inspect_worker,
+            read_worker_index,
+        )
+        try:_,worker=inspect_worker(p['id'])
+        except WorkerNotProvisioned:
+            reports.append({'project_id':p['id'],'status':'AWAITING_ROLLOUT','effective_commit':None,'desired_commit':p['commit']})
+            continue
         index=read_worker_index(worker['Id'])
         effective=next((v for v in index['projects'] if v['id']==p['id'] and v['enabled']),None)
         if effective and effective.get('environment','conformance')!=p['environment']:
