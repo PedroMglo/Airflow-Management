@@ -64,7 +64,7 @@ def approval_display(item):
     if not target.is_file() or target.is_symlink():return None
     try:
         value=json.loads(target.read_text())
-        if validate_record(value,path,item):return None
+        if validate_record(value,path):return None
     except (ValueError,KeyError,OSError):return None
     return value['decision']
 
