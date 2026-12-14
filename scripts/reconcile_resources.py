@@ -192,7 +192,7 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
         if issue:
             known[key]=issue
             state['issue']=issue['number']  # Also link an explicitly migrated exception to its verification receipt.
-            approved_item=decode_issue(issue)
+            approved_item=decode_issue(issue,effective_project=effective_project)
             if approved_item['request']!=item['request'] or approved_item['bindings']!=item['bindings']:
                 raise ValueError('Deployment content differs from immutable approval request')
             record=decision(issue,approved_item)

@@ -19,8 +19,14 @@ RUN if ! getent passwd 1000 >/dev/null; then \
     fi
 # Audited dependency bases may already contain root-owned provenance here.
 RUN mkdir -p /opt/airflow/runtime-locks \
- && cp /tmp/airflow.lock /tmp/dbt.lock /tmp/dlt.lock /opt/airflow/runtime-locks/ \
- && chown 1000:0 /opt/airflow/runtime-locks /opt/airflow/runtime-locks/airflow.lock /opt/airflow/runtime-locks/dbt.lock /opt/airflow/runtime-locks/dlt.lock
+ && test -f /tmp/airflow.lock \
+ && for tool in airflow dbt dlt; do \
+      if test -f /tmp/$tool.lock; then \
+        cp /tmp/$tool.lock /opt/airflow/runtime-locks/$tool.lock \
+        && chown 1000:0 /opt/airflow/runtime-locks/$tool.lock || exit 1; \
+      fi; \
+    done \
+ && chown 1000:0 /opt/airflow/runtime-locks
 USER 1000:0
 COPY --chown=1000:0 scripts /opt/airflow/management
 COPY --chown=1000:0 projects /opt/airflow/projects
