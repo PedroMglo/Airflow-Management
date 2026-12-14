@@ -12,11 +12,22 @@ from jsonschema import Draft202012Validator
 ROOT=Path(__file__).resolve().parents[1]
 
 
+def scope(item):
+    # Existing unscoped records belong exclusively to conformance.
+    return {'conformance':'','development':'dev/','production':'prd/'}[item.get('environment','conformance')]
+
+
 def record_path(item):
-    return 'policies/approvals/'+item['project_id']+'/'+item['kind']+'/'+item['id']+'/'+item['request_sha256']+'.json'
+    return 'policies/approvals/'+scope(item)+item['project_id']+'/'+item['kind']+'/'+item['id']+'/'+item['request_sha256']+'.json'
+
+
+def marker(item, decision):
+    key = ':'.join(item[k] for k in ('project_id','kind','id','request_sha256'))
+    return '<!-- resource-authorization '+scope(item)+key+':'+decision+' -->'
 
 
 def proposal(item,issue_number,environment,decision='approve'):
+    if item.get('environment','conformance')!=environment:raise ValueError('Authorization environment mismatch')
     if decision not in ['approve','reject']:raise ValueError('Unknown authorization decision')
     return {'contract_version':1,'project_id':item['project_id'],'kind':item['kind'],'id':item['id'],
         'request_sha256':item['request_sha256'],'environment':environment,'issue_number':issue_number,
@@ -39,8 +50,8 @@ def approved_decision(item):
     schema=json.loads((ROOT/'contracts/v1/approval.schema.json').read_text())
     if list(Draft202012Validator(schema).iter_errors(value)):raise ValueError('Invalid authorization registry record')
     if any(value.get(key)!=item.get(key) for key in ['project_id','kind','id','request_sha256']):return None
-    p=project(item['project_id'])
-    if value['environment']!=p['environment']:return None
+    p=project(item['project_id'],target_environment=item.get('environment','conformance'))
+    if value['environment']!=p['environment'] or value['environment']!=item.get('environment','conformance'):return None
     origin=value['source']
     expected_repository=repo if item['kind']=='security_exception' else p['repository_slug']
     expected_branch='main' if item['kind']=='security_exception' else p['branch']
@@ -56,6 +67,7 @@ def approved_decision(item):
     pulls=gh('GET',f'repos/{repo}/commits/{commit}/pulls')
     for brief in pulls:
         pr=gh('GET',f"repos/{repo}/pulls/{brief['number']}")
+        if pr.get('merge_commit_sha')!=commit:continue
         actor=pr.get('merged_by') or {}
         if not pr.get('merged') or pr['base']['ref']!='main' or actor.get('login') not in authority()['administrators']:continue
         permission=gh('GET',f"repos/{repo}/collaborators/{actor['login']}/permission")['permission']

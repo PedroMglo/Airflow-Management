@@ -1,0 +1,30 @@
+{
+  "checked_at": "2026-12-14T01:58:57.131687+00:00",
+  "status": "PASS",
+  "scope": "Disposable loopback-only SDK Connection/provider lifecycle; not a GitHub resource approval",
+  "image": "sha256:37703178e4545e5f0e53fa91c275a6e4cadfb301457951bfeec3b29140788517",
+  "production_credentials_mounted": false,
+  "external_network": false,
+  "emails_delivered": 0,
+  "providers": {
+    "postgres": "7.1.2",
+    "smtp": "3.2.2"
+  },
+  "checks": [
+    "missing credentials remain pending",
+    "successful native grant and effective backend readback",
+    "missing official provider remains pending",
+    "incompatible installed version remains pending",
+    "incorrect credential type remains pending",
+    "wrong password fails connectivity",
+    "failed candidate preserves previous backend",
+    "native revoke removes only the target entry",
+    "revoked entry cannot be resolved"
+  ],
+  "method": "Official airflow.sdk.Connection.get_hook/test_connection, LocalFilesystemBackend, local PostgreSQL and SMTP TLS with no delivery",
+  "source": "tests/provider_acceptance.py",
+  "transcript": [
+    "postgres 7.1.2 grant, readback, absent/incompatible provider, wrong type/password, preservation and revoke passed",
+    "smtp 3.2.2 grant, readback, absent/incompatible provider, wrong type/password, preservation and revoke passed"
+  ]
+}

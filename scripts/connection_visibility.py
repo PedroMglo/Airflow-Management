@@ -9,7 +9,7 @@ MARKER='[Airflow-Management: Secrets Backend]'
 
 
 def payload(item,state):
-    contract=item['request']['connection']
+    contract=item.get('bindings',{}).get('connection',item['request']['connection'])
     if contract['password'] is not None:raise ValueError('Never mirror a credential into the metastore')
     description=(contract.get('description') or '')+'\n\n'+MARKER+'\n'
     description+='Projeto: '+item['project_id']+' | Estado: '+state['status']+'\n'

@@ -1,0 +1,284 @@
+"""Translate reviewed release data to native Compose mounts. No host operations."""
+
+import copy
+import json
+import re
+from pathlib import Path
+
+if __package__:
+    from .platform_environment import environment, state_root, worker_backend
+else:
+    from platform_environment import environment, state_root, worker_backend
+
+
+def public_connections(projects,*,compose=False):
+    """Native AIRFLOW_CONN JSON for pure metadata parsing; never include credentials.
+
+    The approved LocalFilesystemBackend remains first for actual secret lookup.
+    Docker Compose data escapes prevent consumer text expanding host variables.
+    """
+    result={}
+    for project in projects:
+        if not project['enabled']:continue
+        for item in project.get('resource_envelopes',[]):
+            if item['kind']!='connection':continue
+            source=item.get('bindings',{}).get('connection',item['request']['connection'])
+            fields={key:source.get(key) for key in ('conn_type','host','port','schema','login','extra')}
+            key='AIRFLOW_CONN_'+item['id'].upper()
+            value=json.dumps(fields,sort_keys=True,separators=(',',':'))
+            if compose:value=value.replace('$','$$')
+            if key in result and result[key]!=value:raise ValueError('Ambiguous native Connection metadata')
+            result[key]=value
+    if sum(len(k)+len(v) for k,v in result.items())>128*1024:
+        raise ValueError('Public Connection environment exceeds the reviewed 128KiB bound')
+    return result
+
+
+def variables(projects):
+    result = {}
+    for p in projects:
+        if not p["enabled"]:
+            continue
+        key = p["id"].replace("-", "_") + "_runtime"
+        if key in result:
+            raise ValueError("Duplicate runtime variable")
+        runtime = {"runtime_id": p["runtime_id"], "environment": p["environment"]}
+        if "dlt" in p["components"]:
+            runtime.update(
+                dlt_python=p["dlt_runtime"] + "/bin/python",
+                state_dir=p["dlt_state_dir"] + "/" + p["environment"],
+            )
+        if "dbt" in p["components"]:
+            runtime.update(
+                dbt_binary=p["runtime"] + "/bin/dbt",
+                dbt_profiles="/opt/airflow/dbt-profiles/"+p["id"],
+            )
+        if p.get("artifact_dir"):
+            runtime["artifact_root"] = p["artifact_dir"]
+        result[key] = json.dumps(runtime)
+    return result
+
+
+def _group_overlay(projects, policy, *, target_environment=None):
+    """Render only centrally registered paths; grants are checked separately."""
+    selected=environment(target_environment)
+    prefix=selected["compose_project"]+"_"
+    state="${AIRFLOW_STATE_DIR:-./"+state_root(selected["id"]).relative_to(Path(__file__).resolve().parents[1]).as_posix()+"}"
+    volumes, files, worker, init = {}, {}, [], []
+    environments = set()
+    reserved = {"logs", "bundles", "redis", "lineage-events"}
+    root = "/run/project-secrets/"
+
+    def bind(name, target):
+        if target in files:
+            if name == files[target] == "ca.crt":
+                return
+            raise ValueError("Ambiguous worker secret target")
+        files[target] = name
+        worker.append(
+            {
+                "type": "bind",
+                "source": state+"/secrets/" + name,
+                "target": target,
+                "read_only": True,
+                "bind": {"create_host_path": False, "selinux": "z"},
+            }
+        )
+
+    for project in projects:
+        if not project["enabled"]:
+            continue
+        pid = project["id"]
+        env = project["environment"]
+        environments.add(env)
+        if not re.fullmatch("[a-z][a-z0-9-]{2,47}", pid) or env not in selected["manifest_environments"]:
+            raise ValueError("Unexpected deployment environment or project identity")
+        if 'dbt' in project['components']:
+            worker.append({'type':'bind','source':state+'/generated/dbt-profiles/'+pid,
+                           'target':'/opt/airflow/dbt-profiles/'+pid,'read_only':True,
+                           'bind':{'create_host_path':False,'selinux':'z'}})
+        key = pid + "-git"
+        bind(key, "/run/airflow-secrets/" + key)
+        for item in project["resource_envelopes"]:
+            if (
+                item["project_id"] != pid
+                or item.get("environment", "conformance") != env
+            ):
+                raise ValueError("Resource outside deployment scope")
+            req = item["request"]
+            if item["kind"] == "access" and req["access"]["type"] == "volume":
+                value = req["access"]
+                name, target, mode = (
+                    value[k] for k in ("volume", "mount_path", "mode")
+                )
+                allowed = policy["volumes"].get(pid, {}).get(name)
+                physical=(allowed or {}).get("name",name)
+                local=physical.removeprefix(prefix)
+                if (
+                    not allowed
+                    or allowed["mount_path"] != target
+                    or allowed["mode"] != mode
+                    or target
+                    not in {
+                        "/opt/airflow/" + k + "/" + pid
+                        for k in ("project-state", "artifacts")
+                    }
+                    or not re.fullmatch("[a-z0-9][a-z0-9_-]*", local)
+                    or local == physical
+                    or local in reserved
+                    or local in volumes
+                    or mode not in {"ro", "rw"}
+                    or any(m["target"] == target for m in worker)
+                ):
+                    raise ValueError("Invalid or conflicting administrative volume")
+                volumes[local] = {"name": physical}
+                mount = {
+                    "type": "volume",
+                    "source": local,
+                    "target": target,
+                    "read_only": mode == "ro",
+                    "volume":{"nocopy":True},
+                }
+                worker.append(mount)
+                if mode == "rw":
+                    init.append(mount)
+            if item["kind"] != "connection":
+                continue
+            conn = item.get("bindings",{}).get("connection",req["connection"])
+            extra = conn.get("extra") or {}
+            paths = {
+                k: v
+                for k, v in extra.items()
+                if isinstance(v, str) and v.startswith(root)
+            }
+            if not paths:
+                continue
+            ref = req["credentials"]["secret_ref"]
+            registered = policy["credential_refs"].get(ref)
+            if (
+                not registered
+                or registered.get("conn_id") != item["id"]
+                or registered["project_id"] != pid
+                or any(
+                    conn.get(k) != v for k, v in registered.items() if k != "project_id"
+                )
+                or not re.fullmatch("[a-z][a-z0-9_]{0,62}", registered.get("login", ""))
+                or registered["login"] in {"client", "marquez_metadata", "ca"}
+            ):
+                raise ValueError("Unregistered certificate identity")
+            for field, target in sorted(paths.items()):
+                if field not in {
+                    "sslcert",
+                    "sslkey",
+                    "sslrootcert",
+                } or not re.fullmatch(
+                    r"/run/project-secrets/[A-Za-z0-9_-]+\.(?:crt|key)", target
+                ):
+                    raise ValueError("Unsupported credential path")
+                name = {
+                    "sslcert": registered["login"] + ".crt",
+                    "sslkey": registered["login"] + ".key",
+                    "sslrootcert": "ca.crt",
+                }[field]
+                bind(name, target)
+    env = selected["github_environment"]
+    services = {
+        "worker": {
+            "volumes": worker,
+            "environment": {**public_connections(projects,compose=True),"OPENLINEAGE_NAMESPACE": "data-platform-" + env,"AIRFLOW_MANAGEMENT_ENVIRONMENT":selected["id"]},
+        }
+    }
+    if init:
+        # Fixed commands and validated paths only. Never chown existing data recursively.
+        dirs = [m["target"] for m in init]
+        tasks = [
+            "mkdir -p " + path + "/" + env for path in dirs if "/project-state/" in path
+        ]
+        targets = " ".join(
+            [
+                "/data",
+                "/logs",
+                "/bundles",
+                "/lineage-events",
+                *dirs,
+                *(d + "/" + env for d in dirs if "/project-state/" in d),
+            ]
+        )
+        tasks.extend(["chown 1000:0 " + targets, "chmod 0770 " + targets])
+        services["volume-init"] = {"volumes": init, "command": [" && ".join(tasks)]}
+    return {"services": services, "volumes": volumes}
+
+
+def groups(projects,policy):
+    """Native Celery trust groups, never consumer-selected service/queue names."""
+    result={}
+    for project in projects:
+        if not project['enabled']:continue
+        pid=project['id']
+        name=policy['project_profiles'].get(pid)
+        profile=policy['execution_profiles'].get(name)
+        if not profile or pid not in profile['trusted_projects']:
+            raise ValueError('Project requires an authorized execution profile')
+        service=profile['service'];queue=profile['queue']
+        if not re.fullmatch(r'worker(?:-[a-z0-9][a-z0-9-]{0,47})?',service) or not re.fullmatch(r'[a-z][a-z0-9_-]{0,63}',queue):
+            raise ValueError('Invalid native service or queue')
+        if profile['scope']=='project' and profile['trusted_projects']!=[pid]:
+            raise ValueError('Dedicated worker requires exactly one trusted project')
+        if service in result and result[service]['profile']!=profile:
+            raise ValueError('Two execution profiles cannot own the same worker service')
+        result.setdefault(service,{'profile':profile,'projects':[]})['projects'].append(project)
+    queues=[v['profile']['queue'] for v in result.values()]
+    if len(queues)!=len(set(queues)):raise ValueError('A native queue must have one authorized trust group')
+    return result
+
+
+def overlay(projects,policy,*,target_environment=None):
+    if not policy.get('execution_profiles'):
+        # Pure rendering fixtures contain no execution grants.
+        return _group_overlay(projects,policy,target_environment=target_environment)
+    selected=environment(target_environment)
+    state='${AIRFLOW_STATE_DIR:-./'+state_root(selected['id']).relative_to(Path(__file__).resolve().parents[1]).as_posix()+'}'
+    model={'services':{'dag-processor':{'environment':public_connections(projects,compose=True)}},'volumes':{}}
+    volume_init=[]
+    if not any(p['enabled'] for p in projects):
+        model['services']['worker']={'volumes':[
+            {'type':'bind','source':state+'/secrets/native-connections','target':'/run/airflow-connections','read_only':True,'bind':{'create_host_path':False,'selinux':'z'}},
+            {'type':'bind','source':state+'/generated/runtime-config/worker','target':'/opt/airflow/runtime-config','read_only':True,'bind':{'create_host_path':False,'selinux':'z'}},
+        ]}
+        return model
+    for service,group in groups(projects,policy).items():
+        part=_group_overlay(group['projects'],policy,target_environment=target_environment)
+        profile=group['profile']
+        worker=part['services'].pop('worker')
+        backend=state+'/'+worker_backend(group['projects'][0]['id'],policy).relative_to(state_root(selected['id'])).as_posix()
+        worker['volumes'].extend([
+            {'type':'bind','source':backend,'target':'/run/airflow-connections','read_only':True,'bind':{'create_host_path':False,'selinux':'z'}},
+            {'type':'bind','source':state+'/generated/runtime-config/'+service,'target':'/opt/airflow/runtime-config','read_only':True,'bind':{'create_host_path':False,'selinux':'z'}},
+        ])
+        worker['command']=['celery','worker','--queues',profile['queue']]
+        worker['mem_limit']=profile['max_memory_mb']*1024**2
+        worker['cpus']=profile['max_cpu']
+        worker['environment'].update(AIRFLOW__CELERY__WORKER_CONCURRENCY=str(profile['max_concurrent_tasks']))
+        if service!='worker':
+            worker['extends']={'file':'compose.production.base.yaml' if selected['id']=='prd' else 'compose.airflow.yaml','service':'worker'}
+            for kind,path in [('bundles','dag_bundles'),('logs','logs'),('lineage-events','lineage-events')]:
+                name=kind+'-'+service
+                if name in model['volumes']:raise ValueError('Conflicting worker storage')
+                part['volumes'][name]={}
+                worker['volumes'].append({'type':'volume','source':name,'target':'/opt/airflow/'+path,'volume':{'nocopy':True}})
+                volume_init.append({'type':'volume','source':name,'target':'/'+name,'volume':{'nocopy':True}})
+        model['services'][service]=worker
+        for key,value in part['volumes'].items():
+            if key in model['volumes']:raise ValueError('Worker groups cannot share data volumes')
+            model['volumes'][key]=value
+        if 'volume-init' in part['services']:
+            volume_init.extend(part['services']['volume-init']['volumes'])
+    if volume_init:
+        targets=[v['target'] for v in volume_init]
+        # Paths originate from fixed validated roots or generated service names.
+        unique={m['target']:m for m in volume_init}
+        commands=['mkdir -p '+p for p in targets if p.startswith('/opt/airflow/')]
+        commands.extend(['chown 1000:0 /data /logs /bundles /lineage-events '+' '.join(unique),
+                         'chmod 0770 /data /logs /bundles /lineage-events '+' '.join(unique)])
+        model['services']['volume-init']={'volumes':list(unique.values()),'command':[' && '.join(commands)]}
+    return copy.deepcopy(model)

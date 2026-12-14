@@ -1,0 +1,482 @@
+"""GitOps driver tests with simulated Airflow, Docker and GitHub."""
+
+import json
+import sys
+import tempfile
+import unittest
+from contextlib import ExitStack
+from pathlib import Path
+from unittest.mock import patch
+
+from jsonschema import Draft202012Validator
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import gitops_deploy as deploy
+
+
+class RolloutTests(unittest.TestCase):
+    def setUp(self):
+        self.runtime = {
+            "kind": "runtime",
+            "id": "approved",
+            "bindings": {"dependencies_sha256": "lock"},
+            "request": {"runtime": {"image": "img"}},
+        }
+        self.project = {
+            "id": "alpha",
+            "enabled": True,
+            "environment": "development",
+            "commit": "b" * 40,
+            "runtime_id": "approved",
+            "resource_envelopes": [self.runtime],
+            "requirements_lock_sha256": "lock",
+            "resource_requirements": [],
+        }
+        self.config = {
+            "project_profiles": {"alpha": "group"},
+            "execution_profiles": {
+                "group": {
+                    "trusted_projects": ["alpha"],
+                    "runtime_image": "img",
+                    "production_enabled": False,
+                }
+            },
+        }
+        self.audit = {
+            "img": {
+                "dependencies_sha256": "lock",
+                "audit_findings": [],
+                "production_allowed": False,
+            }
+        }
+
+    def test_runtime_cannot_be_omitted_substituted_or_promoted(self):
+        check = deploy.checked_runtime
+        self.assertEqual(check(self.project, self.config, self.audit), "img")
+        for change in [
+            {"resource_envelopes": []},
+            {"environment": "production"},
+            {"runtime_id": "other"},
+            {"requirements_lock_sha256": "unreviewed"},
+        ]:
+            with self.assertRaises(ValueError):
+                check(self.project | change, self.config, self.audit)
+        self.audit["img"]["audit_findings"] = [
+            {"name": "example", "version": "1", "advisory_ids": ["A"]}
+        ]
+        with self.assertRaises(ValueError):
+            check(self.project, self.config, self.audit)
+        exception = {
+            "environment": "conformance",
+            "runtime_id": "approved",
+            "artifact": "pkg:pypi/example@1",
+            "expires_at": "2099-12-01T00:00:00Z",
+            "advisory_ids": ["A"],
+            "policy_id": "DEPS-SECURITY",
+        }
+        self.project["resource_envelopes"].append(
+            {"kind": "security_exception", "request": {"security_exception": exception}}
+        )
+        with self.assertRaises(ValueError):
+            check(self.project, self.config, self.audit)
+        self.project["environment"] = "conformance"
+        self.assertEqual(check(self.project, self.config, self.audit), "img")
+
+        for invalid in ("2000-01-01T00:00:00Z", "2099-12-01T00:00:00", None):
+            exception["expires_at"] = invalid
+            with self.assertRaises(ValueError):
+                check(self.project, self.config, self.audit)
+
+    def test_branch_matrix(self):
+        schema = Draft202012Validator(
+            json.loads((ROOT / "contracts/v1/deployment.schema.json").read_text())
+        )
+        base = {
+            "contract_version": 1,
+            "repository": "owner/alpha",
+            "project_id": "alpha",
+            "commit_sha": "b" * 40,
+            "bundle_path": "airflow",
+            "enabled": True,
+        }
+        for env, branch in [
+            ("development", "air-dev"),
+            ("production", "main"),
+            ("conformance", "airflow"),
+        ]:
+            for candidate in ("air-dev", "main", "airflow"):
+                self.assertEqual(
+                    schema.is_valid(base | {"environment": env, "branch": candidate}),
+                    candidate == branch,
+                )
+
+    def test_resource_scope_and_missing_grant(self):
+        self.project["resource_requirements"] = [
+            {"kind": "runtime", "id": "approved", "request_sha256": "abc"}
+        ]
+        states = {"resources": {"other:runtime:old": {"status": "REVOKED"}}}
+        with self.assertRaises(RuntimeError):
+            deploy.verify_resources(self.project, states)
+        grant = {"status": "VERIFIED", "request_sha256": "other"}
+        states["resources"]["alpha:runtime:approved"] = grant
+        with self.assertRaises(RuntimeError):
+            deploy.verify_resources(self.project, states)
+        grant.update(request_sha256="abc", project_id="alpha")
+        with self.assertRaises(RuntimeError):
+            deploy.verify_resources(self.project, states)
+        grant["environment"] = "production"
+        with self.assertRaises(RuntimeError):
+            deploy.verify_resources(self.project, states)
+        grant["environment"] = "development"
+        deploy.verify_resources(self.project, states)
+
+    def test_pagination_and_drift(self):
+        calls = []
+
+        def api(path):
+            calls.append(path)
+            offset = int(path.split("offset=")[1].split("&")[0])
+            return {
+                "total_entries": 101,
+                "dags": [
+                    {"dag_id": str(i), "bundle_version": "B"}
+                    for i in range(offset, min(offset + 100, 101))
+                ],
+            }
+
+        self.assertEqual(len(deploy.list_dags(api)), 101)
+        self.assertEqual(len(calls), 2)
+        with self.assertRaises(RuntimeError):
+            deploy.list_dags(lambda path: {"total_entries": 2, "dags": []})
+
+    def test_same_fingerprint_requires_live_proof(self):
+        plan = {
+            "index": {"projects": [self.project]},
+            "fingerprint": "f",
+            "runtime_image": "img",
+        }
+        receipt = {
+            "status": "PASS",
+            "image": "platform",
+            "runtime_image": "img",
+            "fingerprint": "f",
+            "projects": [self.project],
+            "observed_versions": {"alpha.job": self.project["commit"]},
+        }
+        dag = {
+            "dag_id": "alpha.job",
+            "bundle_version": self.project["commit"],
+            "is_paused": False,
+        }
+
+        def api(path):
+            if "importErrors" in path:
+                return {"total_entries": 0}
+            return {"total_entries": 1, "dags": [dag]}
+
+        with patch.object(deploy, "verify_live") as live:
+            self.assertTrue(deploy.matches_receipt(receipt, plan, api, ROOT))
+            live.assert_called_once_with("platform", ROOT, [self.project], worker_images=None, selected=None)
+            with self.assertRaises(RuntimeError):
+                deploy.verify_inventory(
+                    api, receipt["observed_versions"], [self.project], paused=True
+                )
+            for key, value in [
+                ("bundle_version", "wrong"),
+                ("has_import_errors", True),
+                ("is_stale", True),
+            ]:
+                with patch.dict(dag, {key: value}), self.assertRaises(RuntimeError):
+                    deploy.matches_receipt(receipt, plan, api, ROOT)
+            live.side_effect = RuntimeError("drift")
+            with self.assertRaisesRegex(RuntimeError, "drift"):
+                deploy.matches_receipt(receipt, plan, api, ROOT)
+
+    def test_live_configuration_image_and_resource_drift(self):
+        import hashlib
+
+        req = {"kind": "runtime", "id": "approved", "request_sha256": "a"}
+        self.project["resource_requirements"] = [req]
+        identity = {"worker_boot_id": "boot", "network_namespace": "ns"}
+        grant = identity | {
+            "project_id": "alpha",
+            "environment": "development",
+            "request_sha256": "a",
+            "status": "VERIFIED",
+        }
+        with tempfile.TemporaryDirectory() as temp, ExitStack() as stack:
+            output = Path(temp)
+            (output / "airflow.cfg").write_bytes(b"fixture")
+            services = {
+                name: {"Id": name, "Image": "image"} for name in ["api","scheduler","dag-processor","triggerer","worker"]
+            }
+            stack.enter_context(
+                patch.object(deploy, "live_services", return_value=services)
+            )
+            stack.enter_context(
+                patch.object(
+                    deploy,
+                    "current_states",
+                    return_value={"resources": {"alpha:runtime:approved": grant}},
+                )
+            )
+            stack.enter_context(patch("resource_provisioning.inspect_worker", return_value=({}, {"Id":"worker"})))
+            worker = stack.enter_context(
+                patch("resource_provisioning.worker_identity", return_value=identity)
+            )
+            command = stack.enter_context(
+                patch.object(
+                    deploy,
+                    "command",
+                    return_value=hashlib.sha256(b"fixture").hexdigest(),
+                )
+            )
+
+            def check():
+                deploy.verify_live("image", output, [self.project])
+
+            check()
+            for data, change in [
+                (services["scheduler"], {"Image": "wrong"}),
+                (grant, {"worker_boot_id": "old"}),
+                (grant, {"expires_at": "2000-01-01T00:00:00Z"}),
+                (grant, {"status": "REVOKED"}),
+            ]:
+                with patch.dict(data, change), self.assertRaises(RuntimeError):
+                    check()
+            worker.side_effect = [identity, identity | {"network_namespace": "new"}]
+            with self.assertRaisesRegex(RuntimeError, "Worker changed"):
+                check()
+            command.return_value = "different"
+            with self.assertRaisesRegex(RuntimeError, "configuration"):
+                check()
+
+    def test_incomplete_receipt_stops_before_new_snapshot(self):
+        with (
+            tempfile.TemporaryDirectory() as temp,
+            patch.object(deploy, "ROOT", Path(temp)),
+            patch.object(deploy, "command", return_value=""),
+            patch.object(deploy, "reviewed_main"),
+            patch.object(deploy, "prepare") as prepare,
+        ):
+            folder = Path(temp) / ".local/deployments"
+            folder.mkdir(parents=True)
+            for status in ("APPLYING", "ROLLED_BACK_PAUSED", "RESUMING"):
+                (folder / "current.json").write_text(json.dumps({"status": status}))
+                with self.assertRaisesRegex(RuntimeError, "Incomplete deployment"):
+                    deploy.apply(folder / "new")
+            prepare.assert_not_called()
+
+    def test_failed_rollout_vs_post_commit_failure(self):
+        for failure in ("worker", "resume", "notification"):
+            with (
+                self.subTest(failure=failure),
+                tempfile.TemporaryDirectory() as temp,
+                ExitStack() as stack,
+            ):
+                root = Path(temp)
+                local = root / ".local"
+                output = local / "deployments/new"
+                (output / "previous").mkdir(parents=True)
+                (local / "generated").mkdir()
+                (local / "generated/airflow.cfg").write_text("old")
+                (output / "previous/airflow.cfg").write_text("old")
+                (output / "airflow.cfg").write_text("new")
+                (output / "workloads.json").write_text("{}")
+                (output / "project-index.json").write_text("{}")
+                (output / "previous/compose.json").write_text('{"services":{"api":{},"scheduler":{},"dag-processor":{},"worker":{},"triggerer":{}}}')
+                stack.enter_context(patch("reconcile_resources.CATALOG",local/"generated/authorization/resources.json"))
+                current = local / "deployments/current.json"
+                current.write_text('{"status":"PASS","fingerprint":"old"}')
+                plan = {
+                    # Existing conformance lane exercises rollback independently of the v2 gate.
+                    "index": {
+                        "projects": [self.project | {"environment": "conformance"}]
+                    },
+                    "fingerprint": "new",
+                    "runtime_image": "img",
+                    "snapshots": {"alpha": str(root / "source")},
+                    "pending": [],
+                }
+                patches = {
+                    "reviewed_main": "head",
+                    "prepare": plan,
+                    "build_release": "new",
+                    "rollout_scope":{"changed_projects":["alpha"],"worker_services":["worker"],"drain_projects":None,"platform_change":True},
+                    "current_states":{"resources":{}},
+                    "publish_runtime_configuration":None,
+                    "authority": {"repository": "org/manager"},
+                    "validate_candidate": [
+                        {"project_id": "alpha", "dag_ids": ["alpha.job.run"]}
+                    ],
+                    "verify_live": None,
+                    "capture": output / "previous/compose.json",
+                    "reconcile": {"resources": {}},
+                    "command": "",
+                    "client": None,
+                    "compose": None,
+                    "gh": None,
+                }
+                stack.enter_context(patch.object(deploy, "ROOT", root))
+                stack.enter_context(patch.dict(deploy.os.environ))
+                mocks = {
+                    k: stack.enter_context(patch.object(deploy, k, return_value=v))
+                    for k, v in patches.items()
+                }
+                mocks["command"].side_effect = [
+                    "",
+                    '[{"Config":{"Image":"redis@sha256:abc"}}]',
+                ]
+
+                def api(path, *args, mocks=mocks):
+                    if "dagRuns" in path:
+                        return {"total_entries": 0}
+                    if "importErrors" in path:
+                        return {"total_entries": 0}
+                    return {
+                        "total_entries": 1,
+                        "dags": [
+                            {
+                                "dag_id": "alpha.job.run",
+                                "is_paused": mocks["compose"].call_count > 1,
+                                "bundle_version": "b" * 40,
+                            }
+                        ],
+                    }
+
+                mocks["client"].return_value = api
+                if failure == "worker":
+                    mocks["compose"].side_effect = [
+                        None,
+                        None,
+                        RuntimeError("worker"),
+                        None,
+                        None,
+                    ]
+                elif failure == "resume":
+                    stack.enter_context(
+                        patch.object(
+                            deploy, "restore_pauses", side_effect=RuntimeError("resume")
+                        )
+                    )
+                else:
+                    mocks["gh"].side_effect = RuntimeError("notification")
+                with self.assertRaisesRegex(RuntimeError, failure):
+                    deploy.apply(output)
+                if failure == "worker":
+                    self.assertEqual(
+                        json.loads(current.read_text())["status"], "ROLLED_BACK_PAUSED"
+                    )
+                    self.assertEqual(
+                        json.loads((output / "previous/receipt.json").read_text())[
+                            "status"
+                        ],
+                        "PASS",
+                    )
+                if failure == "resume":
+                    self.assertEqual(
+                        json.loads(current.read_text())["status"], "RESUMING"
+                    )
+                version = "old" if failure == "worker" else "new"
+                self.assertEqual(
+                    json.loads(current.read_text())["fingerprint"], version
+                )
+                self.assertEqual((local / "generated/airflow.cfg").read_text(), version)
+                self.assertEqual(
+                    (output / "failure.json").exists(), failure == "worker"
+                )
+
+    def test_retry_publication_checks_identity_without_redeploying(self):
+        manifest = {
+            "branch": "air-dev",
+            "environment": "development",
+            "commit_sha": "a" * 40,
+        }
+        request = {"issue": 10, "manifest": manifest}
+        plan = {"requests": {"alpha": request}}
+        matrix = {
+            "status": "PASS",
+            "branch": "air-dev",
+            "project": "alpha",
+            "environment": "development",
+            "sha": "a" * 40,
+            "manager": "head",
+        }
+        receipt = {
+            "status": "PASS",
+            "manager_commit": "head",
+            "publication_pending": {"issues": {"alpha": 10}},
+            "deployment_checks": {"alpha": matrix},
+        }
+        with (
+            tempfile.TemporaryDirectory() as temp,
+            patch.object(deploy, "gh") as gh,
+            patch("deployment_requests.publish_report") as report,
+        ):
+            current = Path(temp) / "current.json"
+            current.write_text(json.dumps(receipt))
+            with patch.dict(request, issue=11), self.assertRaises(RuntimeError):
+                deploy.finish_publication(current, receipt, plan)
+            with (
+                patch.dict(matrix, environment="production"),
+                self.assertRaises(RuntimeError),
+            ):
+                deploy.finish_publication(current, receipt, plan)
+            report.assert_not_called()
+            gh.side_effect = [
+                {"state": "open"},
+                RuntimeError("network"),
+                {"state": "closed"},
+                {},
+            ]
+            with self.assertRaisesRegex(RuntimeError, "network"):
+                deploy.finish_publication(current, receipt, plan)
+            self.assertEqual(json.loads(current.read_text()), receipt)
+            for _ in range(2):
+                deploy.finish_publication(
+                    current, json.loads(current.read_text()), plan
+                )
+            self.assertNotIn("publication_pending", json.loads(current.read_text()))
+            self.assertEqual(
+                [call.args[0] for call in gh.call_args_list],
+                ["GET", "PATCH", "GET", "POST"],
+            )
+
+    def test_idle_worker_preserves_operational_grants_before_rollout(self):
+        import reconcile_workflow as workflow
+
+        old = self.project | {
+            "commit": "a" * 40,
+            "resource_envelopes": [{"kind": "runtime"}],
+        }
+        with ExitStack() as stack:
+            stack.enter_context(patch.dict(deploy.os.environ))
+            for fn, result in [
+                ("reviewed_main", "head"),
+                ("load_manifests", [{"environment": "conformance"}]),
+                ("project_binding", self.project),
+                ("client", lambda path: {"total_entries": 0}),
+                ("command", json.dumps({"projects": [old]})),
+            ]:
+                stack.enter_context(patch.object(workflow, fn, return_value=result))
+            stack.enter_context(
+                patch(
+                    "resource_provisioning.inspect_worker",
+                    return_value=({}, {"Id": "worker"}),
+                )
+            )
+            stack.enter_context(patch("resource_provisioning.read_worker_index",return_value={"projects":[old]}))
+            prepare = stack.enter_context(
+                patch.object(workflow, "prepare_source", return_value="effective")
+            )
+            api = stack.enter_context(patch.object(workflow, "client"))
+            reconcile = stack.enter_context(patch.object(workflow, "reconcile"))
+            self.assertEqual(
+                workflow.run()["projects"][0]["status"], "AWAITING_ROLLOUT"
+            )
+            prepare.assert_called_once_with(old)
+            api.assert_not_called()
+            reconcile.assert_called_once_with(
+                "alpha", old["commit"], "effective", effective_project=old
+            )

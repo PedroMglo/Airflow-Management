@@ -4,14 +4,14 @@ FROM ${AIRFLOW_BASE} AS runtime
 USER airflow
 COPY runtime/airflow.lock /tmp/airflow.lock
 RUN pip install --no-cache-dir --require-hashes -r /tmp/airflow.lock && pip check
-RUN python -m venv /opt/airflow/runtimes/casa-inteligente
+RUN python -m venv /opt/airflow/runtimes/dbt
 COPY runtime/dbt.lock /tmp/dbt.lock
-RUN /opt/airflow/runtimes/casa-inteligente/bin/pip install --no-cache-dir --require-hashes -r /tmp/dbt.lock \
- && /opt/airflow/runtimes/casa-inteligente/bin/pip check
-RUN python -m venv /opt/airflow/runtimes/casa-inteligente-dlt
+RUN /opt/airflow/runtimes/dbt/bin/pip install --no-cache-dir --require-hashes -r /tmp/dbt.lock \
+ && /opt/airflow/runtimes/dbt/bin/pip check
+RUN python -m venv /opt/airflow/runtimes/dlt
 COPY --from=project_dependencies requirements.lock /tmp/dlt.lock
-RUN /opt/airflow/runtimes/casa-inteligente-dlt/bin/pip install --no-cache-dir --require-hashes -r /tmp/dlt.lock \
- && /opt/airflow/runtimes/casa-inteligente-dlt/bin/pip check
+RUN /opt/airflow/runtimes/dlt/bin/pip install --no-cache-dir --require-hashes -r /tmp/dlt.lock \
+ && /opt/airflow/runtimes/dlt/bin/pip check
 FROM ${PLATFORM_RUNTIME_IMAGE} AS platform
 USER root
 RUN if ! getent passwd 1000 >/dev/null; then \
@@ -27,4 +27,5 @@ COPY --chown=1000:0 infrastructure/airflow /opt/airflow/config
 COPY --from=manager_configuration --chown=1000:0 project-index.json /opt/airflow/config/approved.json
 COPY --chown=1000:0 validation /opt/airflow/validation
 COPY --chown=1000:0 contracts /opt/airflow/contracts
+COPY --chown=1000:0 runtime /opt/airflow/runtime
 ENV PYTHONPATH=/opt/airflow/config:/opt/airflow

@@ -19,7 +19,7 @@ def validate_record(value,filename,item=None):
     if errors:return errors
     expected={'project_id':value['project_id'],'kind':value['kind'],'id':value['id'],'request_sha256':value['request_sha256']}
     if record_path(expected)!=filename:errors.append('Authorization path does not match project/type/id/hash')
-    p=project(value['project_id'])
+    p=project(value['project_id'],target_environment=value['environment'])
     if p['environment']!=value['environment']:errors.append('Authorization environment differs from permanent deployment manifest')
     if item is not None:
         for field in ['project_id','kind','id','request_sha256']:

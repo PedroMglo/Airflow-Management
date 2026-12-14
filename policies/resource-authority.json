@@ -69,5 +69,10 @@
         5432
       ]
     }
-  }
+  },
+  "platform_service_projects": {
+    "marquez": "airflow-management",
+    "marquez-web": "airflow-management"
+  },
+  "control_plane_runtime_image": "sha256:584a16df1f39f334e99e58db7b2924f79ba09f71ad87fe3ad00bc3a63dbe2fd0"
 }
