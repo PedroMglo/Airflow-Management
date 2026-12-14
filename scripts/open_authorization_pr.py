@@ -92,6 +92,7 @@ def retire_unapproved_history(p):
     A desired manifest still using the old hash, an authorization PR, incomplete
     Git evidence or a historical grant all prevent this administrative closure.
     """
+    if os.environ.get('GITHUB_ACTIONS')!='true':return []
     repo=authority()['repository'];prefix=f'repos/{repo}'
     base=require_current_main(repo)
     approval_branch='resource-authorization/'+scope({'environment':p['environment']})+p['id']+'/'
