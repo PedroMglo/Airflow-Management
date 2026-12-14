@@ -52,7 +52,10 @@ def isolated(project,image,script,*,approved=None):
         command+=['-v',str(path.resolve())+':/opt/airflow/runtime-config/approved.json:ro,z']
     if project is not None:
         command+=['-v',str(Path(project).resolve())+':/candidate:ro,z']
-    settings={'AIRFLOW_HOME':'/tmp/airflow','AIRFLOW__DATABASE__SQL_ALCHEMY_CONN':'sqlite:////tmp/validate.db',
+    # The entrypoint is intentionally bypassed in this sandbox. Provide a
+    # non-sensitive identity for the arbitrary UID (getpass.getuser in CLI).
+    settings={'HOME':'/tmp','USER':'airflow-validation','LOGNAME':'airflow-validation',
+              'AIRFLOW_HOME':'/tmp/airflow','AIRFLOW__DATABASE__SQL_ALCHEMY_CONN':'sqlite:////tmp/validate.db',
               'AIRFLOW__CORE__LOAD_EXAMPLES':'false','AIRFLOW__CORE__DAG_IGNORE_FILE_SYNTAX':'glob',
               'AIRFLOW__OPENLINEAGE__DISABLED':'true'}
     if approved is not None:
