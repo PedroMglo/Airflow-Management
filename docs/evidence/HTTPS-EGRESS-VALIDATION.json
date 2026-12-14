@@ -1,0 +1,39 @@
+{
+  "date": "2026-12-14",
+  "scope": "Squid e Airflow em containers e redes descartáveis, com servidor HTTPS, dados e credenciais sintéticos",
+  "proxy_base_manifest_linux_amd64": "sha256:f14c4a3696989d123edda07c75e8fcf3055bd59a25b055f3bd4f40414ec809bf",
+  "test_proxy_image": "sha256:11676479c793a96de6f7be7b089d46e93435179c7705707f44e2f3e2ad2d0b77",
+  "test_proxy_config_sha256": "239e9621aff5eea710bb58d4e8a389750dd8ef2a53e2db7032dbc2ce3ddfbb33",
+  "checks": {
+    "native_squid_config_parse": "PASS",
+    "compose_proxy_has_no_published_ports": "PASS",
+    "compose_dev_and_prd_project_worker_networks": "PASS",
+    "running_proxy_image_config_network_membership_and_listener": "PASS",
+    "synthetic_oauth_tls_and_drive_tls": "PASS",
+    "unapproved_connects_rejected": 5,
+    "direct_route_between_isolated_test_networks": "DENIED",
+    "worker_nftables_blocks_proxy_listener_without_approval": "PASS",
+    "manager_tests_passed": 167,
+    "drive_unit_tests_passed": 7,
+    "airflow_dag_unit_tests_passed": 15
+  },
+  "production_approved": false,
+  "authorized_google_data_validation": "NOT_VERIFIED",
+  "fixture_revalidation": {
+    "squid_config_parse_offline": "PASS",
+    "squid_config_sha256_verified": true,
+    "compose_read_only_has_no_published_ports": true,
+    "grype_version": "0.122.1",
+    "grype_db_built_at": "2026-12-14T06:33:18Z",
+    "linux_amd64_manifest": "sha256:59b29848828acc0b6c257710e7a4e256db8513838c1ba9a8c626fd4c2fd5eaa5",
+    "audited_image_config": "sha256:e7561bad3266684daa559533fb8877faaf9a88e8903de9710d2c08189d5686f1",
+    "audited_diff_ids_match_fixture": true,
+    "matches_by_severity": {
+      "Low": 2,
+      "Medium": 42,
+      "Unknown": 7
+    },
+    "ignored_matches": 0,
+    "scan_report_sha256": "3112100a573b17a77e2d1f338708835ed2848177bbff7acaf89f06c647972b03"
+  }
+}

@@ -18,6 +18,7 @@ class ConsumerBuild(build_py):
             "consumer_standard",
             "evidence",
             "governance",
+            "https_egress",
             "project",
             "standard",
         }

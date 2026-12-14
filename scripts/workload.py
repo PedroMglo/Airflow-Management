@@ -258,6 +258,18 @@ def overlay(projects,policy,*,target_environment=None):
         profile=group['profile']
         worker=part['services'].pop('worker')
         backend=state+'/'+worker_backend(group['projects'][0]['id'],policy).relative_to(state_root(selected['id'])).as_posix()
+        routes = [item['bindings']['https_proxy'] for project in group['projects']
+                  for item in project['resource_envelopes'] if 'https_proxy' in item.get('bindings', {})]
+        if routes:
+            if profile['scope'] != 'project':
+                raise ValueError('HTTPS proxy requires a dedicated project worker')
+            pid = group['projects'][0]['id']
+            name = pid + '-https-proxy'
+            network = selected['compose_project'] + '_' + name
+            if any(route['worker_network'] != network for route in routes):
+                raise ValueError('HTTPS proxy network belongs to another project or environment')
+            worker['networks'] = [name]
+            model.setdefault('networks', {})[name] = {'name': network, 'external': True}
         worker['volumes'].extend([
             {'type':'bind','source':backend,'target':'/run/airflow-connections','read_only':True,'bind':{'create_host_path':False,'selinux':'z'}},
             {'type':'bind','source':state+'/generated/runtime-config/'+service,'target':'/opt/airflow/runtime-config','read_only':True,'bind':{'create_host_path':False,'selinux':'z'}},

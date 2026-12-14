@@ -5,7 +5,7 @@ from pathlib import Path, PurePosixPath
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULES = {"__init__", "cli", "connections", "consumer_standard", "evidence", "governance", "project", "standard"}
+MODULES = {"__init__", "cli", "connections", "consumer_standard", "evidence", "governance", "https_egress", "project", "standard"}
 
 
 def expected_files(root):

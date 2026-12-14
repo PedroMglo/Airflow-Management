@@ -71,11 +71,17 @@ def bindings(kind,value,read_bytes,runtimes=None,*,administrative=None):
     if kind=='connection' and administrative is not None:
         effective=public_connection(value,administrative)
         if effective!=value['connection']:result['connection']=effective
-    if kind=='access' and administrative is not None and value[kind]['type']=='volume':
-        request=value[kind]
-        registered=administrative.get('volumes',{}).get(value['request']['project_id'],{}).get(request['volume'])
-        if registered and registered.get('name',request['volume'])!=request['volume']:
-            result['volume']={k:registered[k] for k in ('name','mount_path','mode')}
+    if kind=='access' and administrative is not None:
+        if value[kind]['type']=='volume':
+            request=value[kind]
+            registered=administrative.get('volumes',{}).get(value['request']['project_id'],{}).get(request['volume'])
+            if registered and registered.get('name',request['volume'])!=request['volume']:
+                result['volume']={k:registered[k] for k in ('name','mount_path','mode')}
+        else:
+            from .https_egress import https_proxy_binding
+            proxy = https_proxy_binding(value, administrative)
+            if proxy is not None:
+                result['https_proxy'] = proxy
     if kind=='runtime' and value[kind]['dependencies_file']:
         path=value[kind]['dependencies_file']
         content=read_bytes(path)
