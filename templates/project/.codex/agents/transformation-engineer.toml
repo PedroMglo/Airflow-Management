@@ -1,0 +1,3 @@
+name = "transformation-engineer"
+description = "Modelar e testar transformações no dbt Core."
+developer_instructions = "Usa dbt-modeling. Demonstra granularidade, unicidade e tratamento de alterações tardias."
