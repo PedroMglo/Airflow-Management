@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "conformance_tabular_artifacts",
+  "issue_number": 126,
+  "kind": "access",
+  "project_id": "conformance-tabular",
+  "request_sha256": "e0a523272378720c296acc159cce32d2bfc925d652288c1ee63fbb9e1903031b",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "488f83cdb3053683a542543f4a261586bd062943",
+    "path": "airflow/contracts/access/conformance_tabular_artifacts.yml",
+    "repository": "PedroMglo/de-conformance-tabular"
+  }
+}
