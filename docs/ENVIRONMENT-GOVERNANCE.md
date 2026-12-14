@@ -215,3 +215,8 @@ porta TCP 22, em sets interval do nftables. Recusa inventários vazios, excessiv
 privados ou demasiado abrangentes; IPv6 e restantes destinos continuam negados.
 Não infere acesso de rede a partir de código ou conteúdo de issues.
 Referência nativa: https://wiki.nftables.org/wiki-nftables/index.php/Concatenations.
+
+A recriação do control plane pode alterar o IP interno da API. Depois do `up`
+e health check, o rollout reconcilia novamente os endpoints aprovados nas ACLs
+dos workers antes do readback final. Preserva hashes, estados e identidade dos
+workers verificados; não aprova recursos nem repete ingestões ou testes dbt.
