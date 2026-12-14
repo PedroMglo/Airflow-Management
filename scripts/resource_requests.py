@@ -144,7 +144,8 @@ def security_bindings(p,commit,value):
     # capacity; they do not choose a candidate's dependency graph.
     runtime_id=value['security_exception']['runtime_id']
     manifest=load(git_file(p,p['commit'],'airflow/project.yml'))
-    if runtime_id!=p['runtime_id'] or manifest['resources']['runtime']!=runtime_id:
+    # The registration's legacy default is not the selected immutable runtime.
+    if manifest['resources']['runtime']!=runtime_id:
         raise ValueError('Exception runtime differs from selected project runtime')
     path='airflow/contracts/runtimes/'+runtime_id+'.yml'
     runtime=fetch_request(p,p['commit'],path)

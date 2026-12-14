@@ -5,6 +5,8 @@ No shell evaluation, plugins, consumer code, host mounts or privileged workloads
 """
 import ipaddress
 import json
+import re
+import socket
 import subprocess
 from pathlib import Path
 
@@ -24,6 +26,24 @@ def github_git_endpoints():
         raise ValueError('Overbroad official GitHub Git network inventory')
     # IPv6 remains denied by the existing platform network policy.
     return {(str(net),22) for net in networks if net.version==4}
+
+
+def public_https_endpoints(host,port,registration):
+    """Resolve one centrally registered TCP destination, never arbitrary egress.
+
+    This is an IP/port ACL, not HTTP hostname confinement. Trusted clients still
+    validate the original TLS hostname; shared CDN addresses are a stated limit.
+    """
+    if (registration!={'dns_name':host,'ports':[443]} or port!=443
+            or not re.fullmatch(r'[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?',host)
+            or '.' not in host):
+        raise ValueError('Public HTTPS destination requires exact central registration')
+    addresses={item[4][0] for item in socket.getaddrinfo(host,port,socket.AF_INET,socket.SOCK_STREAM)}
+    if not addresses or len(addresses)>128 or any(
+            not ipaddress.IPv4Address(ip).is_global or ipaddress.IPv4Address(ip).is_multicast
+            for ip in addresses):
+        raise ValueError('Public HTTPS destination returned unsafe or excessive addresses')
+    return {(ip,port) for ip in addresses}
 
 
 def docker(*arguments):
@@ -110,6 +130,13 @@ def provision_access(item):
     mounts=[m for m in worker['Mounts'] if m.get('Name')==allowed.get('name',value['volume']) and m['Destination']==value['mount_path']]
     if len(mounts)!=1 or mounts[0]['RW']!=(value['mode']=='rw'):
         return 'PENDING_ACCESS_DEPLOYMENT',{'reason':'Docker mount differs from approved request; apply reviewed Compose after drain'}
+    if allowed.get('directory_mode'):
+        mode=allowed['directory_mode']
+        if mode not in {'0700','0770'}:raise ValueError('Unsupported private volume mode')
+        observed=json.loads(docker('exec',worker['Id'],'python','-c',
+            "import json,os,stat,sys; s=os.stat(sys.argv[1]); print(json.dumps([s.st_uid,stat.S_IMODE(s.st_mode)]))",value['mount_path']))
+        if observed != [1000,int(mode,8)]:
+            return 'DRIFT',{'reason':'Volume ownership or private directory mode differs'}
     return 'VERIFIED',{'configuration':value,'scope':profile['scope'],'worker_hostname':worker['Config']['Hostname']}
 
 
@@ -153,6 +180,9 @@ def reconcile_network(project_id,approved_items):
         else:continue
         target=authority().get('network_destinations',{}).get(host)
         if not target or port not in target['ports']:raise ValueError('Network endpoint is not centrally enabled')
+        if 'dns_name' in target:
+            endpoints.update(public_https_endpoints(host,port,target))
+            continue
         info=json.loads(docker('inspect',target['container']))[0]
         addresses={network['IPAddress'] for name,network in info['NetworkSettings']['Networks'].items()
                    if network['IPAddress'] and name in worker['NetworkSettings']['Networks']}

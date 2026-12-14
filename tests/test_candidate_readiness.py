@@ -93,7 +93,7 @@ class CandidateReadinessTests(unittest.TestCase):
     def test_exception_binds_selected_image_and_lock_not_profile_default(self):
         value={'security_exception':{'runtime_id':'new'}}
         runtime={'runtime':{'image':'selected','dependencies_file':'airflow/requirements.lock'}}
-        project=self.project|{'runtime_id':'new'}
+        project=self.project  # Legacy registration default must not rebind the exception.
         digest=hashlib.sha256(b'lock').hexdigest()
         def blob(p,sha,path):
             return b'resources: {runtime: new}' if path.endswith('project.yml') else b'lock'

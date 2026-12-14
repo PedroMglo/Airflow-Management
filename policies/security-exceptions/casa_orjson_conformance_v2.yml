@@ -1,0 +1,32 @@
+contract_version: 1
+security_exception:
+  id: casa_orjson_conformance_v2
+  policy_id: DEPS-SECURITY
+  artifact: pkg:pypi/orjson@3.13.0
+  advisory_ids:
+  - PYSEC-2026-4403
+  - PYSEC-2026-4404
+  - PYSEC-2026-4405
+  - PYSEC-2026-4406
+  runtime_id: casa-inteligente-py312-v2
+  environment: conformance
+  expires_at: '2026-12-20T23:59:59Z'
+request:
+  project_id: casa-inteligente
+  required_by:
+  - casa-inteligente.energy.conformance
+  - casa-inteligente.iot.ingest_recorder
+  - casa-inteligente.iot.reconcile_recorder
+  - casa-inteligente.iot.build_models
+  - casa-inteligente.iot.archive_legacy
+  - casa-inteligente.iot.build_legacy_models
+  - casa-inteligente.iot.ingest_catalog
+  - casa-inteligente.iot.build_native_models
+  - casa-inteligente.energy.ingest_originals
+  - casa-inteligente.energy.build_archive
+  justification: 'O proprietário aceitou explicitamente prosseguir apesar das vulnerabilidades;
+    remediação urgente no issue #163. Pedido específico para a imagem/lock do runtime
+    v2, apenas em conformance até 20-12-2026, com backend oficial simplejson. Não
+    herda nem amplia a exceção v1; produção permanece bloqueada. Esta etapa prepara
+    e verifica recursos, sem executar DAGs de negócio. Os quatro advisories orjson
+    e os 31 matches da imagem permanecem visíveis na auditoria.'
