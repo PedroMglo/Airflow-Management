@@ -34,7 +34,12 @@ def validation_profile(project_dir,environment):
 def parse(snapshot,project,image):
     project_dir=Path(snapshot).resolve()/'airflow/dbt'
     profile=validation_profile(project_dir,project['environment'])
-    with tempfile.TemporaryDirectory(prefix='airflow-dbt-parse-') as temporary:
+    # systemd PrivateTmp is intentionally retained on the administrative runner.
+    # Docker's daemon must see the same host input, outside that private namespace.
+    from scripts.platform_environment import state_root
+    inputs=state_root(root=Path(__file__).resolve().parents[1])/'validation-inputs'
+    inputs.mkdir(mode=0o700,parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='dbt-parse-',dir=inputs.resolve()) as temporary:
         path=Path(temporary)/'profiles.yml'
         path.write_text(yaml.safe_dump(profile,sort_keys=True),encoding='utf-8')
         subprocess.run(['docker','run','--rm','--network','none','--user','1000:0',

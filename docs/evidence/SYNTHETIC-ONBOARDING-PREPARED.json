@@ -1,0 +1,84 @@
+{
+  "status": "PREPARED_NOT_DEPLOYED",
+  "consumer_repositories": [
+    {
+      "project_id": "conformance-tabular",
+      "repository": "PedroMglo/de-conformance-tabular",
+      "visibility": "private",
+      "commit_sha": "488f83cdb3053683a542543f4a261586bd062943",
+      "components": [
+        "airflow",
+        "dlt",
+        "dbt",
+        "openlineage"
+      ]
+    },
+    {
+      "project_id": "conformance-files",
+      "repository": "PedroMglo/de-conformance-files",
+      "visibility": "private",
+      "commit_sha": "be3b7e937bcff70c6872eea45a22c01a65af7fb9",
+      "components": [
+        "airflow",
+        "dbt",
+        "openlineage"
+      ]
+    }
+  ],
+  "branches": [
+    "air-dev",
+    "main"
+  ],
+  "source_identities": "one read-only GitHub deploy key per repository; credentials local/GitHub Secrets only",
+  "postgresql": [
+    {
+      "project_id": "conformance-tabular",
+      "environment": "dev",
+      "database": "conformance_tabular_dev",
+      "roles": [
+        "conformance_tabular_dev_dbt",
+        "conformance_tabular_dev_raw"
+      ],
+      "status": "PROVISIONED",
+      "restart": false,
+      "data_migrated": false
+    },
+    {
+      "project_id": "conformance-files",
+      "environment": "dev",
+      "database": "conformance_files_dev",
+      "roles": [
+        "conformance_files_dev_dbt"
+      ],
+      "status": "PROVISIONED",
+      "restart": false,
+      "data_migrated": false
+    },
+    {
+      "project_id": "conformance-tabular",
+      "environment": "prd",
+      "database": "conformance_tabular_prd",
+      "roles": [
+        "conformance_tabular_prd_dbt",
+        "conformance_tabular_prd_raw"
+      ],
+      "status": "PROVISIONED",
+      "restart": false,
+      "data_migrated": false
+    },
+    {
+      "project_id": "conformance-files",
+      "environment": "prd",
+      "database": "conformance_files_prd",
+      "roles": [
+        "conformance_files_prd_dbt"
+      ],
+      "status": "PROVISIONED",
+      "restart": false,
+      "data_migrated": false
+    }
+  ],
+  "consumer_tasks_executed": 0,
+  "resource_approval": "pending; preparation does not grant DAG access",
+  "production_runtime": "blocked pending separate administrative promotion"
+}
