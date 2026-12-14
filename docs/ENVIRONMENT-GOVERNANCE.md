@@ -322,3 +322,11 @@ bem-sucedidas nem substituir o token temporário por credenciais do proprietári
 A conclusão do CI dispatched de PRs de dados volta ao mesmo handler de admissão,
 que relê a main protegida e valida origem, conteúdo e âmbito antes de autorizar
 checks pendentes. Não aprova recursos, não faz merge e não executa código do PR.
+
+O ensaio nativo observou CI dispatched concluído sem o evento seguinte esperado.
+Por isso o CI de branches geradas despacha explicitamente o handler na main
+protegida depois do check obrigatório ter sucesso. O job não faz checkout, só
+possui `actions:write` e pede `ci_only=true`: não redescobre contratos nem inicia
+outra ronda de propostas. O handler continua a validar o PR e só autoriza os
+checks de dados correspondentes. A execução pull_request retomada não repete o
+dispatch, evitando recursão. Ver as [exceções nativas para GITHUB_TOKEN](https://docs.github.com/en/actions/concepts/security/github_token#when-github_token-triggers-workflow-runs).
