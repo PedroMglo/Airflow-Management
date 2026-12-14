@@ -83,7 +83,7 @@ def pending_requests(project_id,issue_number=None,decision='approve'):
         if key in found and found[key]['item']['request_sha256']!=item['request_sha256']:
             raise ValueError('Conflicting current requests; refuse ambiguous batch')
         if key not in found or issue['number']<found[key]['issue']:
-            found[key]={'item':item,'issue':issue['number'],'decision':'approve'}
+            found[key]={'item':item,'issue':issue['number'],'decision':'approve','state':issue['state']}
     if issue_number:
         issue=gh('GET',f'repos/{repo}/issues/{issue_number}');item=decode_issue(issue)
         if item['project_id']!=project_id:raise ValueError('Wrong project for approval batch')
@@ -92,7 +92,7 @@ def pending_requests(project_id,issue_number=None,decision='approve'):
             if decision=='approve' and existing and existing['decision']=='reject':
                 raise ValueError('Explicitly rejected request cannot be auto-approved')
             if decision=='approve' and not current_request(item,p):raise ValueError('Superseded request cannot enter approval batch')
-            found[(item['kind'],item['id'])]={'item':item,'issue':issue_number,'decision':decision}
+            found[(item['kind'],item['id'])]={'item':item,'issue':issue_number,'decision':decision,'state':issue['state']}
     if len(found)>200:raise ValueError('Approval batch exceeds 200 requests; split project scope explicitly')
     return [found[key] for key in sorted(found)]
 
@@ -209,6 +209,9 @@ def open_batch_pr(project_id,*,issue_number=None,dry_run=False,decision='approve
         else:gh('POST',prefix+'/git/refs',{'ref':'refs/heads/'+branch,'sha':commit['sha']})
         result=gh('POST',prefix+'/pulls',{'title':'Aprovações pendentes — '+project_id,'body':body,'head':branch,'base':'main','maintainer_can_modify':False})
     gh('POST',prefix+'/actions/workflows/validate.yml/dispatches',{'ref':branch,'inputs':{'mode':'authorization','base_sha':base}})
+    for entry in entries:
+        if entry.get('state')=='closed':
+            gh('PATCH',prefix+f"/issues/{entry['issue']}",{'state':'open'})
     migrated=[]
     for legacy in pulls:
         if not (legacy.get('body') or '').startswith('<!-- resource-authorization '):continue

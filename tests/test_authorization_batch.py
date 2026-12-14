@@ -174,3 +174,10 @@ class PublishBatchTests(unittest.TestCase):
             kept=retain_revocations([],[previous])
         self.assertEqual(kept[0]['decision'],'reject')
         self.assertEqual(kept[0]['issue'],12)
+
+    def test_closed_unapproved_issue_is_reopened_only_after_pr_is_published(self):
+        self.entries[0]['state']='closed'
+        self.run_batch()
+        writes=[(m,p) for m,p,_ in self.calls]
+        self.assertGreater(writes.index(('PATCH','repos/owner/manager/issues/12')),
+            writes.index(('POST','repos/owner/manager/pulls')))
