@@ -19,7 +19,7 @@ def checked_runtime(project, config, audits):
         raise ValueError("Runtime image outside audited execution profile")
     digest = project["requirements_lock_sha256"]
     if (
-        audit.get("dependencies_sha256") != digest
+        digest not in audit.get("dependency_locks_sha256", [audit.get("dependencies_sha256")])
         or runtime["bindings"].get("dependencies_sha256") != digest
     ):
         raise ValueError("Audited runtime, contract and project lock must agree")

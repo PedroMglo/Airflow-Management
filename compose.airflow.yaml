@@ -25,7 +25,7 @@ x-airflow: &airflow
       source: bundles
       target: /opt/airflow/dag_bundles
       volume: {nocopy: true}
-    - ./infrastructure/lineage/openlineage.yml:/run/openlineage/config.yml:ro,z
+    - ${AIRFLOW_STATE_DIR:-./.local}/generated/openlineage.yml:/run/openlineage/config.yml:ro,z
     - type: volume
       source: lineage-events
       target: /opt/airflow/lineage-events
@@ -145,7 +145,7 @@ services:
       - ${AIRFLOW_STATE_DIR:-./.local}/secrets/worker-result-backend:/run/airflow-secrets/worker-result-backend:ro,z
       - ${AIRFLOW_STATE_DIR:-./.local}/secrets/api-secret:/run/airflow-secrets/api-secret:ro,z
       - ${AIRFLOW_STATE_DIR:-./.local}/generated/airflow.cfg:/opt/airflow/airflow.cfg:ro,z
-      - ./infrastructure/lineage/openlineage.yml:/run/openlineage/config.yml:ro,z
+      - ${AIRFLOW_STATE_DIR:-./.local}/generated/openlineage.yml:/run/openlineage/config.yml:ro,z
       - type: volume
         source: logs
         target: /opt/airflow/logs

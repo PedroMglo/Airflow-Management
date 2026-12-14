@@ -101,3 +101,42 @@ Rollback restaura também os diretórios de configuração montados e os descrit
 anteriores. Não elimina recursos novos, volumes, dados ou versões de bundles.
 As verificações PRE continuam bloqueantes: integração de infraestrutura não
 substitui os critérios de conformidade de um novo deployment.
+
+## Consumidores sintéticos independentes
+
+`PedroMglo/de-conformance-tabular` contém uma fonte determinística, pipeline dlt
+incremental/merge e modelos/testes dbt. `PedroMglo/de-conformance-files` usa seed
+CSV e dbt, sem ativar dlt. São repositórios privados distintos, com o mesmo SHA
+portável em `air-dev` e `main`; grants e credenciais nunca são promovidos entre
+ambientes. Continuam pausados e opt-in por defeito, sem dados ou consumidores reais.
+
+Cada projeto tem um worker Celery/queue próprios, imagem por digest, Secrets
+Backend e volumes próprios. DEV pede menos capacidade que PRD. A configuração é
+administrativa; o contrato do consumidor não escolhe mounts ou credenciais do host.
+Os limites são do grupo de confiança, não uma sandbox para autores não confiáveis.
+
+O procedimento `infrastructure/postgres/provision_project.py` cria apenas bases
+novas registadas e roles limitadas, por ambiente, mantendo o servidor existente.
+Usa o mecanismo TLS/CA existente, inclui HBA estrito para as novas identidades e
+faz reload, sem restart. dlt escreve raw e raw_staging; dbt lê raw e gere as camadas
+seguintes. Nomes de volumes e roles são autorizados no manager, fora dos contratos
+de Connections. Recursos não são eliminados automaticamente.
+
+Uma imagem auditada pode reconhecer vários locks consumidores explicitamente
+registados, correspondentes aos ambientes que contém. Isto permite consumidores
+apenas dbt sem os obrigar a declarar dependências dlt. O hash do lock de cada
+consumidor continua vinculado ao seu contrato de runtime e à aprovação imutável.
+
+## Candidato de dependências sem orjson
+
+A imagem candidata herda os ambientes já instalados e auditados. O wheel dlt tem
+apenas metadata de empacotamento alterada, com versão local explícita; todos os
+621 ficheiros de biblioteca coincidem com o wheel oficial. O backend é o simplejson
+oficial. A reprodução usa `repack_dlt_simplejson.py`, o tooling hash-locked e
+`clean-runtime.Dockerfile`, sem instalação durante parsing ou tasks.
+
+A evidência `CLEAN-RUNTIME-DEPENDENCIES.json` contém hashes dos três relatórios
+pip-audit já executados, com zero vulnerabilidades Python e sem advisory ignorada.
+Não atesta auditoria do sistema operativo nem validação funcional em PRD. O
+candidato permanece bloqueado para produção até à promoção administrativa própria;
+a exceção antiga de conformidade mantém integralmente o âmbito e a validade.

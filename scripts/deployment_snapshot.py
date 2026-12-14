@@ -62,7 +62,21 @@ def capture(folder):
             if mount['Type']=='volume':
                 name=next((k for k,v in volumes.items() if v['name']==mount['Name']),None) or 'volume'+str(len(volumes)+1)
                 volumes[name]={'external':True,'name':mount['Name']};source=name
-            elif mount['Type']=='bind':source=mount['Source']
+            elif mount['Type']=='bind':
+                original=Path(mount['Source'])
+                if original.exists():source=str(original.resolve(strict=True))
+                else:
+                    # A former runner checkout may already have disappeared while
+                    # the live container still retains the mounted file inode.
+                    result=subprocess.run(['docker','exec',info['Id'],'test','-f',mount['Destination']],capture_output=True,check=False)
+                    if result.returncode:raise RuntimeError('Missing live bind directory; recover canonical state before rollout')
+                    stable=folder/'stable-inputs'/('bind'+str(len(services))+'-'+str(len(value['volumes'])))
+                    stable.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+                    subprocess.run(['docker','cp',info['Id']+':'+mount['Destination'],str(stable)],check=True,capture_output=True)
+                    stable.chmod(0o600);source=str(stable.resolve(strict=True))
+                value['volumes'].append({'type':'bind','source':source,'target':mount['Destination'],
+                    'read_only':not mount['RW'],'bind':{'create_host_path':False,'selinux':'z'}})
+                continue
             else:raise RuntimeError('Unsupported live mount type')
             value['volumes'].append(source+':'+mount['Destination']+':'+mode)
         for actual,details in info['NetworkSettings']['Networks'].items():
