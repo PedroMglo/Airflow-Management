@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "production",
+  "id": "casa_inteligente_eredes_raw",
+  "issue_number": 246,
+  "kind": "connection",
+  "project_id": "casa-inteligente",
+  "request_sha256": "15fcb6e642857ec704daa87419bc79808808f8cab3405e1aeee2e910d7407809",
+  "source": {
+    "branch": "main",
+    "commit_sha": "80d97c553f1be35034083d994c266ae859797cc7",
+    "path": "airflow/contracts/connections/casa_inteligente_eredes_raw.yml",
+    "repository": "PedroMglo/home-infrastructure"
+  }
+}

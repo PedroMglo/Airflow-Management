@@ -64,6 +64,10 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: python scripts/authorization_ci.py --check-deployment-branch "$HEAD_BRANCH" --head "$HEAD_SHA"
       - run: python scripts/catalog.py --render .local/ci/airflow.cfg
+      - name: Install pinned scanner for real Git history regression tests
+        run: |
+          validation/security/install-gitleaks.sh "$RUNNER_TEMP/bin"
+          printf '%s\n' "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - run: python -m unittest discover -s tests -p 'test_*.py' -v
       - run: ruff check scripts validation infrastructure tests
       - run: python -m compileall -q scripts validation infrastructure

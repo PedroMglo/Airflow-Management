@@ -10,8 +10,12 @@ on:
         options: [development, production]
         default: development
       commit_sha:
-        description: Optional full SHA on the selected branch for rollback
+        description: Full SHA on the selected branch for rollback or reactivation
         type: string
+      reactivate:
+        description: Request reactivation of the same disabled revision
+        type: boolean
+        default: false
   workflow_call:
   schedule:
     - cron: "17,47 * * * *"
@@ -45,6 +49,7 @@ jobs:
           COMMIT_SHA: ${{ inputs.commit_sha }}
           PROJECT_ID: ${{ inputs.project_id }}
           TARGET_ENVIRONMENT: ${{ inputs.environment }}
+          REACTIVATE_PROJECT: ${{ inputs.reactivate }}
         run: python scripts/resource_workflow.py deployment-plan
   request:
     needs: plan
@@ -87,6 +92,7 @@ jobs:
           COMMIT_SHA: ${{ inputs.commit_sha }}
           PROJECT_ID: ${{ matrix.id }}
           TARGET_ENVIRONMENT: ${{ matrix.environment }}
+          REACTIVATE_PROJECT: ${{ inputs.reactivate }}
           AIRFLOW_MANAGEMENT_ENVIRONMENT: ${{ matrix.environment }}
           RESOURCE_SOURCE_REPOSITORY: ${{ github.workspace }}/.local/incoming
         run: |

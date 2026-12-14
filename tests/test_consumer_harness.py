@@ -42,7 +42,7 @@ class ConsumerHarnessTests(unittest.TestCase):
                 self.assertEqual(reviewer["sandbox_mode"], "read-only")
                 hook = json.loads(assets[Path(".codex/hooks.json.example")])
                 self.assertEqual(hook, {"hooks": {"Stop": [{"hooks": [{"type": "command",
-                    "command": "airflow-manager validate", "timeout": 15}]}]}})
+                    "command": "airflow-manager validate >&2 && printf '{}'", "timeout": 15}]}]}})
 
     def test_opt_in_preserves_existing_and_never_activates_hooks(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -79,6 +79,26 @@ class ConsumerHarnessTests(unittest.TestCase):
             self.assertEqual(managed.read_text(), 'name = "modified"\n')
             with self.assertRaises(ValueError):
                 verify(root)
+
+    def test_update_replaces_only_the_previous_stop_example(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            defaults = self.defaults()
+            rel = Path(".codex/hooks.json.example")
+            active = root / ".codex/hooks.json"
+            old = defaults[rel].replace(b"validate >&2 && printf '{}'", b"validate")
+            propose(root, defaults | {rel: old}, apply=True)
+            active.write_bytes(old)
+            self.assertFalse(verify(root))
+            self.assertEqual(propose(root, defaults, update=True), [str(rel)])
+            self.assertEqual(propose(root, defaults, apply=True, update=True), [str(rel)])
+            self.assertEqual((root / rel).read_bytes(), defaults[rel])
+            self.assertEqual(active.read_bytes(), old)
+
+            (root / rel).write_bytes(old + b"\n")
+            with self.assertRaisesRegex(ValueError, "harness"):
+                propose(root, defaults, apply=True, update=True)
+            self.assertEqual((root / rel).read_bytes(), old + b"\n")
 
     def test_legacy_consumer_validates_without_harness_and_optional_marker(self):
         with tempfile.TemporaryDirectory() as tmp:
