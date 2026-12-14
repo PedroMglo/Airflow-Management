@@ -246,7 +246,7 @@ def overlay(projects,policy,*,target_environment=None):
     model={'services':{'dag-processor':{'environment':public_connections(projects,compose=True)},
         'api':{'volumes':[{'type':'bind','source':state+'/secrets/api-connections',
             'target':'/run/airflow-connections','read_only':True,'bind':{'create_host_path':False,'selinux':'z'}}]}},'volumes':{}}
-    volume_init=[]
+    volume_init=[];group_init_commands=[]
     if not any(p['enabled'] for p in projects):
         model['services']['worker']={'volumes':[
             {'type':'bind','source':state+'/secrets/native-connections','target':'/run/airflow-connections','read_only':True,'bind':{'create_host_path':False,'selinux':'z'}},
@@ -280,6 +280,7 @@ def overlay(projects,policy,*,target_environment=None):
             model['volumes'][key]=value
         if 'volume-init' in part['services']:
             volume_init.extend(part['services']['volume-init']['volumes'])
+            group_init_commands.extend(part['services']['volume-init']['command'])
     if volume_init:
         targets=[v['target'] for v in volume_init]
         # Paths originate from fixed validated roots or generated service names.
@@ -287,5 +288,8 @@ def overlay(projects,policy,*,target_environment=None):
         commands=['mkdir -p '+p for p in targets if p.startswith('/opt/airflow/')]
         commands.extend(['chown 1000:0 /data /logs /bundles /lineage-events '+' '.join(unique),
                          'chmod 0770 /data /logs /bundles /lineage-events '+' '.join(unique)])
+        # Retain validated per-group initialization after the common defaults:
+        # private directories must finish at 0700, not be widened back to 0770.
+        commands.extend(group_init_commands)
         model['services']['volume-init']={'volumes':list(unique.values()),'command':[' && '.join(commands)]}
     return copy.deepcopy(model)
