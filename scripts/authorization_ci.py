@@ -6,6 +6,7 @@ Only reviewed-main code runs here; consumer code is never downloaded/executed.
 import base64
 import json
 import re
+import time
 
 from authorization_batch import data_only, read_records
 from deployments import project_binding, validate_manifest
@@ -43,6 +44,15 @@ def deployment_data_only(pr,files,repo,api):
     return True
 
 
+def admitted(pr,comparison,repo):
+    try:
+        files=comparison['files']
+        if pr['head']['ref'].startswith('deployment/'):
+            return deployment_data_only(pr,files,repo,gh)
+        return data_only(pr,files,read_records(repo,files,gh),repo)
+    except (ValueError,TypeError,KeyError):return False
+
+
 def reconcile():
     repo=authority()['repository'];prefix=f'repos/{repo}'
     branch=gh('GET',prefix+'/branches/main')
@@ -54,26 +64,37 @@ def reconcile():
         head=pr['head']['sha']
         # Compare immutable Git objects, never a mutable PR files response.
         comparison=gh('GET',prefix+'/compare/'+main+'...'+head)
-        files=comparison['files']
-        if pr['head']['ref'].startswith('deployment/'):
-            if not deployment_data_only(pr,files,repo,gh):continue
-        else:
-            try:values=read_records(repo,files,gh)
-            except (ValueError,KeyError):continue
-            if not data_only(pr,files,values,repo):continue
+        if not admitted(pr,comparison,repo):continue
         if comparison['merge_base_commit']['sha']!=main:
             gh('PUT',prefix+f"/pulls/{pr['number']}/update-branch",{'expected_head_sha':head})
             results.append({'pull_request':pr['number'],'status':'BRANCH_UPDATE_REQUESTED'})
-            continue
-        runs=gh('GET',prefix+'/actions/workflows/validate.yml/runs?event=pull_request&head_sha='+head)['workflow_runs']
+            # update-branch is asynchronous. GITHUB_TOKEN writes may suppress
+            # follow-up events; do not wait for a scheduled reconciliation.
+            for attempt in range(5):
+                candidate=gh('GET',prefix+f"/pulls/{pr['number']}")
+                if candidate['head']['sha']!=head:
+                    pr=candidate;head=pr['head']['sha'];break
+                if attempt<4:time.sleep(1)
+            else:continue
+            comparison=gh('GET',prefix+'/compare/'+main+'...'+head)
+            current=gh('GET',prefix+'/branches/main')
+            if (not current.get('protected') or current['commit']['sha']!=main
+                or comparison['merge_base_commit']['sha']!=main or not admitted(pr,comparison,repo)):continue
+        runs=gh('GET',prefix+'/actions/workflows/validate.yml/runs?head_sha='+head)['workflow_runs']
+        runs=[run for run in runs if run['head_sha']==head and run['path']=='.github/workflows/validate.yml']
         for run in runs:
-            if (run['head_sha']==head and run['conclusion']=='action_required'
-                and run['actor']['login']=='github-actions[bot]'
-                and run['path']=='.github/workflows/validate.yml'):
+            if (run.get('event')=='pull_request' and run['conclusion']=='action_required'
+                and run['actor']['login']=='github-actions[bot]'):
                 # The diff contains bounded, schema-checked JSON records. The
                 # immutable workflow/code is inherited from protected main.
                 gh('POST',prefix+f"/actions/runs/{run['id']}/approve")
                 results.append({'pull_request':pr['number'],'run_id':run['id'],'status':'DATA_ONLY_CI_APPROVED'})
+        if not runs:
+            # Dispatch is an official exception to GITHUB_TOKEN event
+            # suppression. Reuse the existing CI lane; no reviews or grants.
+            gh('POST',prefix+'/actions/workflows/validate.yml/dispatches',
+                {'ref':pr['head']['ref'],'inputs':{'mode':'validate','base_sha':main}})
+            results.append({'pull_request':pr['number'],'head':head,'status':'DATA_ONLY_CI_DISPATCHED'})
     return results
 
 

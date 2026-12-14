@@ -26,9 +26,12 @@ jobs:
         github.event.workflow_run.event == 'push' &&
         github.event.workflow_run.conclusion == 'success'))
     concurrency:
-      group: airflow-deployment-${{ matrix.target }}
+      # Separate pending work so a health/resource cron cannot replace the
+      # pending deployment. The existing per-environment fcntl lock still
+      # serializes mutations across these workflows on the administrative host.
+      group: airflow-reconciliation-${{ matrix.target }}
       cancel-in-progress: false
-      queue: max
+      queue: single
     environment: ${{ matrix.target == 'prd' && 'production' || 'development' }}
     runs-on: [airflow-production]
     timeout-minutes: 10

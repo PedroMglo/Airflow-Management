@@ -37,6 +37,14 @@ aprova o pedido, não faz merge e não concede recursos. Os jobs locais de
 deployment/reconciliação usam exclusivamente a
 main revista e rejeitam snapshots desatualizados ou sem o CI nativo correspondente.
 
+A atualização de uma branch por GITHUB_TOKEN pode não emitir outro evento de
+Actions. O manager aguarda brevemente a conclusão da atualização assíncrona,
+revalida o novo head e a main protegida e usa `workflow_dispatch` quando ainda
+não existe CI para esse head. Reutiliza a mesma lane e os mesmos checks; não
+volta a executar um CI que já está em curso, passou ou falhou. Se o head não
+avançar ou aparecer código adicional, não admite o CI. O agendamento existente
+permite retomar uma atualização que demore além desta observação limitada.
+
 Este é um modelo de autores administrativos e de DAGs de confiança. Labels de
 runner, RBAC, Connections, Pools e Cluster Policies não são uma sandbox. Não se
 autoriza execução de autores arbitrários não confiáveis no host ou nos workers.
