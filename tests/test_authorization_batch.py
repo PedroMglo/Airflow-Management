@@ -1,0 +1,160 @@
+"""Rolling PR safety: multi-record scope, evolving requests and no silent grants."""
+import base64
+import copy
+import json
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path[:0]=[str(Path(__file__).resolve().parents[1]/'scripts')]
+from authorization_batch import data_only, marker, read_records
+from open_authorization_pr import batch_body, pending_requests, preserve_decisions
+
+
+def record(identity='example_raw',digest='a'):
+    return {'project_id':'example','kind':'connection','id':identity,'request_sha256':digest*64,'decision':'approve'}
+
+
+def pr():
+    return {'state':'open','user':{'login':'github-actions[bot]'},'body':marker('example'),
+        'base':{'ref':'main','repo':{'full_name':'owner/manager'}},
+        'head':{'ref':'resource-authorization/example/pending','repo':{'full_name':'owner/manager'}}}
+
+
+def files(values):
+    return [{'filename':f"policies/approvals/{v['project_id']}/{v['kind']}/{v['id']}/{v['request_sha256']}.json",'status':'added'} for v in values]
+
+
+class BatchTests(unittest.TestCase):
+    @patch('validation.approval.validate_record',return_value=[])
+    def test_many_records_one_project_and_bot_only(self,validate):
+        values=[record(),record('example_dbt','b')]
+        self.assertTrue(data_only(pr(),files(values),values,'owner/manager'))
+        mixed=copy.deepcopy(values);mixed[1]['project_id']='other'
+        self.assertFalse(data_only(pr(),files(mixed),mixed,'owner/manager'))
+        changed=pr();changed['head']['ref']='feature/arbitrary'
+        self.assertFalse(data_only(changed,files(values),values,'owner/manager'))
+        self.assertFalse(data_only(pr(),files(values)+[{'filename':'scripts/run.py'}],values,'owner/manager'))
+        validate.return_value=['invalid']
+        self.assertFalse(data_only(pr(),files(values),values,'owner/manager'))
+
+    def test_oversized_or_executable_diff_is_never_read(self):
+        for f in [[{'filename':'scripts/run.py','status':'added'}],files([record()])*201]:
+            calls=[]
+            with self.assertRaises(ValueError):read_records('owner/manager',f,lambda *a,calls=calls:calls.append(a))
+            self.assertFalse(calls)
+
+    def test_blob_identity_checked(self):
+        value=record();f=files([value]);f[0]['sha']='f'*40
+        api=lambda *args:{'size':200,'content':base64.b64encode(json.dumps(value).encode()).decode()}
+        self.assertEqual(read_records('owner/manager',f,api),[value])
+        f[0]['filename']=f[0]['filename'].replace('example_raw','other')
+        with self.assertRaisesRegex(ValueError,'path mismatch'):read_records('owner/manager',f,api)
+
+    def test_periodic_discovery_preserves_explicit_rejection(self):
+        entries=[{'item':record(),'decision':'approve'}]
+        self.assertEqual(preserve_decisions(entries,[record()|{'decision':'reject'}])[0]['decision'],'reject')
+        self.assertEqual(preserve_decisions([{'item':record(digest='b'),'decision':'approve'}],
+            [record()|{'decision':'reject'}])[0]['decision'],'approve')
+
+    @patch('open_authorization_pr.project',return_value={'id':'example'})
+    @patch('open_authorization_pr.authority',return_value={'repository':'owner/manager'})
+    @patch('open_authorization_pr.pages')
+    @patch('open_authorization_pr.marker_item',side_effect=lambda i:i['item'])
+    @patch('open_authorization_pr.decode_issue',side_effect=lambda i:i['item'])
+    @patch('open_authorization_pr.current_request',side_effect=lambda i,p:i['id']!='superseded')
+    @patch('open_authorization_pr.approved_decision',side_effect=lambda i:{'decision':'approve'} if i['id']=='approved' else None)
+    def test_current_pending_only_and_duplicates_coalesced(self,approved,current,decode,read,pages,authority,project):
+        def issue(number,identity,digest='a'):
+            return {'number':number,'body':'<!-- airflow-resource-v1 anything','item':record(identity,digest)}
+        pages.return_value=[issue(4,'new'),issue(5,'new'),issue(6,'approved'),issue(7,'superseded')]
+        self.assertEqual([e['issue'] for e in pending_requests('example')],[4])
+        pages.return_value=[issue(4,'new'),issue(5,'new','b')]
+        with self.assertRaisesRegex(ValueError,'Conflicting'):pending_requests('example')
+
+    def test_summary_links_do_not_close_resource_issues_on_merge(self):
+        item=record()|{'repository':'owner/consumer','branch':'airflow','commit':'b'*40,
+            'path':'airflow/contracts/connections/example_raw.yml','bindings':{},
+            'request':{'connection':{'password':None},'request':{'required_by':['example.monitoring.health']}}}
+        body=batch_body('example',[{'issue':12,'item':item,'decision':'approve'}],'dev')
+        self.assertIn('| #12 |',body)
+        self.assertNotIn('Closes #',body)
+        self.assertIn('password: null',body)
+        self.assertIn('example.monitoring.health',body)
+
+
+if __name__=='__main__':unittest.main()
+
+class PublishBatchTests(unittest.TestCase):
+    def setUp(self):
+        self.item=record()|{'repository':'owner/consumer','branch':'airflow','commit':'b'*40,
+            'path':'airflow/contracts/connections/example_raw.yml','bindings':{},
+            'request':{'connection':{'password':None},'request':{'required_by':['example.monitoring.health']}}}
+        self.entries=[{'item':self.item,'issue':12,'decision':'approve'}]
+        self.calls=[];self.old=pr()|{'number':22,'html_url':'https://example/22'}
+        self.old['head']['sha']='c'*40
+        self.same_tree=False;self.verified=True;self.fresh=True
+        self.patches=[patch('open_authorization_pr.pending_requests',side_effect=lambda *a:copy.deepcopy(self.entries)),
+            patch('open_authorization_pr.authority',return_value={'repository':'owner/manager'}),
+            patch('open_authorization_pr.project',return_value={'environment':'dev'}),
+            patch('open_authorization_pr.require_current_main',return_value='a'*40),
+            patch('open_authorization_pr.gh',side_effect=self.api),
+            patch.dict('os.environ',{'GITHUB_ACTIONS':'true'})]
+        for p in self.patches:p.start();self.addCleanup(p.stop)
+
+    def api(self,method,path,payload=None):
+        self.calls.append((method,path,payload))
+        if method=='GET':
+            if '/compare/' in path:return {'files':files([record()]),'merge_base_commit':{'sha':'a'*40}}
+            if path.endswith('/git/commits/'+'c'*40):return {'tree':{'sha':'new-tree' if self.same_tree else 'old-tree'}}
+            if '/git/commits/' in path:return {'tree':{'sha':'base-tree'}}
+            if '/git/matching-refs/' in path:return []
+            if '/pulls/22' in path:return {'head':{'sha':'c'*40 if self.fresh else 'd'*40}}
+        if path.endswith('/git/blobs'):return {'sha':'blob'}
+        if path.endswith('/git/trees'):return {'sha':'new-tree'}
+        if path.endswith('/git/commits'):return {'sha':'e'*40,'verification':{'verified':self.verified}}
+        if path.endswith(('/pulls','/pulls/22')):return {'number':22,'html_url':'https://example/22'}
+        return {}
+
+    def run_batch(self,existing=False):
+        from open_authorization_pr import open_batch_pr
+        with patch('open_authorization_pr.pages',return_value=[self.old] if existing else []),\
+            patch('open_authorization_pr.read_records',return_value=[record()]),\
+            patch('open_authorization_pr.data_only',return_value=True):
+            return open_batch_pr('example')
+
+    def test_create_once_dispatch_once_no_merge_or_provision(self):
+        self.entries.append({'item':self.item|{'id':'example_dbt','request_sha256':'b'*64},'issue':13,'decision':'approve'})
+        result=self.run_batch()
+        self.assertEqual(result['pending_issues'],[12,13])
+        self.assertEqual(sum(m=='POST' and p.endswith('/pulls') for m,p,_ in self.calls),1)
+        self.assertEqual(sum('/dispatches' in p for _,p,_ in self.calls),1)
+        self.assertFalse(any('/merge' in p or '/actions/runs/' in p for _,p,_ in self.calls))
+
+    def test_identical_discovery_does_not_dispatch_or_commit(self):
+        self.same_tree=True
+        self.assertEqual(self.run_batch(existing=True)['status'],'UNCHANGED_PR')
+        self.assertFalse(any(m=='PATCH' or p.endswith('/git/commits') or '/dispatches' in p for m,p,_ in self.calls))
+
+    def test_update_preserves_history_no_force_push(self):
+        self.assertEqual(self.run_batch(existing=True)['status'],'UPDATED_PR')
+        commit=next(b for m,p,b in self.calls if m=='POST' and p.endswith('/git/commits'))
+        self.assertEqual(commit['parents'],['c'*40])
+        update=next(b for m,p,b in self.calls if m=='PATCH' and '/git/refs/' in p)
+        self.assertIs(update['force'],False)
+
+    def test_unverified_commit_or_concurrent_head_never_updates_branch(self):
+        for verified,fresh in [(False,True),(True,False)]:
+            self.verified=verified;self.fresh=fresh;self.calls=[]
+            with self.assertRaises(RuntimeError):self.run_batch(existing=True)
+            self.assertFalse(any(m=='PATCH' for m,_,_ in self.calls))
+
+    def test_hundred_requests_fit_with_all_hashes_and_issue_links(self):
+        entries=[{'item':self.item|{'id':'example_'+str(n),'request_sha256':format(n,'064x'),
+            'request':self.item['request']|{'description':'x'*1500}},'issue':n,'decision':'approve'} for n in range(1,101)]
+        body=batch_body('example',entries,'dev')
+        self.assertLess(len(body.encode()),60000)
+        for e in entries:
+            self.assertIn(f"| #{e['issue']} |",body)
+            self.assertIn(e['item']['request_sha256'],body)

@@ -55,7 +55,7 @@ pela UI e não são guardadas na base de metadados.
    dependências e secrets, sem executar código consumidor.
 2. Cria ou reutiliza o issue canónico. O corpo visível contém o contrato uma
    única vez. Metadados de integridade e proveniência acompanham o pedido.
-3. Prepara automaticamente um PR de autorização, com referência ao issue,
+3. Prepara ou atualiza automaticamente um PR de autorização por projeto, com referência às issues,
    configuração pedida, artefactos resolvidos, diferenças e riscos. O PR tem
    validação curta de dados, source/hash e âmbito; não recompila DAGs/runtimes.
 4. A aprovação efetiva é o **merge por administrador autorizado em main
@@ -112,8 +112,8 @@ Os jobs administrativos de origem usam fetch completo e não executam o código.
 O GitHub também pode exigir autorização para executar CI de PRs criados pelo
 bot. O job `managed-authorization-ci` usa exclusivamente código de main e a
 credencial já autorizada no keyring local, sem a exportar. Só autoriza esse CI
-quando o PR pertence ao bot do manager, ao mesmo repositório, e altera um único
-registo JSON limitado e válido. Compara SHAs imutáveis e exige código herdado
+quando o PR pertence ao bot do manager, ao mesmo repositório, e altera apenas
+registos JSON limitados e válidos. Compara SHAs imutáveis e exige código herdado
 da main protegida; se necessário pede primeiro a atualização nativa da branch.
 Nunca aprova recursos, deixa reviews ou faz merge. PRs com código ou origem
 externa não são admitidos por este mecanismo.
@@ -162,3 +162,5 @@ Uma migração visual conserva contrato, SHA de origem, path, bindings, hash e
 aprovações. Não cria/substitui/fecha pedidos nem altera labels, milestone,
 comentários ou hierarquia. Contratos divergentes são recusados; alterações
 semânticas continuam a exigir o lifecycle de autorização existente.
+
+O fluxo atual agrupa pedidos por projeto num PR cumulativo, com atualização automática da branch e CI curto. Ver [aprovações agrupadas](BATCHED-RESOURCE-APPROVALS.md).

@@ -1,7 +1,6 @@
-"""Open a narrow authorization PR using GitHub's verified App commit API.
+"""Reconcile a rolling, signed, data-only approval PR per consumer project.
 
-No local unsigned commits, custom signing identity, automatic merge, consumer
-execution or direct provisioning. Existing approvals and open PRs are reused.
+The PR proposes immutable grants, never merges, provisions or executes consumers.
 """
 import argparse
 import json
@@ -10,8 +9,22 @@ import subprocess
 from pathlib import Path
 
 from approval_registry import approved_decision, proposal, record_path
+from authorization_batch import batch_project, data_only, marker, read_records
 from request_presentation import yaml_block
-from resource_requests import authority, decode_issue, gh, pages, project, risk_notes
+from resource_requests import (
+    LEGACY_MARKER,
+    MARKER,
+    authority,
+    decode_issue,
+    envelope,
+    fetch_request,
+    gh,
+    marker_item,
+    pages,
+    project,
+    risk_notes,
+    source,
+)
 
 
 def require_current_main(repo):
@@ -27,8 +40,6 @@ def close_redundant_prs(repo,marker):
     closed=[]
     for pr in pages(f'repos/{repo}/pulls?state=open'):
         if marker not in (pr.get('body') or ''):continue
-        # Already-authorized identical request + no remaining diff. Never close
-        # another scope, a changed decision or a PR with outstanding changes.
         if gh('GET',f"repos/{repo}/pulls/{pr['number']}/files?per_page=1"):continue
         gh('POST',f"repos/{repo}/issues/{pr['number']}/comments",{'body':
             'Pedido já autorizado na main protegida e sem diferenças pendentes. PR redundante encerrado automaticamente; a autorização e o histórico mantêm-se.'})
@@ -37,69 +48,189 @@ def close_redundant_prs(repo,marker):
     return closed
 
 
-def open_pr(issue_number,*,dry_run=False,decision='approve'):
-    repo=authority()['repository']
-    issue=gh('GET',f'repos/{repo}/issues/{issue_number}')
-    item=decode_issue(issue)
-    migrated=Path(__file__).resolve().parents[1]/'policies/legacy-approvals.json'
-    legacy=json.loads(migrated.read_text()).get('approvals',{}).get(item['request_sha256']) if migrated.exists() else None
-    if item['kind']=='security_exception' and legacy and legacy.get('migration_only') and decision=='approve':
-        return {'status':'MIGRATED_AUTHORIZATION_PENDING_VERIFICATION','issue':issue_number}
-    marker='<!-- resource-authorization '+item['project_id']+':'+item['kind']+':'+item['id']+':'+item['request_sha256']+':'+decision+' -->'
-    existing=approved_decision(item)
-    if existing and existing['decision']==decision:
-        closed=close_redundant_prs(repo,marker) if not dry_run and os.environ.get('GITHUB_ACTIONS')=='true' else []
-        return {'status':'ALREADY_AUTHORIZED','pull_request':existing.get('pull_request'),'redundant_prs_closed':closed}
-    if existing and existing['decision']=='reject' and decision=='approve':
-        return {'status':'REJECTED','pull_request':existing.get('pull_request')}
-    record=proposal(item,issue_number,project(item['project_id'])['environment'],decision)
-    path=record_path(item)
-    for pr in pages(f'repos/{repo}/pulls?state=open'):
-        if marker in (pr.get('body') or ''):
-            return {'status':'EXISTING_PR','number':pr['number'],'url':pr['html_url']}
-    body=(marker+'\n\nRelated request #'+str(issue_number)+'\n\n'
-        'This PR authorizes only this immutable resource request. It does not deploy or approve consumer code. '
-        'Provisioning runs only after administrator merge and native validation; the issue closes after success.\n\n'
-        f"Project: `{item['project_id']}` · Environment: `{record['environment']}`\n\n"
-        f"Source: `{item['repository']}` at `{item['commit']}` / `{item['path']}`\n\n"
-        +yaml_block(item['request'])+'\n'
-        'Resolved artifacts:\n```json\n'+json.dumps(item['bindings'],sort_keys=True,indent=2)+'\n```\n\n'
-        'Controls and limitations: '+risk_notes(item)+'\n\n'
-        'Validation lane: authorization schema, immutable source/hash and administrative scope only. '
-        'Full DAG/runtime/deployment CI is separate. No automatic merge.\n')
-    if dry_run:return {'path':path,'record':record,'body':body}
-    if os.environ.get('GITHUB_ACTIONS')!='true':
-        raise ValueError('Automatic authorization PRs must use the scoped GitHub Actions App token; use --dry-run locally')
+def current_request(item,p):
+    """Only the currently declared contract is proposed; old issues keep history."""
+    if item['kind']=='security_exception':
+        commit=subprocess.check_output(['git','rev-parse','origin/main'],text=True).strip()
+    else:commit=source(p,['rev-parse','origin/'+p['branch']]).strip()
+    paths=[item['path']]
+    if item['kind']=='connection':
+        paths.append(item['path'].replace('airflow/connections/','airflow/contracts/connections/')
+            if item['path'].startswith('airflow/connections/') else item['path'].replace('airflow/contracts/connections/','airflow/connections/'))
+    for path in paths:
+        try:
+            value=fetch_request(p,commit,path)
+            current=envelope(p,commit,path,value)
+        except (ValueError,subprocess.CalledProcessError):continue
+        if current['request_sha256']==item['request_sha256']:return True
+    return False
+
+
+def pending_requests(project_id,issue_number=None,decision='approve'):
+    repo=authority()['repository'];p=project(project_id);found={}
+    for issue in pages(f'repos/{repo}/issues?state=open'):
+        if 'pull_request' in issue or not (issue.get('body') or '').startswith((MARKER,LEGACY_MARKER)):continue
+        descriptor=marker_item(issue)
+        if descriptor['project_id']!=project_id:continue
+        item=decode_issue(issue)
+        if not current_request(item,p):continue
+        existing=approved_decision(item)
+        if existing:continue  # Approved-but-unprovisioned is not a new approval.
+        migrated=Path(__file__).resolve().parents[1]/'policies/legacy-approvals.json'
+        legacy=json.loads(migrated.read_text()).get('approvals',{}).get(item['request_sha256']) if migrated.exists() else None
+        if item['kind']=='security_exception' and legacy and legacy.get('migration_only'):continue
+        key=(item['kind'],item['id'])
+        if key in found and found[key]['item']['request_sha256']!=item['request_sha256']:
+            raise ValueError('Conflicting current requests; refuse ambiguous batch')
+        if key not in found or issue['number']<found[key]['issue']:
+            found[key]={'item':item,'issue':issue['number'],'decision':'approve'}
+    if issue_number:
+        issue=gh('GET',f'repos/{repo}/issues/{issue_number}');item=decode_issue(issue)
+        if item['project_id']!=project_id:raise ValueError('Wrong project for approval batch')
+        existing=approved_decision(item)
+        if not existing or existing['decision']!=decision:
+            if decision=='approve' and existing and existing['decision']=='reject':
+                raise ValueError('Explicitly rejected request cannot be auto-approved')
+            if decision=='approve' and not current_request(item,p):raise ValueError('Superseded request cannot enter approval batch')
+            found[(item['kind'],item['id'])]={'item':item,'issue':issue_number,'decision':decision}
+    if len(found)>200:raise ValueError('Approval batch exceeds 200 requests; split project scope explicitly')
+    return [found[key] for key in sorted(found)]
+
+
+def batch_body(project_id,entries,environment):
+    text=(marker(project_id)+'\n\n'
+        f'## Aprovações pendentes — {project_id}\n\n'
+        f'Projeto: `{project_id}` · Ambiente: `{environment}`\n\n'
+        'Este PR reúne pedidos do mesmo projeto. O merge por administrador autorizado aprova apenas '
+        'os hashes e decisões abaixo; não aprova código nem faz deployment do consumidor. '
+        'As issues fecham individualmente após provisionamento e validação efetivos.\n\n'
+        'Novos pedidos e atualizações da main são reconciliados nesta branch. '
+        'Qualquer alteração exige novos checks e invalida reviews anteriores conforme a proteção da main. '
+        'Para excluir um pedido, comente `/reject HASH` na respetiva issue: o próximo conteúdo do PR terá a decisão reject.\n\n'
+        '| Issue | Tipo | Recurso | Decisão | Hash |\n|---|---|---|---|---|\n')
+    for entry in entries:
+        i=entry['item']
+        text+=f"| #{entry['issue']} | {i['kind']} | {i['id']} | {entry['decision']} | `{i['request_sha256']}` |\n"
+    for entry in entries:
+        i=entry['item']
+        detail=(f"\n<details><summary>#{entry['issue']} — {i['kind']} / {i['id']}</summary>\n\n"
+            f"Origem: `{i['repository']}` · branch `{i['branch']}` · commit `{i['commit']}` · `{i['path']}`\n\n"
+            +'DAGs dependentes: '+', '.join('`'+d+'`' for d in i['request']['request']['required_by'])+'\n\n'
+            +yaml_block(i['request'])+'\nArtefactos resolvidos:\n```json\n'+json.dumps(i['bindings'],sort_keys=True,indent=2)+'\n```\n\n'
+            +'Diferenças face ao autorizado:\n```json\n'+json.dumps(i.get('differences',{}),sort_keys=True,indent=2)+'\n```\n\n'
+            +'Riscos e controlos: '+risk_notes(i)+'\n\n</details>\n')
+        if len((text+detail).encode())<35000:text+=detail
+        else:
+            text+=f"\nPedido #{entry['issue']}: contrato completo na issue, hash na tabela e proveniência imutável no ficheiro de autorização deste PR.\n"
+    return text+'\nCI reduzido: schema, origem imutável, hash e âmbito administrativo. Sem execução de DAGs ou builds de runtime. Sem merge automático.\n'
+
+
+def preserve_decisions(entries,values):
+    # A periodic discovery must not turn a pending explicit rejection into approval.
+    prior={v['request_sha256']:v for v in values}
+    for entry in entries:
+        previous=prior.get(entry['item']['request_sha256'])
+        if previous and previous['decision']=='reject':entry['decision']='reject'
+    return entries
+
+
+def retain_revocations(entries,values):
+    present={e['item']['request_sha256'] for e in entries}
+    for value in values:
+        if value['decision']!='reject' or value['request_sha256'] in present:continue
+        issue=gh('GET',f"repos/{authority()['repository']}/issues/{value['issue_number']}")
+        item=decode_issue(issue)
+        if proposal(item,value['issue_number'],value['environment'],'reject')!=value:
+            raise ValueError('Pending revocation provenance changed')
+        existing=approved_decision(item)
+        if not existing or existing['decision']!='reject':
+            entries.append({'item':item,'issue':value['issue_number'],'decision':'reject'})
+    return entries
+
+
+def open_batch_pr(project_id,*,issue_number=None,dry_run=False,decision='approve'):
+    repo=authority()['repository'];prefix=f'repos/{repo}';p=project(project_id)
+    entries=pending_requests(project_id,issue_number,decision)
+    pulls=list(pages(prefix+'/pulls?state=open'))
+    existing=[v for v in pulls if batch_project(v.get('body'))==project_id]
+    if len(existing)>1:raise ValueError('Multiple approval batches for same project; refuse mutation')
+    pr=existing[0] if existing else None
     base=require_current_main(repo)
-    tree=gh('GET',f'repos/{repo}/git/commits/{base}')['tree']['sha']
-    content=json.dumps(record,sort_keys=True,indent=2)+'\n'
-    blob=gh('POST',f'repos/{repo}/git/blobs',{'content':content,'encoding':'utf-8'})['sha']
-    tree=gh('POST',f'repos/{repo}/git/trees',{'base_tree':tree,'tree':[{'path':path,'mode':'100644','type':'blob','sha':blob}]})['sha']
-    # No custom author, committer or signature: GitHub verifies App-authenticated bot commits.
-    commit=gh('POST',f'repos/{repo}/git/commits',{'message':decision+' '+item['kind']+' '+item['id'],
-        'tree':tree,'parents':[base]})
-    if not commit.get('verification',{}).get('verified'):
-        raise RuntimeError('GitHub did not verify the App commit; no branch or PR published')
-    branch='resource-authorization/'+item['project_id']+'/'+item['kind']+'/'+decision+'/'+item['request_sha256'][:12]+'-'+base[:8]
-    refs=gh('GET',f'repos/{repo}/git/matching-refs/heads/{branch}')
-    if refs:
-        existing_commit=gh('GET',f"repos/{repo}/git/commits/{refs[0]['object']['sha']}")
-        if existing_commit['tree']['sha']!=tree:
-            raise ValueError('Authorization branch already exists with different content; do not overwrite')
-    else:gh('POST',f'repos/{repo}/git/refs',{'ref':'refs/heads/'+branch,'sha':commit['sha']})
-    result=gh('POST',f'repos/{repo}/pulls',{'title':decision.title()+' '+item['kind']+' / '+item['id'],
-        'body':body,'head':branch,'base':'main','maintainer_can_modify':False})
-    # App-created PR events may be suppressed or await workflow approval.
-    # Explicit native dispatch runs only the data-only fast validation lane.
-    gh('POST',f'repos/{repo}/actions/workflows/validate.yml/dispatches',
-        {'ref':branch,'inputs':{'mode':'authorization','base_sha':base}})
-    return {'status':'OPENED_PR','number':result['number'],'url':result['html_url']}
+    previous=[]
+    if pr:
+        comparison=gh('GET',prefix+'/compare/'+base+'...'+pr['head']['sha'])
+        files=comparison['files']
+        if files:
+            previous=read_records(repo,files,gh)
+            if not data_only(pr,files,previous,repo):raise ValueError('Batch contains untrusted changes; refuse overwrite')
+        elif pr['user']['login']!='github-actions[bot]':raise ValueError('Untrusted empty approval batch')
+        entries=retain_revocations(preserve_decisions(entries,previous),previous)
+        # An explicit new decision may supersede an earlier pending decision.
+        if issue_number:
+            for e in entries:
+                if e['issue']==issue_number:e['decision']=decision
+    if not entries:
+        return {'status':'NO_PENDING_REQUESTS','project_id':project_id}
+    records={record_path(e['item']):proposal(e['item'],e['issue'],p['environment'],e['decision']) for e in entries}
+    body=batch_body(project_id,entries,p['environment'])
+    if len(body.encode())>60000:raise ValueError('Batch too large for safe GitHub PR presentation; reduce request scope')
+    if dry_run:return {'records':records,'body':body,'pending_issues':[e['issue'] for e in entries]}
+    if os.environ.get('GITHUB_ACTIONS')!='true':
+        raise ValueError('Automatic authorization PRs require the scoped GitHub Actions App token')
+    base_tree=gh('GET',prefix+'/git/commits/'+base)['tree']['sha']
+    changes=[]
+    for path,record in sorted(records.items()):
+        blob=gh('POST',prefix+'/git/blobs',{'content':json.dumps(record,sort_keys=True,indent=2)+'\n','encoding':'utf-8'})['sha']
+        changes.append({'path':path,'mode':'100644','type':'blob','sha':blob})
+    tree=gh('POST',prefix+'/git/trees',{'base_tree':base_tree,'tree':changes})['sha']
+    parents=[base]
+    if pr:
+        old=pr['head']['sha'];old_commit=gh('GET',prefix+'/git/commits/'+old)
+        if old_commit['tree']['sha']==tree and comparison['merge_base_commit']['sha']==base:
+            return {'status':'UNCHANGED_PR','number':pr['number'],'url':pr['html_url']}
+        parents=[old] if comparison['merge_base_commit']['sha']==base else [old,base]
+    # Verified App commit; fast-forward preserves the old review/history, no force push.
+    commit=gh('POST',prefix+'/git/commits',{'message':'Reconciliar aprovações pendentes: '+project_id,'tree':tree,'parents':parents})
+    if not commit.get('verification',{}).get('verified'):raise RuntimeError('Unverified App commit; no branch updated')
+    if require_current_main(repo)!=base:raise RuntimeError('Main changed; retry without updating approval branch')
+    branch='resource-authorization/'+project_id+'/pending'
+    if pr:
+        if gh('GET',prefix+'/pulls/'+str(pr['number']))['head']['sha']!=old:raise RuntimeError('Approval head changed; retry')
+        gh('PATCH',prefix+'/git/refs/heads/'+branch,{'sha':commit['sha'],'force':False})
+        result=gh('PATCH',prefix+'/pulls/'+str(pr['number']),{'body':body,'title':'Aprovações pendentes — '+project_id})
+    else:
+        refs=gh('GET',prefix+'/git/matching-refs/heads/'+branch)
+        refs=[r for r in refs if r['ref']=='refs/heads/'+branch]
+        if refs:
+            ancestor=gh('GET',prefix+'/compare/'+refs[0]['object']['sha']+'...'+base)
+            if ancestor['merge_base_commit']['sha']!=refs[0]['object']['sha']:
+                raise ValueError('Unmerged orphan approval branch; refuse overwrite')
+            gh('PATCH',prefix+'/git/refs/heads/'+branch,{'sha':commit['sha'],'force':False})
+        else:gh('POST',prefix+'/git/refs',{'ref':'refs/heads/'+branch,'sha':commit['sha']})
+        result=gh('POST',prefix+'/pulls',{'title':'Aprovações pendentes — '+project_id,'body':body,'head':branch,'base':'main','maintainer_can_modify':False})
+    gh('POST',prefix+'/actions/workflows/validate.yml/dispatches',{'ref':branch,'inputs':{'mode':'authorization','base_sha':base}})
+    migrated=[]
+    for legacy in pulls:
+        if not (legacy.get('body') or '').startswith('<!-- resource-authorization '):continue
+        files=list(pages(prefix+f"/pulls/{legacy['number']}/files"))
+        try:values=read_records(repo,files,gh)
+        except (ValueError,KeyError):continue
+        if not data_only(legacy,files,values,repo):continue
+        # Close only after equivalent immutable decisions are in the new PR.
+        if not all(records.get(f['filename'])==v for f,v in zip(files,values)):continue
+        gh('POST',prefix+f"/issues/{legacy['number']}/comments",{'body':f"Pedido preservado no PR agrupado #{result['number']}. Este PR individual foi substituído; nenhuma autorização foi concedida e a issue continua ligada ao pedido original."})
+        gh('PATCH',prefix+f"/pulls/{legacy['number']}",{'state':'closed'})
+        migrated.append(legacy['number'])
+    return {'status':'UPDATED_PR' if pr else 'OPENED_PR','number':result['number'],'url':result['html_url'],
+        'pending_issues':[e['issue'] for e in entries],'legacy_prs_replaced':migrated}
+
+
+def open_pr(issue_number,*,dry_run=False,decision='approve'):
+    issue=gh('GET',f"repos/{authority()['repository']}/issues/{issue_number}")
+    return open_batch_pr(marker_item(issue)['project_id'],issue_number=issue_number,dry_run=dry_run,decision=decision)
 
 
 if __name__=='__main__':
-    parser=argparse.ArgumentParser()
-    parser.add_argument('--issue',type=int,required=True)
-    parser.add_argument('--dry-run',action='store_true')
-    parser.add_argument('--decision',choices=['approve','reject'],default='approve')
-    args=parser.parse_args()
-    print(json.dumps(open_pr(args.issue,dry_run=args.dry_run,decision=args.decision),indent=2))
+    parser=argparse.ArgumentParser();parser.add_argument('--issue',type=int,required=True)
+    parser.add_argument('--dry-run',action='store_true');parser.add_argument('--decision',choices=['approve','reject'],default='approve')
+    args=parser.parse_args();print(json.dumps(open_pr(args.issue,dry_run=args.dry_run,decision=args.decision),indent=2))

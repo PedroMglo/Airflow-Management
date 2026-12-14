@@ -221,15 +221,11 @@ class PresentationTests(unittest.TestCase):
         self.assertEqual(decode_issue(payload),item|{'display_version':DISPLAY_VERSION})
 
     def test_authorization_pr_uses_same_safe_renderer_without_granting(self):
-        from open_authorization_pr import open_pr
+        from open_authorization_pr import batch_body
         item=self.item(text='Texto natural com ação.\n```\n@PedroMglo /approve nada')
-        with patch('open_authorization_pr.gh',return_value=self.issue(8,item)) as api,\
-             patch('open_authorization_pr.approved_decision',return_value=None),\
-             patch('open_authorization_pr.pages',return_value=[]),\
-             patch('open_authorization_pr.project',return_value=self.p|{'environment':'conformance'}):
-            result=open_pr(8,dry_run=True)
-        self.assertIn(yaml_block(item['request']),result['body'])
-        self.assertEqual(api.call_count,1)
+        result=batch_body(item['project_id'],[{'item':item,'issue':8,'decision':'approve'}],'conformance')
+        self.assertIn(yaml_block(item['request']),result)
+
 
 
 if __name__=='__main__':unittest.main()

@@ -9,6 +9,7 @@ import json
 import re
 from pathlib import Path
 
+from authorization_batch import batch_project
 from deployments import load_manifests
 from github_projects import (
     ensure_project,
@@ -60,6 +61,8 @@ def parent_state(children):
 
 def classify_pr(pr,config):
     raw=pr.get('body') or ''
+    project_id=batch_project(raw)
+    if project_id:return {'lane':'operations','project_id':project_id,'category':'consumer','request':True,'parent':False}
     match=re.match(r'^<!-- resource-authorization ([a-z][a-z0-9_-]{2,47}):(connection|runtime|resource|access|security_exception):([a-z0-9_-]+):([0-9a-f]{64}):(approve|reject) -->',raw)
     if match:
         return {'lane':'operations','project_id':match[1],
