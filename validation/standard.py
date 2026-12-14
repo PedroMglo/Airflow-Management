@@ -10,7 +10,7 @@ from packaging.requirements import InvalidRequirement, Requirement
 from packaging.utils import canonicalize_name
 from packaging.version import InvalidVersion, Version
 
-from . import SHARED_SKILLS
+from . import CONSUMER_HARNESS_FILES, CONSUMER_SHARED_SKILLS, SHARED_SKILLS
 from .governance import load
 
 TEMPLATE = Path(__file__).resolve().parents[1] / "templates/project"
@@ -57,6 +57,25 @@ def files(components):
             if component and component not in components:
                 continue
         yield rel
+
+
+def consumer_harness(components):
+    """Exact allowlist, separate from the mandatory deployment standard."""
+    root = TEMPLATE.parent / "consumer-harness"
+    result = {}
+    assets = [(Path(name), root / name) for name in CONSUMER_HARNESS_FILES]
+    assets.extend((Path(".agents/skills") / name / "SKILL.md",
+                   TEMPLATE.parents[1] / ".agents/skills" / name / "SKILL.md")
+                  for name in CONSUMER_SHARED_SKILLS)
+    for rel, source in assets:
+        specialist = rel.parent.name if rel.name == "SKILL.md" else rel.stem
+        component = SPECIALISTS.get(specialist)
+        if component and component not in components:
+            continue
+        if not source.is_file() or source.is_symlink():
+            raise ValueError(f"Missing or linked consumer harness asset: {rel}")
+        result[rel] = source.read_bytes()
+    return result
 
 
 def repository_files(components):

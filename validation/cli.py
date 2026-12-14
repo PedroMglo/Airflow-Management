@@ -12,6 +12,7 @@ import yaml
 from . import __version__
 from .consumer_standard import (
     MANIFEST,
+    harness_installed,
     plan,
     propose,
     read_manifest,
@@ -92,6 +93,7 @@ def defaults_for(root, args, origin, branch):
             m["environment"],
             m["components"],
             m.get("description"),
+            include_harness=bool(args.harness) or harness_installed(root),
         )
     repo = args.repository or origin
     default = repo.split("/")[1] if repo else root.name
@@ -105,6 +107,7 @@ def defaults_for(root, args, origin, branch):
         args.environment or ("production" if branch == "main" else "development"),
         components,
         args.description,
+        include_harness=args.harness is not False,
     )
 
 
@@ -132,6 +135,8 @@ def main(argv=None):
         sub.add_argument("--json", action="store_true")
         if name != "validate":
             sub.add_argument("--dry-run", action="store_true")
+            sub.add_argument("--harness", action=argparse.BooleanOptionalAction, default=None,
+                             help="Include consumer-only agents/skills; default on for new init, opt-in for existing projects")
         if name == "init":
             sub.add_argument("--project-id")
             sub.add_argument("--repository", help="GitHub owner/repository")
@@ -165,7 +170,7 @@ def main(argv=None):
             }
             if "conflict" in actions.values():
                 raise ValueError(
-                    "Resolve the managed workflow conflict before applying"
+                    "Resolve the managed workflow or harness conflict before applying"
                 )
             if not dry:
                 propose(root, defaults, apply=True, update=update, local=True)
