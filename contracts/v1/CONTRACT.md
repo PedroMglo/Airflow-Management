@@ -79,6 +79,12 @@ Tags e pausa são apresentação; a execução exige controlos efetivos. Quando 
 puderem ser garantidos, apenas preview isolado ou não promoção de código.
 A localização antiga `airflow/connections/` é um alias de migração compatível.
 
+Para destinos HTTPS externos, o gestor pode acrescentar um binding
+`https_proxy` a um pedido de rede TCP 443. O pedido conserva o hostname de origem.
+O binding inclui a identidade do proxy, o listener dedicado ao destino e o
+digest da configuração. Uma alteração ao binding exige nova aprovação. O worker
+mantém a ACL de rede e o cliente valida o certificado TLS do serviço de origem.
+
 JUSTIFICATION-01 (MUST): request.justification é redigida em português, com a
 finalidade concreta e o âmbito do pedido. Identificadores, nomes de campos,
 valores nativos e referências técnicas mantêm os formatos originais. A revisão
