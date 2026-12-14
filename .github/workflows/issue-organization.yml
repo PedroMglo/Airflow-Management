@@ -23,11 +23,9 @@ concurrency:
   cancel-in-progress: false
 jobs:
   organize:
-    if: >-
-      github.ref == 'refs/heads/main' &&
-      (github.event_name != 'workflow_run' ||
-       (github.event.workflow_run.head_branch == 'main' &&
-        github.event.workflow_run.conclusion == 'success'))
+    # CI completion also covers PRs whose pull_request_target delivery fails.
+    # Only protected-main administrative code runs; no PR checkout or execution.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
