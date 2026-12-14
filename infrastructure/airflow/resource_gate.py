@@ -10,7 +10,30 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 STATUS=Path('/opt/airflow/authorization/resources.json')
+MAINTENANCE_FILENAME = 'project-maintenance.json'
 TAG_TYPES={'connection':'connections','runtime':'runtimes','resource':'resources','access':'access','security_exception':'security'}
+
+
+def read_maintenance(path):
+    try:
+        value = json.loads(path.read_text())
+    except FileNotFoundError:
+        return {}
+    if not isinstance(value, dict) or value.get('schema') != 1 or not isinstance(value.get('projects'), dict):
+        raise ValueError('Malformed project maintenance journal')
+    projects = value['projects']
+    if any(not isinstance(item, dict) or item.get('phase') not in ('closing', 'held', 'opening', 'released')
+           for item in projects.values()):
+        raise ValueError('Malformed project maintenance phase')
+    return projects
+
+
+def maintenance_blocks(project_id):
+    try:
+        project = read_maintenance(STATUS.with_name(MAINTENANCE_FILENAME)).get(project_id)
+    except (OSError, ValueError):
+        return True
+    return project is not None and project['phase'] in ('closing', 'held')
 
 
 def project_enabled(project,states):
@@ -99,6 +122,8 @@ This check also covers previously queued tasks and expiry between parse/executio
     project=project_for(dag_id)
     if project is None:
         raise AirflowFailException('Project is not registered by the manager')
+    if maintenance_blocks(project['id']):
+        raise AirflowFailException('Project is in administrative maintenance')
     states=read_states()
     if not project_enabled(project,states):
         raise AirflowFailException('Project deployment is administratively disabled')
