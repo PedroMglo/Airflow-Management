@@ -1,9 +1,9 @@
 {
   "schema": 1,
-  "collected_at": "2026-12-14T04:47:55.932715+00:00",
-  "status": "DEV_EXECUTION_PASS_INGESTION_LINEAGE_FIX_PENDING",
-  "manager_commit": "682f9f0bbdbf59261a95be5142528b5b4d556088",
-  "scope": "two private synthetic consumers; no business data or operational Casa code",
+  "collected_at": "2026-12-14T05:18:05.895260+00:00",
+  "status": "PASS",
+  "manager_commit": "7e86d8e4c8511e4bd5905a6a5d3741c2bb61a5b5",
+  "scope": "Issue 74: generic synthetic DEV consumer acceptance; not production readiness",
   "initial_runs": [
     {
       "project_id": "conformance-tabular",
@@ -194,9 +194,14 @@
       }
     },
     "conformance-tabular": {
-      "commit": "c0205a8cb84e4f57140497cca89a5e1dac05bb6c",
-      "status": "NOT_VERIFIED",
-      "reason": "ValueError"
+      "commit": "e06ca759a8878076c2a0bcd45be6dfbe4393cce4",
+      "proofs": {
+        "integration": "DEV API + native artifacts: issues74_75_lineage_fixed_20261214T051131Z",
+        "regression": "DEV unit validation + DEV API + native artifacts: issues74_75_lineage_fixed_20261214T051131Z",
+        "quality": "DEV API + native artifacts: issues74_75_lineage_fixed_20261214T051131Z",
+        "dbt_quality": "DEV API + native artifacts: issues74_75_lineage_fixed_20261214T051131Z",
+        "incremental": "DEV API + native artifacts: issues74_75_lineage_fixed_20261214T051131Z"
+      }
     }
   },
   "published_worker_images": {
@@ -205,10 +210,10 @@
     "worker-conformance-tabular": "sha256:78ff034ad97abed4104c1881a711fa59ed21214997dffd649b40f307c3af457b"
   },
   "limitations": [
-    "Corrected source-to-raw OpenLineage revision still awaits deployment and execution",
-    "No production workload deployed; runtime production_allowed remains false",
-    "Independent rollout and A/B/A evidence remains incomplete",
-    "P0 issue #73 remains a production prerequisite"
+    "Production readiness and P0 issue 73 remain open",
+    "Issue 75 independent in-flight promotion and A/B/A proofs remain incomplete",
+    "File consumer demonstrates native dbt model lineage; no dlt component or source-to-raw dlt lineage claimed",
+    "OS image audit findings still require vendor applicability classification; production_allowed remains false"
   ],
   "inventory": {
     "no_consumer_literals_in_active_manager_code": true,
@@ -216,5 +221,75 @@
     "native_provider_evidence": "docs/evidence/NATIVE-PROVIDERS-74.json",
     "infrastructure_isolation_evidence": "docs/evidence/ENVIRONMENT-INFRASTRUCTURE-PARTIAL.json",
     "legacy_live_configuration_changed": false
+  },
+  "lineage_fixed": {
+    "project_id": "conformance-tabular",
+    "dag_id": "conformance-tabular.synthetic.materialize",
+    "run_id": "issues74_75_lineage_fixed_20261214T051131Z",
+    "batch": 3,
+    "bundle_version": "e06ca759a8878076c2a0bcd45be6dfbe4393cce4",
+    "state": "success",
+    "raw_counts": [
+      9,
+      9
+    ],
+    "marts_totals": [
+      9,
+      900
+    ],
+    "load_ids": [
+      "1797225098.005369"
+    ],
+    "dbt_invocation_id": "06b4c8f6-88fa-4eab-b5bf-14d2dc15e79e",
+    "dbt_tests": 7,
+    "tasks": [
+      {
+        "task_id": "prepare.prepare_run",
+        "state": "success",
+        "try_number": 1
+      },
+      {
+        "task_id": "ingestion.ingest_records",
+        "state": "success",
+        "try_number": 1
+      },
+      {
+        "task_id": "transformation.build_models",
+        "state": "success",
+        "try_number": 1
+      },
+      {
+        "task_id": "publish.publish_dataset",
+        "state": "success",
+        "try_number": 1
+      }
+    ]
+  },
+  "lineage": {
+    "backend": "Marquez 0.50.0",
+    "observed_nodes": 16,
+    "observed_edges": 16,
+    "directed_source_to_marts_path": [
+      "dataset:synthetic://conformance-tabular/development:observations",
+      "job:data-platform-development:conformance-tabular.synthetic.materialize.ingestion.ingest_records.conformance_tabular_synthetic_observations",
+      "dataset:postgres://postgres:5432:conformance_tabular_dev.raw.observations",
+      "job:data-platform-development:conformance-tabular.synthetic.materialize.transformation.build_models.conformance_tabular_dev.staging.conformance_tabular.stg_observations.build.run",
+      "dataset:postgres://postgres:5432:conformance_tabular_dev.staging.stg_observations",
+      "job:data-platform-development:conformance-tabular.synthetic.materialize.transformation.build_models.conformance_tabular_dev.intermediate.conformance_tabular.int_observations.build.run",
+      "dataset:postgres://postgres:5432:conformance_tabular_dev.intermediate.int_observations",
+      "job:data-platform-development:conformance-tabular.synthetic.materialize.transformation.build_models.conformance_tabular_dev.marts.conformance_tabular.observation_totals.build.run",
+      "dataset:postgres://postgres:5432:conformance_tabular_dev.marts.observation_totals"
+    ],
+    "single_postgres_marts_identity": true,
+    "native_taskflow_asset_output_same_identity": true,
+    "column_lineage_claimed": false
+  },
+  "worker_projections": {
+    "conformance-files": [
+      "conformance-files"
+    ],
+    "conformance-tabular": [
+      "conformance-tabular"
+    ]
   }
 }

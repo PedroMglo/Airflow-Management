@@ -21,7 +21,7 @@ verificadas pelo fluxo Issue → PR → merge → reconciliação.
   processor, triggerer e worker separados. Redis privado com autenticação/AOF.
 - PostgreSQL **18.7** existente: base/role `airflow_metadata` próprias, sem privilégios
   administrativos, SCRAM + mTLS `verify-full`. Sem restart do servidor ou alterações
-  de HBA ou roles de terceiros. O workload sintético tem roles/schemas próprios.
+  de HBA ou roles de terceiros. Cada workload sintético tem bases/roles próprias.
 - **dlt OSS 1.33.0** com extra oficial PostgreSQL, em venv por projeto; tasks
   nativas TaskFlow executam a biblioteca no venv aprovado, sem scheduler/serviço dlt.
   Checkpoints/pacotes locais em volume próprio por projeto, pool de um slot e
@@ -32,7 +32,8 @@ verificadas pelo fluxo Issue → PR → merge → reconciliação.
   experimental e foi excluído do deployment. Nenhuma flag experimental ativada.
 - GitDagBundle oficial, provider Git **1.1.0**, deploy key SSH só de leitura por
   repositório, known_hosts obtido pelo endpoint HTTPS oficial do GitHub e verificado.
-- Manifestos permanentes `projects/<project_id>.json`, com exatamente oito
+- Manifestos permanentes `projects/dev/<project_id>.json` e
+  `projects/prd/<project_id>.json`, com exatamente oito
   campos administrativos. A configuração técnica GitDagBundle é gerada,
   incluindo SHA imutável. Políticas e autorizações ficam separadas em `policies/`.
   O workflow GitOps pós-merge gera e valida os artefactos, aguarda drain e aplica
@@ -46,11 +47,11 @@ verificadas pelo fluxo Issue → PR → merge → reconciliação.
 
 ```mermaid
 flowchart LR
-  G[Casa Inteligente · branch airflow · SHA] --> B[GitDagBundle oficial]
+  G[Repositórios consumidores · branch autorizada · SHA] --> B[GitDagBundle oficial]
   C[Manifestos Git + aprovação por PR + CI] --> P[Workflow GitOps · drain · deployment]
   P --> A[API · scheduler · DAG processor]
   B --> A
-  B --> W[Celery worker · dlt OSS e dbt isolados]
+  B --> W[Workers Celery por perfil · dlt/dbt opcionais]
   A --> R[Redis privado]
   R --> W
   A --> D[PostgreSQL central · base própria · mTLS]
@@ -89,3 +90,8 @@ Fontes oficiais revistas em 12-12-2026:
 - https://pypi.org/project/dlt/1.33.0/
 - https://dlthub.com/docs/general-usage/credentials/setup
 - https://dlthub.com/docs/general-usage/pipeline
+
+Dois consumidores independentes foram executados em DEV, com ingestão incremental,
+dbt, permissões negativas e lineage real. As [evidências de generalização](docs/evidence/GENERIC-CONSUMERS.json)
+delimitam o que foi observado. A conclusão funcional do #74 não autoriza produção:
+o #75 e o pré-requisito de segurança #73 mantêm os seus gates independentes.
