@@ -1,0 +1,89 @@
+{
+  "schema": 1,
+  "collected_at": "2026-12-14T06:20:33.907710+00:00",
+  "status": "PASS",
+  "scope": "Recovery of the verified previous DEV release after an administrator-initiated host restart; no uninterrupted-run claim",
+  "recovery": {
+    "status": "VERIFIED_PREVIOUS_RELEASE",
+    "observed_at": "2026-12-14T06:10:48.863899+00:00",
+    "reviewed_manager": "a7d16a24556ebc3271ebe8ecfd30886a76063861",
+    "restored_manager": "f94b5f07e50585d785a02de94eeed2e7052ebace",
+    "failed_target": "8a506e772fdf26a547d10a8c0f1c6089c7ae2270",
+    "observed_versions": {
+      "casa-inteligente.energy.conformance": "23d4475e4f26db40749e95ad3b33c1c18ed72326",
+      "conformance-files.synthetic.materialize": "0ad0a694d5b7ea9039ffa61b969baba0fab42d94",
+      "conformance-tabular.synthetic.materialize": "a12157da6064dacaaaf03da205c95f88f1b8ab5e"
+    },
+    "data_or_checkpoint_rollback": false,
+    "method": "Native Airflow inventory/import checks, Docker runtime/configuration and effective grant/worker identity readback"
+  },
+  "resource_revalidation": {
+    "manager_commit": "a7d16a24556ebc3271ebe8ecfd30886a76063861",
+    "observations": [
+      {
+        "project_id": "casa-inteligente",
+        "status": "ALREADY_VERIFIED",
+        "worker_identity": {
+          "network_namespace": "net:[4026534347]",
+          "worker_boot_id": "bfa12fe4-a7ca-446f-9de3-372fe9132781:1634"
+        }
+      },
+      {
+        "project_id": "conformance-files",
+        "status": "REVERIFIED_AFTER_RESTART",
+        "worker_identity": {
+          "network_namespace": "net:[4026533275]",
+          "worker_boot_id": "bfa12fe4-a7ca-446f-9de3-372fe9132781:14575"
+        }
+      },
+      {
+        "project_id": "conformance-tabular",
+        "status": "REVERIFIED_AFTER_RESTART",
+        "worker_identity": {
+          "network_namespace": "net:[4026534891]",
+          "worker_boot_id": "bfa12fe4-a7ca-446f-9de3-372fe9132781:1644"
+        }
+      }
+    ]
+  },
+  "data_readback": [
+    {
+      "project_id": "conformance-files",
+      "raw": [
+        3,
+        3
+      ],
+      "marts": [
+        [
+          3,
+          120
+        ]
+      ],
+      "readback": "successful preceding read; not rerun"
+    },
+    {
+      "project_id": "conformance-tabular",
+      "raw": [
+        9,
+        9
+      ],
+      "marts": [
+        [
+          9,
+          "900"
+        ]
+      ]
+    }
+  ],
+  "interrupted_probe": {
+    "run_id": "issue75_continuity_20261214T053714Z",
+    "terminal_state": "failed",
+    "cause": "Administrator host restart during a controlled paused conformance probe; operator closed the interrupted run after its original window elapsed",
+    "data_tasks_executed": 0,
+    "uninterrupted_continuity_attested": false
+  },
+  "correction": "stage_resources revalidates stale retained worker grants through existing approvals before publication; unchanged current grants do not reprovision",
+  "regression": "test_resource_revalidation.py: current, restarted and revoked cases passed",
+  "subsequent_bundle_B_observed": "653ea257754e390d701cb3ee6eaacdf0e9dd940a",
+  "production_status": "NOT_VERIFIED"
+}
