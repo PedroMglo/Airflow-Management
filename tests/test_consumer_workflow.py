@@ -238,6 +238,52 @@ class RemoteTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             workflow.update(target, root)
 
+    def test_owner_prepared_seed_requires_the_exact_verified_root_history(self):
+        seed_sha = "b" * 40
+        root_sha = "a" * 40
+        info = {"id": 123, "full_name": self.repo, "private": True,
+                "default_branch": "main", "fork": False, "archived": False}
+        seed = {
+            "sha": seed_sha, "author": {"login": "admin"},
+            "commit": {"message": f"Consumer 123 / coral / seed {__version__}",
+                       "verification": {"verified": True}},
+            "parents": [{"sha": root_sha}],
+        }
+        root = {"sha": root_sha, "parents": []}
+
+        def reply(method, endpoint, data=None):
+            self.assertEqual(method, "GET")
+            if endpoint.endswith("/commits/heads/main"):
+                return seed
+            if endpoint.endswith(root_sha):
+                return root
+            if endpoint.endswith("/git/ref/heads/air-dev"):
+                raise HTTPError(endpoint, 404, "absent", None, None)
+            return info
+
+        self.gh.side_effect = reply
+        with (
+            patch.object(workflow, "authority", return_value={"administrators": ["admin"]}),
+            patch.object(workflow, "check_tree") as check,
+            patch.object(workflow, "commit_tree", side_effect=TimeoutError("fixture stops before mutation")) as commit,
+        ):
+            with self.assertRaises(TimeoutError):
+                workflow.bootstrap(self.repo, "coral", None, ["dbt"], "app[bot]", prepared_seed=seed_sha)
+            readme = Path("README.md")
+            original = self.defaults[readme]
+            self.assertEqual(check.call_args_list[0].args[1:], (root, {readme: original}))
+            self.assertEqual(check.call_args_list[1].args[1:], (
+                seed, {readme: original + workflow.OWNER_PREPARATION},
+            ))
+            commit.reset_mock()
+            for supplied in (None, "c" * 40):
+                with self.assertRaisesRegex(ValueError, "Not a verified bootstrap"):
+                    workflow.bootstrap(self.repo, "coral", None, ["dbt"], "app[bot]", prepared_seed=supplied)
+            seed["commit"]["verification"]["verified"] = False
+            with self.assertRaisesRegex(ValueError, "Not a verified bootstrap"):
+                workflow.bootstrap(self.repo, "coral", None, ["dbt"], "app[bot]", prepared_seed=seed_sha)
+            commit.assert_not_called()
+
     def test_plan_never_uses_remote_write_api(self):
         plan=workflow.bootstrap(self.repo,"coral","Fluxos de dados de group/coral",["dbt"],"",dry_run=True)
         self.assertEqual(plan["status"],"PLAN")
