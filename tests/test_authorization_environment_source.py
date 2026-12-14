@@ -56,6 +56,7 @@ if __name__=='__main__':unittest.main()
 class ScopedApprovalPathRegression(unittest.TestCase):
     def test_environment_is_part_of_authorization_path_and_request_identity(self):
         from approval_registry import proposal, record_path
+
         from validation.approval import validate_record
         for env in ['development','production','conformance']:
             item={'project_id':'example','kind':'access','id':'example_artifacts','request_sha256':'a'*64,
