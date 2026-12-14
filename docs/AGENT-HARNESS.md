@@ -49,8 +49,11 @@ e o conteúdo, combinar manualmente com o hooks.json local existente e aceitar
 o trust apenas em projeto revisto. Verificar os eventos em /hooks no cliente
 compatível. Preservar hooks personalizados, assinatura e configuração Git.
 O exemplo SessionStart do manager consulta a branch e o estado de ficheiros
-seguidos com limite de três segundos. Stop no consumidor executa apenas
-airflow-manager validate com limite de 15 segundos. Em dez execuções diretas,
+seguidos com limite de três segundos. Stop no consumidor executa
+`airflow-manager validate` com limite de 15 segundos. Envia o diagnóstico para
+stderr e devolve JSON ao Codex quando a validação passa. O update substitui o
+exemplo antigo intacto. A cópia ativa continua a exigir revisão manual.
+Em dez execuções diretas,
 medianas de 3,9 ms e 197,1 ms respetivamente, máximos de 4,8 e 253,8 ms.
 Medições locais sem o custo do cliente. Diagnosticar timeout executando
 o comando manualmente e verificando raiz e instalação. Não ativar
