@@ -244,9 +244,133 @@ def check_references(tree, relative, siblings):
                 isinstance(fn, ast.Attribute) and fn.attr in dynamic
             ):
                 raise ValueError("Dynamic source import requires review")
-        elif (
-            isinstance(node, ast.Constant)
-            and isinstance(node.value, str)
-            and ".." in PurePosixPath(node.value.replace("\\", "/")).parts
-        ):
-            raise ValueError("Parent traversal in source path")
+    _check_path_references(tree, relative)
+
+
+def _check_path_references(tree, relative):
+    """Check path operands, not arbitrary strings or lexical security fixtures.
+
+    This is a conservative compliance check, not Python confinement. Runtime
+    mounts, identities and author trust remain separate platform controls.
+    """
+    parents = {child: node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
+    scopes = (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)
+    aliases = {}
+    definitions = {}
+
+    def scope(node):
+        while not isinstance(node, scopes):
+            node = parents[node]
+        return node
+
+    def assigned(node):
+        owner = scope(node)
+        while True:
+            if (owner, node.id) in definitions:
+                return definitions[owner, node.id]
+            if owner is tree:
+                return []
+            owner = scope(parents[owner])
+
+    def qualified(node, seen=frozenset()):
+        if node is None or node in seen:
+            return ""
+        seen = seen | {node}
+        if isinstance(node, ast.Name):
+            values = {qualified(value, seen) for value in assigned(node)}
+            if len(values) == 1:
+                return values.pop()
+            return aliases.get(node.id, node.id)
+        if isinstance(node, ast.Attribute):
+            return qualified(node.value, seen) + "." + node.attr
+        return ""
+
+    def is_path(node, seen=frozenset()):
+        if node is None or node in seen:
+            return False
+        seen = seen | {node}
+        if isinstance(node, ast.Name):
+            return any(is_path(value, seen) for value in assigned(node))
+        if isinstance(node, ast.Call):
+            return qualified(node.func) in {
+                "pathlib.Path", "pathlib.PosixPath", "pathlib.WindowsPath"
+            } or (isinstance(node.func, ast.Attribute) and is_path(node.func.value, seen))
+        return False
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for name in node.names:
+                aliases[name.asname or name.name.split(".")[0]] = name.name if name.asname else name.name.split(".")[0]
+        elif isinstance(node, ast.ImportFrom) and not node.level:
+            for name in node.names:
+                aliases[name.asname or name.name] = (node.module or "") + "." + name.name
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            for target in targets:
+                if isinstance(target, ast.Name):
+                    definitions.setdefault((scope(node), target.id), []).append(node.value)
+        elif isinstance(node, ast.arg):
+            # A parameter shadows an outer constant with the same spelling.
+            definitions.setdefault((scope(node), node.arg), []).append(None)
+
+    def literals(node, seen=frozenset()):
+        if node is None or node in seen:
+            return
+        seen = seen | {node}
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            yield node.value
+        elif isinstance(node, ast.Name):
+            for value in assigned(node):
+                yield from literals(value, seen)
+        elif isinstance(node, (ast.BinOp, ast.JoinedStr, ast.FormattedValue, ast.List, ast.Tuple, ast.Set)):
+            for child in ast.iter_child_nodes(node):
+                yield from literals(child, seen)
+        elif isinstance(node, ast.Call):
+            # Follow path-building expressions only when used by a filesystem
+            # consumer. Plain PurePath comparisons/negative fixtures are data.
+            if isinstance(node.func, ast.Attribute):
+                yield from literals(node.func.value, seen)
+            for value in [*node.args, *(k.value for k in node.keywords)]:
+                yield from literals(value, seen)
+
+    def check(values, node):
+        if any(".." in PurePosixPath(value.replace("\\", "/")).parts
+               for value in values):
+            raise ValueError(f"Parent traversal in source path at {relative}:{node.lineno}")
+
+    single = {"open", "builtins.open", "io.open", "os.open", "os.chdir", "os.listdir",
+              "os.scandir", "os.walk", "os.stat", "os.lstat", "os.readlink", "os.mkdir",
+              "os.makedirs", "os.remove", "os.unlink", "os.rmdir", "os.chmod",
+              "os.path.exists", "os.path.isfile", "os.path.isdir", "os.path.getsize",
+              "glob.glob", "glob.iglob", "shutil.rmtree", "pathlib.Path",
+              "pathlib.PosixPath", "pathlib.WindowsPath"}
+    double = {"os.rename", "os.replace", "os.link", "os.symlink", "shutil.copy",
+              "shutil.copy2", "shutil.copyfile", "shutil.copytree", "shutil.move"}
+    methods = {"open", "read_text", "read_bytes", "write_text", "write_bytes",
+               "iterdir", "stat", "lstat", "unlink", "mkdir", "rmdir", "rename",
+               "replace", "glob", "rglob", "joinpath"}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            name = qualified(node.func)
+            count = 2 if name in double else 1
+            if name in single | double or name in {"sys.path.append", "sys.path.extend", "sys.path.insert"}:
+                offset = 1 if name == "sys.path.insert" else 0
+                values = node.args[offset:offset + count]
+                values += [k.value for k in node.keywords if k.arg in {"file", "path", "src", "dst", "filename"}]
+                for value in values:
+                    check(literals(value), node)
+            elif isinstance(node.func, ast.Attribute) and node.func.attr in methods:
+                check(literals(node.func.value), node)
+                # Explicit pathlib receivers also consume rename/glob targets.
+                receiver = node.func.value
+                if (is_path(receiver)
+                        and node.func.attr in {"rename", "replace", "glob", "rglob", "joinpath"}):
+                    for value in node.args:
+                        check(literals(value), node)
+        elif isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            for target in targets:
+                if isinstance(target, ast.Subscript):
+                    target = target.value
+                if qualified(target) == "sys.path":
+                    check(literals(node.value), node)
