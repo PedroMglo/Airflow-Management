@@ -290,3 +290,9 @@ a reconciliação. Não converte uma aprovação existente em pedido pendente ne
 substitui o catálogo efetivo por uma decisão obtida de um snapshot desatualizado.
 O próximo workflow relê a main protegida; uma transação já interrompida mantém
 o estado protegido e exige recuperação verificada antes de novo rollout.
+
+A verificação de pedidos de uma release retida usa o runtime do seu SHA efetivo,
+sem o substituir pelo runtime de um candidato pendente. Repositório, branch e
+ambiente continuam vinculados ao registo administrativo. Uma exceção antiga não
+passa a autorizar a nova imagem: contrato, bindings, hash e validade são sempre
+verificados para a release a que efetivamente pertencem.
