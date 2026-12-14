@@ -134,7 +134,7 @@
     "marquez": "airflow-management",
     "marquez-web": "airflow-management"
   },
-  "control_plane_runtime_image": "sha256:584a16df1f39f334e99e58db7b2924f79ba09f71ad87fe3ad00bc3a63dbe2fd0",
+  "control_plane_runtime_image": "sha256:72157a7f5c68c8968b8febe12de4ec9d350d22b682550dfa8f3dfee6e8fa3815",
   "environment_overrides": {
     "dev": {
       "credential_refs": {

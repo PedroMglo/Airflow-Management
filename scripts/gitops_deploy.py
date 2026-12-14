@@ -40,7 +40,7 @@ from resource_requests import (
     git_file,
     source,
 )
-from runtime_policy import checked_runtime
+from runtime_policy import checked_runtime, control_runtime
 
 from validation import evidence
 from validation.dags.parse import parse
@@ -160,11 +160,10 @@ def prepare(output):
         if service in profiles and profiles[service]!=runtime:
             raise ValueError('Incompatible images require separate native worker profiles')
         profiles[service]=runtime
-    # Keep an already approved control plane when only a worker dependency changes.
-    base=receipt.get('runtime_image') or config.get('control_plane_runtime_image')
-    if not base:raise ValueError('Bootstrap the empty environment before its first deployment')
-    core=audits.get(base,{}).get('locks',{}).get('/tmp/airflow.lock')
-    if not core or any(audits[image]['locks'].get('/tmp/airflow.lock')!=core for image in profiles.values()):
+    # Worker upgrades do not choose a control runtime. An explicit central
+    # upgrade must nevertheless supersede the previous receipt in GitOps.
+    base,core=control_runtime(config,receipt,audits,production=environment()['id']=='prd')
+    if any(audits[image]['locks'].get('/tmp/airflow.lock')!=core for image in profiles.values()):
         raise ValueError('Execution profiles require the same approved Airflow/provider lock')
     return {'index':index,'requests':requests,'snapshots':{k:str(v) for k,v in snapshots.items()},
         'runtime_image':base,'worker_runtimes':profiles,'pending':[], 'deferred_projects':deferred,
