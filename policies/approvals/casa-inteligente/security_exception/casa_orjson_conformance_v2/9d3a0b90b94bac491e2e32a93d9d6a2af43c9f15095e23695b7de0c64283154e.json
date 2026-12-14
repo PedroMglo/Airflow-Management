@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "conformance",
+  "id": "casa_orjson_conformance_v2",
+  "issue_number": 184,
+  "kind": "security_exception",
+  "project_id": "casa-inteligente",
+  "request_sha256": "9d3a0b90b94bac491e2e32a93d9d6a2af43c9f15095e23695b7de0c64283154e",
+  "source": {
+    "branch": "main",
+    "commit_sha": "18697a96dc41750f6f27e52f6d0ab352846f39b4",
+    "path": "policies/security-exceptions/casa_orjson_conformance_v2.yml",
+    "repository": "PedroMglo/Airflow-Management"
+  }
+}
