@@ -24,7 +24,9 @@ from resource_requests import (
     envelope,
     fetch_request,
     gh,
+    managed_issue,
     marker_item,
+    normalized,
     pages,
     project,
     risk_notes,
@@ -69,6 +71,74 @@ def current_request(item,p):
         except (ValueError,subprocess.CalledProcessError):continue
         if current['request_sha256']==item['request_sha256']:return True
     return False
+
+
+def source_request_hashes(p,commit):
+    """Complete, validated immutable source inventory; errors never mean absence."""
+    found={}
+    for path in source(p,['ls-tree','-r','--name-only',commit,'--','airflow/contracts/','airflow/connections/']).splitlines():
+        if path.endswith('/.gitkeep'):continue
+        item=envelope(p,commit,path,fetch_request(p,commit,path))
+        key=(item['kind'],item['id'])
+        if key in found and found[key]!=item['request_sha256']:
+            raise ValueError('Conflicting source contract aliases')
+        found[key]=item['request_sha256']
+    return found
+
+
+def retire_unapproved_history(p):
+    """Retire only never-authorized, obsolete requests with a real current replacement.
+
+    A desired manifest still using the old hash, an authorization PR, incomplete
+    Git evidence or a historical grant all prevent this administrative closure.
+    """
+    repo=authority()['repository'];prefix=f'repos/{repo}'
+    base=require_current_main(repo)
+    approval_branch='resource-authorization/'+scope({'environment':p['environment']})+p['id']+'/'
+    if any((pr.get('head') or {}).get('ref','').startswith(approval_branch)
+           for pr in pages(prefix+'/pulls?state=open')):return []
+    head=source(p,['rev-parse','origin/'+p['branch']]).strip()
+    current=source_request_hashes(p,head)
+    desired=source_request_hashes(p,p['commit']) if p['commit']!=head else current
+    inventory=[]
+    for issue in pages(prefix+'/issues?state=all'):
+        if not managed_issue(issue) or not (issue.get('body') or '').startswith((MARKER,LEGACY_MARKER)):continue
+        item=normalized(marker_item(issue))
+        if (item['project_id']!=p['id'] or item.get('environment','conformance')!=p['environment']
+            or item.get('repository')!=p['repository_slug'] or item.get('branch')!=p['branch']
+            or item['kind']=='security_exception'):continue
+        inventory.append((issue,item))
+    closed=[];label='request-lifecycle:superseded'
+    root=Path(__file__).resolve().parents[1]
+    for issue,item in inventory:
+        key=(item['kind'],item['id']);digest=item['request_sha256'];replacement=current.get(key)
+        if issue['state']!='open' or not replacement or replacement==digest or desired.get(key)==digest:continue
+        candidates=[(v,w) for v,w in inventory if (w['kind'],w['id'])==key
+                    and w['request_sha256']==replacement]
+        if len(candidates)!=1:continue
+        newer,new_item=candidates[0]
+        if newer['number']<=issue['number']:continue
+        # The grant registry is the authority. Never retire a previously granted
+        # (or rejected) hash here, including one subsequently removed from main.
+        if subprocess.check_output(['git','-C',str(root),'log','--format=%H',base,'--',record_path(item)],text=True).strip():continue
+        try:
+            decode_issue(issue);decode_issue(newer)
+            source(p,['merge-base','--is-ancestor',item['commit'],head])
+        except (ValueError,OSError,subprocess.CalledProcessError):continue
+        if new_item['request_sha256']!=replacement:continue
+        if require_current_main(repo)!=base:raise RuntimeError('Main changed; retry historical reconciliation')
+        if any((pr.get('head') or {}).get('ref','').startswith(approval_branch)
+               for pr in pages(prefix+'/pulls?state=open')):break
+        path=prefix+'/issues/'+str(issue['number'])
+        fresh=gh('GET',path)
+        if fresh['state']!='open' or fresh['body']!=issue['body'] or not managed_issue(fresh):continue
+        if not any(v['name']==label for v in pages(prefix+'/labels')):
+            gh('POST',prefix+'/labels',{'name':label,'color':'8250df','description':'Pedido histórico substituído'})
+        gh('POST',path+'/labels',{'labels':[label]})
+        gh('POST',path+'/comments',{'body':f"Pedido sem autorização histórica, substituído por #{newer['number']} na origem atual e ausente do manifesto desejado. Encerramento administrativo, não verificação ou revogação de recurso."})
+        gh('PATCH',path,{'state':'closed','state_reason':'not_planned'})
+        closed.append(issue['number'])
+    return closed
 
 
 def pending_requests(project_id,issue_number=None,decision='approve'):
