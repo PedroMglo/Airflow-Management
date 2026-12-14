@@ -21,6 +21,8 @@ from resource_provisioning import (
     reconcile_network,
 )
 from resource_requests import (
+    LEGACY_MARKER,
+    MARKER,
     RESOURCE_STATES,
     ROOT,
     authority,
@@ -33,8 +35,6 @@ from resource_requests import (
     managed_issue,
     marker_item,
     normalized,
-    MARKER,
-    LEGACY_MARKER,
     pages,
     project,
     source,
