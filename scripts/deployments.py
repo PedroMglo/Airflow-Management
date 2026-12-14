@@ -28,6 +28,14 @@ def _read_json(path):
                       parse_constant=_invalid_constant)
 
 
+def validate_manifest(value):
+    """Use the same eight-field contract for catalog and offline proposals."""
+    validator=Draft202012Validator(_read_json(ROOT/'contracts/v1/deployment.schema.json'))
+    errors=list(validator.iter_errors(value))
+    if errors:raise ValueError('; '.join('Schema rule '+str(e.validator) for e in errors))
+    return value
+
+
 def load_manifests(folder=None,*,target_environment=None,production=False):
     if production:
         if target_environment not in (None,'prd'):raise ValueError('Conflicting environment selectors')
@@ -41,14 +49,13 @@ def load_manifests(folder=None,*,target_environment=None,production=False):
     if is_catalog and selected['id']=='dev':folders.append(root)
     if not is_catalog and root.name in {'dev','prd'} and root.name!=selected['id']:
         raise ValueError('Manifest directory differs from selected environment')
-    validator=Draft202012Validator(_read_json(ROOT/'contracts/v1/deployment.schema.json'))
     found={}
     for directory in folders:
         if directory.is_symlink():raise ValueError('Manifest directories cannot be symlinks')
         for path in sorted(directory.glob('*.json')):
             value=_read_json(path)
-            errors=list(validator.iter_errors(value))
-            if errors:raise ValueError(path.name+': '+'; '.join('Schema rule '+str(e.validator) for e in errors))
+            try:validate_manifest(value)
+            except ValueError as exc:raise ValueError(path.name+': '+str(exc)) from exc
             if path.stem!=value['project_id']:raise ValueError('Manifest filename must match project_id')
             if value['environment'] not in selected['manifest_environments']:
                 raise ValueError('Manifest environment differs from administrative target')

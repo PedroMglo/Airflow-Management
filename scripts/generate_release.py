@@ -12,7 +12,7 @@ from pathlib import Path
 
 from catalog import render
 from dbt_profiles import write as write_dbt_profile
-from deployments import load_manifests, project_binding
+from deployments import _read_json, load_manifests, project_binding, validate_manifest
 from platform_environment import environment, state_root
 from resource_requests import authority, envelope, fetch_request, git_file, source
 from workload import groups, overlay
@@ -22,9 +22,10 @@ from validation.governance import discover_security, fingerprint, load
 ROOT=Path(__file__).resolve().parents[1]
 
 
-def generate(sources,output,*,manifests=None):
+def generate(sources,output,*,manifests=None,index_only=False):
     projects=[]
     for manifest in load_manifests() if manifests is None else manifests:
+        validate_manifest(manifest)
         p=project_binding(manifest)
         policy=authority()
         assigned=policy['execution_profiles'][policy['project_profiles'][p['id']]]
@@ -35,8 +36,9 @@ def generate(sources,output,*,manifests=None):
         os.environ['RESOURCE_SOURCE_REPOSITORY']=str(Path(sources[p['id']]).resolve())
         if p['commit'] not in source(p,['rev-list','origin/'+p['branch']]).splitlines():
             raise ValueError('Selected immutable commit is not published on authorized source branch')
+        project_manifest=load(git_file(p,p['commit'],'airflow/project.yml'))
         if p['environment']!='conformance':
-            selected=load(git_file(p,p['commit'],'airflow/project.yml'))['components']
+            selected=project_manifest['components']
             if not isinstance(selected,list) or not set(selected)<=set(p['components']):
                 raise ValueError('Component outside administrative registration')
             p['components']=selected
@@ -51,6 +53,14 @@ def generate(sources,output,*,manifests=None):
             if key in declarations and declarations[key]['request_sha256']!=item['request_sha256']:
                 raise ValueError('Conflicting contract aliases')
             declarations[key]=item
+        # Select the runtime requested by this immutable source revision. The
+        # matching Runtime Contract, audit and administrative approval remain
+        # mandatory gates; a legacy default must not pin every future revision.
+        requested_runtime=project_manifest.get('resources',{}).get('runtime')
+        runtime_ids=[v['id'] for v in declarations.values() if v['kind']=='runtime']
+        if runtime_ids != [requested_runtime]:
+            raise ValueError('Project requires exactly one matching Runtime Contract')
+        p['runtime_id']=requested_runtime
         p['resource_requirements']=[{'kind':v['kind'],'id':v['id'],'request_sha256':v['request_sha256'],
             'required_by':v['request']['request']['required_by']} for v in declarations.values()]
         # Retain approved resource provenance with each immutable code/runtime
@@ -58,7 +68,7 @@ def generate(sources,output,*,manifests=None):
         # resource identities while it drains.
         p['resource_envelopes']=list(declarations.values())
         runtimes={v['id']:{'image':v['request']['runtime']['image'],**v['bindings']} for v in declarations.values() if v['kind']=='runtime'}
-        for extra in discover_security(p['id'],runtimes):
+        for extra in discover_security(p['id'],runtimes,environment=p['environment']):
             p['resource_requirements'].append({'kind':extra['kind'],'id':extra['id'],'request_sha256':extra['request_sha256'],'required_by':extra['contract']['request']['required_by']})
             policy_commit=subprocess.check_output(['git','-C',str(ROOT),'log','--first-parent','-1','--format=%H',
                 'origin/main','--','policies/resource-authority.json','policies/runtime-images.json',extra['path']],text=True).strip()
@@ -73,13 +83,19 @@ def generate(sources,output,*,manifests=None):
         p['deployment_sha256']=fingerprint('deployment',{
             'manifest':manifest,'resource_fingerprints':sorted(r['request_sha256'] for r in p['resource_requirements'])})
         projects.append(p)
-    return write_artifacts(projects,sources,output)
+    return write_artifacts(projects,sources,output,index_only=index_only)
 
 
-def write_artifacts(projects,sources,output):
+def write_artifacts(projects,sources,output,*,index_only=False):
     """The effective index may retain a previous approved project while another upgrades."""
     result={'schema':1,'projects':projects}
     target=Path(output);target.mkdir(parents=True,exist_ok=True)
+    if index_only:
+        # Native administrative preview only: no mounts, operational profiles,
+        # credentials, resource provisioners or active catalogs are changed.
+        (target/'project-index.json').write_text(json.dumps(result,indent=2)+'\n')
+        render(result,target/'airflow.cfg',production=environment()['id']=='prd')
+        return result
     (target/'openlineage.yml').write_bytes((ROOT/'infrastructure/lineage/openlineage.yml').read_bytes())
     for p in projects:
         if p['enabled'] and 'dbt' in p['components']:
@@ -101,8 +117,10 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('--source',action='append',default=[],help='project_id=/authorized/git/checkout')
     parser.add_argument('--output',default=str(state_root(root=ROOT)/'generated/release'))
+    parser.add_argument('--manifest',action='append',default=[],help='Validate and render explicit native proposals offline; never apply them')
+    parser.add_argument('--index-only',action='store_true',help='Render only the native index and bundle configuration, without operational resource layouts')
     args=parser.parse_args()
     mappings=dict(value.split('=',1) for value in args.source)
-    generated=generate(mappings,args.output)
+    generated=generate(mappings,args.output,manifests=[validate_manifest(_read_json(Path(p))) for p in args.manifest] if args.manifest else None,index_only=args.index_only)
     print(json.dumps({'projects':[{'project_id':p['id'],'commit_sha':p['commit'],'enabled':p['enabled'],
         'deployment_sha256':p.get('deployment_sha256')} for p in generated['projects']]},indent=2))

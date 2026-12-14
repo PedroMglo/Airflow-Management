@@ -139,13 +139,23 @@ def manager_file(commit,path):
 
 
 def security_bindings(p,commit,value):
-    config=scoped_policy(json.loads(manager_file(commit,'policies/resource-authority.json')),p.get('environment'))
-    profile=config['execution_profiles'][config['project_profiles'][p['id']]]
-    if value['security_exception']['runtime_id']!=p['runtime_id']:
-        raise ValueError('Exception runtime differs from administrative project binding')
-    image=profile['runtime_image']
-    audited=json.loads(manager_file(commit,'policies/runtime-images.json'))['images'][image]
-    return bindings('security_exception',value,None,{p['runtime_id']:{'image':image,'dependencies_sha256':audited['dependencies_sha256']}})
+    # Bind the exception to the immutable consumer Runtime Contract, never the
+    # execution profile's historical default image. Profiles govern trust and
+    # capacity; they do not choose a candidate's dependency graph.
+    runtime_id=value['security_exception']['runtime_id']
+    manifest=load(git_file(p,p['commit'],'airflow/project.yml'))
+    if runtime_id!=p['runtime_id'] or manifest['resources']['runtime']!=runtime_id:
+        raise ValueError('Exception runtime differs from selected project runtime')
+    path='airflow/contracts/runtimes/'+runtime_id+'.yml'
+    runtime=fetch_request(p,p['commit'],path)
+    resolved=bindings('runtime',runtime,lambda f:git_file(p,p['commit'],f))
+    image=runtime['runtime']['image']
+    audited=json.loads(manager_file(commit,'policies/runtime-images.json'))['images'].get(image)
+    if not audited or resolved['dependencies_sha256'] not in audited.get(
+            'dependency_locks_sha256',[audited.get('dependencies_sha256')]):
+        raise ValueError('Exception requires the exact audited image and dependency lock')
+    return bindings('security_exception',value,None,{runtime_id:{'image':image,**resolved}})
+
 
 
 def fetch_request(p,commit,path):
