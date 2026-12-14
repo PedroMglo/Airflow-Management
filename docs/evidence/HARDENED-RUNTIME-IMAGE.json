@@ -49,5 +49,19 @@
     "No current running container or approved resource was modified",
     "Separate production execution and promotion acceptance are still pending in issue 75"
   ],
-  "supplier_scanner_reference": "https://docs.docker.com/dhi/explore/scanner-integrations/"
+  "supplier_scanner_reference": "https://docs.docker.com/dhi/explore/scanner-integrations/",
+  "installed_python_subset": {
+    "baseline_packages": 437,
+    "candidate_packages": 433,
+    "changed_or_added": 0,
+    "removed": [
+      "apache-airflow-providers-google",
+      "google-cloud-aiplatform",
+      "ray",
+      "uv"
+    ],
+    "baseline_evidence": "CLEAN-RUNTIME-DEPENDENCIES.json",
+    "baseline_inventory_sha256": "00c2f68553a1b992767ae63183279e40b12b9ec1fb8a065cc891b9d03199472f",
+    "candidate_imports_and_inventory_sha256": "887cf2c689e89d6a5ab82414b00d2f258c28865c74facc95aa5bcf271246fd61"
+  }
 }
