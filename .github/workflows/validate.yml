@@ -68,11 +68,26 @@ jobs:
       - run: ruff check scripts validation infrastructure tests
       - run: python -m compileall -q scripts validation infrastructure
       - name: Build and verify isolated consumer CLI wheel
+        env:
+          SOURCE_DATE_EPOCH: '1704067200'
         run: |
           python -m pip install --require-hashes -r infrastructure/runtime/consumer-build.lock
-          python -m pip wheel --no-build-isolation --no-deps . -w "$RUNNER_TEMP/manager-wheel"
-          python -m venv --system-site-packages "$RUNNER_TEMP/manager-cli"
-          "$RUNNER_TEMP/manager-cli/bin/python" -m pip install --no-deps "$RUNNER_TEMP"/manager-wheel/*.whl
+          umask 022
+          for n in 1 2; do
+            mkdir -p "$RUNNER_TEMP/manager-source-$n"
+            git archive HEAD | tar -x -C "$RUNNER_TEMP/manager-source-$n"
+            (
+              cd "$RUNNER_TEMP/manager-source-$n"
+              python -m pip wheel --no-build-isolation --no-index --no-deps . -w "$RUNNER_TEMP/manager-wheel-$n"
+            )
+          done
+          cmp "$RUNNER_TEMP"/manager-wheel-1/*.whl "$RUNNER_TEMP"/manager-wheel-2/*.whl
+          sha256sum "$RUNNER_TEMP"/manager-wheel-1/*.whl
+          python scripts/check_consumer_wheel.py "$RUNNER_TEMP"/manager-wheel-1/*.whl
+          python -m pip download --only-binary=:all: --require-hashes -r infrastructure/runtime/validation.lock -d "$RUNNER_TEMP/manager-deps"
+          python -m venv "$RUNNER_TEMP/manager-cli"
+          "$RUNNER_TEMP/manager-cli/bin/python" -m pip install --no-index --find-links "$RUNNER_TEMP/manager-deps" "$RUNNER_TEMP"/manager-wheel-1/*.whl
+          "$RUNNER_TEMP/manager-cli/bin/python" -m pip check
           mkdir -p "$RUNNER_TEMP"/manager-smoke/{simple,full}
           for mode in simple full; do
             (
