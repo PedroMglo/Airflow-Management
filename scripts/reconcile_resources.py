@@ -37,6 +37,7 @@ from resource_requests import (
     LEGACY_MARKER,
     pages,
     project,
+    source,
 )
 
 from validation.governance import discover
@@ -122,7 +123,7 @@ def reconcile_issue(item,state,known=None):
             'A execução requer autorização e validação efetivas. Não foram publicadas credenciais.'})
 
 
-def supersede_verified_requests(item,state,inventory):
+def supersede_verified_requests(item,state,inventory,p,commit):
     """Close old hashes only when a different hash is actually verified on this worker.
 
     This is issue housekeeping, not authorization revocation or resource deletion.
@@ -138,6 +139,11 @@ def supersede_verified_requests(item,state,inventory):
         if any(previous.get(k)!=item.get(k) for k in scope):continue
         if previous.get('environment','conformance')!=item.get('environment','conformance'):continue
         if previous['request_sha256']==item['request_sha256']:continue
+        # A future candidate, a rollback, or missing Git objects must not be
+        # interpreted as obsolete. Require strict ancestry on the same source.
+        if previous['commit']==commit or previous['kind']=='security_exception':continue
+        try:source(p,['merge-base','--is-ancestor',previous['commit'],commit])
+        except (ValueError,OSError,subprocess.CalledProcessError):continue
         path=f"repos/{repo}/issues/{old['number']}"
         fresh=gh('GET',path)
         if fresh['state']!='open' or fresh['body']!=old['body'] or not managed_issue(fresh):continue
@@ -280,7 +286,8 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
         atomic_json(folder/(kind+'.json'),snapshot)
     for item,key in requested:
         reconcile_issue(item,states['resources'][key],known.get(key))
-        supersede_verified_requests(item,states['resources'][key],inventory)
+        if effective_project is None:
+            supersede_verified_requests(item,states['resources'][key],inventory,p,commit)
     return states
 
 
