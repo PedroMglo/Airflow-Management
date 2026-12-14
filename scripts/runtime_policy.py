@@ -3,6 +3,27 @@
 from datetime import UTC, datetime
 
 
+def production_exception_matches(item, audit, image, digest):
+    from validation.governance import fingerprint
+
+    request = item["request"]
+    exception = request["security_exception"]
+    expected = audit.get("production_security_exception_sha256")
+    expires = datetime.fromisoformat(exception.get("expires_at") or "")
+    return (
+        expected is not None
+        and item.get("environment") == exception["environment"] == "production"
+        and item["project_id"] == request["request"]["project_id"]
+        and exception["policy_id"] == "DEPS-SECURITY"
+        and exception["artifact"] == "pkg:pypi/orjson@3.13.0"
+        and item["bindings"]["runtime"] == {"image": image, "dependencies_sha256": digest}
+        and item["request_sha256"] == expected
+        and fingerprint("security_exception", request, item["bindings"]) == expected
+        and expires.tzinfo is not None
+        and expires > datetime.now(UTC)
+    )
+
+
 def control_runtime(config, receipt, audits, *, production=False):
     """An explicit administrative upgrade overrides the last observed runtime."""
     image=config.get('control_plane_runtime_image') or receipt.get('runtime_image')
@@ -10,7 +31,7 @@ def control_runtime(config, receipt, audits, *, production=False):
     audit=audits.get(image,{})
     core=audit.get('locks',{}).get('/tmp/airflow.lock')
     if not core:raise ValueError('Control runtime requires an approved Airflow/provider lock')
-    if production and (audit.get('production_allowed') is not True or audit.get('audit_findings')!=[]):
+    if production and (audit.get('production_allowed') is not True or audit.get('audit_findings')!=[] or audit.get('image_audit_matches',0)!=0):
         raise ValueError('Production control runtime requires explicit approval without audit findings')
     return image,core
 
@@ -49,27 +70,37 @@ def checked_runtime(project, config, audits):
         and audit.get("production_allowed") is True
     ):
         raise ValueError("Production requires both profile and runtime approval")
+    if environment == "production" and audit.get("image_audit_matches", 0) != 0:
+        raise ValueError("Production image has additional audit matches outside the dependency exception")
     exceptions = [
-        item["request"]["security_exception"]
+        (item, item["request"]["security_exception"])
         for item in envelopes
         if item["kind"] == "security_exception"
     ]
     if any(
         e["environment"] != environment or e["runtime_id"] != project["runtime_id"]
-        for e in exceptions
+        for _, e in exceptions
     ):
         raise ValueError("Security exception outside assigned environment or runtime")
-    for exception in exceptions:
+    for _, exception in exceptions:
         expires = datetime.fromisoformat(exception.get("expires_at") or "")
         if expires.tzinfo is None or expires <= datetime.now(UTC):
             raise ValueError("Expired or undated runtime exception")
     for finding in audit["audit_findings"]:
         artifact = f"pkg:pypi/{finding['name']}@{finding['version']}"
-        if environment != "conformance" or not any(
-            e["artifact"] == artifact
+        if not any(
+            (
+                environment == "conformance"
+                or (
+                    environment == "production"
+                    and item.get("project_id") == project["id"]
+                    and production_exception_matches(item, audit, image, digest)
+                )
+            )
+            and e["artifact"] == artifact
             and e["policy_id"] == "DEPS-SECURITY"
             and set(e["advisory_ids"]) == set(finding["advisory_ids"])
-            for e in exceptions
+            for item, e in exceptions
         ):
             raise ValueError("Uncovered runtime audit finding")
     return image

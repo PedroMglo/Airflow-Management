@@ -337,6 +337,13 @@ def validate_candidate(plan,image,output,*,revision=None):
         report=parse(snapshot,execution_image,approved=Path(output)/'project-index.json')
         if report['status']!='PASS' or not report.get('dags'):
             reject('PRE-07','isolated DAG parsing failed',p)
+        if p['environment']=='production':
+            dag_ids={dag['dag_id'] for dag in report['dags']}
+            if any(
+                not dag_ids<=set(item['request']['request']['required_by'])
+                for item in p['resource_envelopes'] if item['kind']=='security_exception'
+            ):
+                reject('PRE-06','production exception does not cover every DAG in the bundle',p)
         for dag in report['dags']:
             if dag['dag_id'] in ids:reject('PRE-07','duplicate DAG ID across bundles',p)
             if not dag['dag_id'].startswith(p['id']+'.'):
