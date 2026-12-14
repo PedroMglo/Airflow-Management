@@ -18,6 +18,7 @@ def graphql(query,variables=None):
 
 def project_details(project_id):
     return graphql('''query($id:ID!){node(id:$id){... on ProjectV2{id number title url readme public
+        repositories(first:100){nodes{id}}
         fields(first:100){nodes{... on ProjectV2Field{id databaseId name} ... on ProjectV2SingleSelectField{id databaseId name options{id name color description}}}}
         views(first:100){nodes{id number name layout filter groupByFields(first:20){nodes{... on ProjectV2Field{id} ... on ProjectV2SingleSelectField{id}}} verticalGroupByFields(first:20){nodes{... on ProjectV2Field{id} ... on ProjectV2SingleSelectField{id}}}}}
     }}}''',{'id':project_id})['node']
@@ -35,8 +36,10 @@ def ensure_project(owner,title,key,repository_id,changes):
     if details['title']!=title or details['public'] or details['readme']!=readme:
         graphql('''mutation($id:ID!,$title:String!,$readme:String!){updateProjectV2(input:{projectId:$id,title:$title,readme:$readme,public:false}){projectV2{id}}}''',{'id':project['id'],'title':title,'readme':readme})
         changes.append('configure project '+title)
-    # Linking is natively idempotent; project content remains private.
-    graphql('''mutation($project:ID!,$repository:ID!){linkProjectV2ToRepository(input:{projectId:$project,repositoryId:$repository}){clientMutationId}}''',{'project':project['id'],'repository':repository_id})
+    # Existing native links need no new repository authorization. The dedicated
+    # Projects credential cannot write repositories, even for an idempotent link.
+    if repository_id not in {r["id"] for r in details["repositories"]["nodes"]}:
+        graphql('''mutation($project:ID!,$repository:ID!){linkProjectV2ToRepository(input:{projectId:$project,repositoryId:$repository}){clientMutationId}}''',{'project':project['id'],'repository':repository_id})
     return project_details(project['id'])
 
 
