@@ -91,9 +91,12 @@ def reconcile_issue(item,state,known=None):
         return {v['name'] for v in issue.get('labels',[]) if v['name'].startswith("resource-state:")}
     terminal=status=='VERIFIED'  # Rejection/revocation can still require operational remediation.
     superseded='request-lifecycle:superseded'
-    if known and labels(known)=={label} and (known['state']=='closed')==terminal and not any(v['name']==superseded for v in known.get('labels',[])):
+    if (known and labels(known)=={label} and (known['state']=='closed')==terminal
+        and not any(v['name']==superseded for v in known.get('labels',[]))
+        and not (terminal and known.get('state_reason') in ('not_planned','duplicate'))):
         return
     issue=gh('GET',path)
+    reactivated=any(v['name']==superseded for v in issue.get('labels',[])) or issue.get('state_reason') in ('not_planned','duplicate')
     if known is not None:
         if (not managed_issue(issue) or issue['body']!=known['body']
             or marker_item(issue)['request_sha256']!=item['request_sha256']):
@@ -109,7 +112,7 @@ def reconcile_issue(item,state,known=None):
         for obsolete in sorted(existing-{label}):
             if obsolete.removeprefix('resource-state:').upper() in RESOURCE_STATES:
                 gh('DELETE',path+'/labels/'+obsolete)
-    if status=='VERIFIED' and issue['state']!='closed':
+    if status=='VERIFIED' and (issue['state']!='closed' or reactivated):
         receipt={'status':'VERIFIED','request_sha256':item['request_sha256'],
             'authorization_pr':state['approval'].get('pull_request'),'verified_at':state['verified_at']}
         gh('POST',path+'/comments',{'body':'Verificação nativa do recurso: PASS\n```json\n'+json.dumps(receipt,sort_keys=True,indent=2)+'\n```'})
