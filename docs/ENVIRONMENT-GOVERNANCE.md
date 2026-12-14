@@ -171,3 +171,9 @@ lê o estado efetivo e a identidade do worker. Só reaprovisiona se o worker ou 
 concessão tiverem mudado. Remover um manifesto ativo é rejeitado; desativação
 exige manifesto permanente com `enabled: false` e drain. Workers retirados são
 parados apenas após verificar dependências; os volumes e recursos permanecem.
+
+O runner mantém `PrivateTmp`. Perfis de parsing dbt, sem credenciais, são criados
+em `validation-inputs` do estado do ambiente, fora do `/tmp` privado do serviço,
+para que o daemon Docker veja o mesmo ficheiro. A validação continua sem rede,
+secrets ou escrita no bundle. Não é necessário alterar a unidade systemd.
+O resultado do deployment inclui explicitamente consumidores pendentes retidos.

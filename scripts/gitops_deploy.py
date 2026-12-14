@@ -852,7 +852,7 @@ def apply(output):
     atomic_json(output/'receipt.json',receipt)
     receipt['publication_pending']=pending
     finish_publication(current,receipt,plan)
-    return {k:receipt[k] for k in ['status','manager_commit','image','runtime_image','observed_versions']}
+    return {k:receipt[k] for k in ['status','manager_commit','image','runtime_image','observed_versions','deferred_projects']}
 
 
 if __name__=='__main__':
