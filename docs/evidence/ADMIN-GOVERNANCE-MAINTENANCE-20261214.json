@@ -1,0 +1,136 @@
+{
+  "schema": 1,
+  "observed_date": "2026-12-14",
+  "issues": [
+    73,
+    78
+  ],
+  "scope": "Read-only connector queries against the native repository API; neither an operational host audit nor independent identity certification.",
+  "main": "9ab4222dd9c3126cf1c82a36d8acc7ebaf4a6b6f",
+  "security": {
+    "repository_visibility": "public",
+    "main_protected": true,
+    "branch_protection_detail": "NOT_VERIFIED_HTTP_403",
+    "required_signatures": "NOT_VERIFIED_HTTP_403",
+    "actions_settings": "NOT_VERIFIED_CONNECTOR_ENDPOINT_RESTRICTED",
+    "collaborator_permissions": "NOT_VERIFIED_CONNECTOR_ENDPOINT_RESTRICTED",
+    "environment_protections": "NOT_VERIFIED_CONNECTOR_ENDPOINT_RESTRICTED",
+    "independent_identity": "NOT_VERIFIED",
+    "observed_rulesets": [
+      {
+        "id": 29498057,
+        "enforcement": "active",
+        "target": "branch",
+        "ref": "refs/heads/main",
+        "rule": "update",
+        "bypass_actor_count": 0,
+        "scope": "temporary rollout window controlled by another session; not permanent protection evidence"
+      }
+    ]
+  },
+  "actions": {
+    "window_minutes": 15,
+    "source": "GET /repos/{repository}/actions/runs?created={start}..{end}; per_page=100; half-open UTC intervals; each response contained its entire reported total",
+    "windows": [
+      {
+        "start": "2026-12-14T14:30:00Z",
+        "end": "2026-12-14T14:45:00Z",
+        "total": 64,
+        "events": {
+          "issue_comment": 3,
+          "workflow_run": 44,
+          "workflow_dispatch": 7,
+          "push": 5,
+          "repository_dispatch": 1,
+          "pull_request": 2,
+          "pull_request_target": 2
+        },
+        "workflows": {
+          "Maintain native issue organization": {
+            "runs": 15,
+            "success": 6,
+            "cancelled": 1,
+            "startup_failure": 2,
+            "failure": 6
+          },
+          "Resource request automation": {
+            "runs": 12,
+            "success": 2,
+            "skipped": 10
+          },
+          "Request Deployment": {
+            "runs": 2,
+            "success": 2
+          },
+          "Reconcile reviewed GitOps deployments": {
+            "runs": 11,
+            "skipped": 10,
+            "failure": 1
+          },
+          "Reconcile approved platform resources": {
+            "runs": 11,
+            "skipped": 10,
+            "success": 1
+          },
+          "Validate management release": {
+            "runs": 13,
+            "failure": 2,
+            "success": 11
+          }
+        }
+      },
+      {
+        "start": "2026-12-14T16:15:00Z",
+        "end": "2026-12-14T16:30:00Z",
+        "total": 46,
+        "events": {
+          "issue_comment": 6,
+          "pull_request_target": 2,
+          "workflow_run": 24,
+          "pull_request": 3,
+          "workflow_dispatch": 8,
+          "push": 3
+        },
+        "workflows": {
+          "Request Deployment": {
+            "runs": 2,
+            "skipped": 2
+          },
+          "Resource request automation": {
+            "runs": 8,
+            "skipped": 8
+          },
+          "Maintain native issue organization": {
+            "runs": 12,
+            "skipped": 8,
+            "startup_failure": 2,
+            "failure": 1,
+            "success": 1
+          },
+          "Reconcile reviewed GitOps deployments": {
+            "runs": 6,
+            "skipped": 6
+          },
+          "Reconcile approved platform resources": {
+            "runs": 6,
+            "skipped": 6
+          },
+          "Validate management release": {
+            "runs": 12,
+            "success": 10,
+            "failure": 2
+          }
+        }
+      }
+    ],
+    "limitations": [
+      "Different event mix and concurrent rollout maintenance; no causal claim or extrapolation to daily/billed compute.",
+      "The API inventory is as observed at query time; deleted runs and historical states are not reconstructed.",
+      "No measurements of CPU, RAM, billed minutes, restore time or RPO."
+    ]
+  },
+  "decisions": [
+    "Preserve the other session's temporary ruleset; do not merge while its update restriction remains active.",
+    "Do not change native security settings or install credentials during the read-only review."
+  ]
+}
