@@ -10,6 +10,7 @@ from pathlib import Path
 
 from airflow_api import client
 from network_policy import apply as apply_network
+from platform_environment import compose_project
 from resource_requests import ROOT, authority
 
 
@@ -22,7 +23,7 @@ def inspect_worker(project_id):
     name=config['project_profiles'][project_id]
     profile=config['execution_profiles'][name]
     if project_id not in profile['trusted_projects']:raise ValueError('Project is not assigned to execution trust group')
-    ids=docker('ps','--filter','label=com.docker.compose.project=airflow-management',
+    ids=docker('ps','--filter','label=com.docker.compose.project='+compose_project(),
                '--filter','label=com.docker.compose.service='+profile['service'],'--format','{{.ID}}').splitlines()
     if len(ids)!=1:raise RuntimeError('Expected exactly one registered worker instance')
     info=json.loads(docker('inspect',ids[0]))[0]
@@ -91,7 +92,7 @@ def provision_access(item):
     allowed=authority()['volumes'].get(item['project_id'],{}).get(value['volume'])
     if not allowed or any(allowed[k]!=value[k] for k in ['mount_path','mode']):
         return 'PENDING_CONTROL',{'reason':'Named volume/path/mode not centrally enabled'}
-    mounts=[m for m in worker['Mounts'] if m.get('Name')==value['volume'] and m['Destination']==value['mount_path']]
+    mounts=[m for m in worker['Mounts'] if m.get('Name')==allowed.get('name',value['volume']) and m['Destination']==value['mount_path']]
     if len(mounts)!=1 or mounts[0]['RW']!=(value['mode']=='rw'):
         return 'PENDING_ACCESS_DEPLOYMENT',{'reason':'Docker mount differs from approved request; apply reviewed Compose after drain'}
     return 'VERIFIED',{'configuration':value,'scope':profile['scope'],'worker_hostname':worker['Config']['Hostname']}
@@ -116,7 +117,8 @@ def reconcile_network(project_id,approved_items):
     before=worker_identity(worker['Id'])
     endpoints=set();warnings=[]
     for service,port in [('api',8080),('redis',6379),('marquez',5000)]:
-        ids=docker('ps','--filter','label=com.docker.compose.project=airflow-management',
+        owner=authority().get('platform_service_projects',{}).get(service,compose_project())
+        ids=docker('ps','--filter','label=com.docker.compose.project='+owner,
             '--filter','label=com.docker.compose.service='+service,'--format','{{.ID}}').splitlines()
         if not ids and service=='marquez':
             warnings.append('Lineage backend unavailable; native persistent event transport remains enabled')
@@ -130,7 +132,7 @@ def reconcile_network(project_id,approved_items):
         endpoints.add((result[4][0],22))
     for item in approved_items:
         kind=item['kind']
-        if kind=='connection':value=item['request']['connection'];host=value['host'];port=value['port']
+        if kind=='connection':value=item.get('bindings',{}).get('connection',item['request']['connection']);host=value['host'];port=value['port']
         elif kind=='access' and item['request']['access']['type']=='network':
             value=item['request']['access'];host=value['host'];port=value['port']
             if value['protocol']!='tcp':raise ValueError('UDP access has not been centrally enabled')

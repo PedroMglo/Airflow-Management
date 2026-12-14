@@ -2,20 +2,26 @@
 import json
 import re
 
-from approval_registry import record_path
+from approval_registry import marker as legacy_marker
+from approval_registry import record_path, scope
 
 PREFIX='<!-- resource-authorization-batch '
 LEGACY='<!-- resource-authorization '
 
 
-def marker(project_id):
+def marker(project_id,environment='conformance'):
     if not re.fullmatch(r'[a-z][a-z0-9_-]{2,47}',project_id):raise ValueError('Invalid approval project')
-    return PREFIX+project_id+' -->'
+    return PREFIX+scope({'environment':environment})+project_id+' -->'
+
+
+def batch_scope(body):
+    match=re.match(r'^<!-- resource-authorization-batch (?:(dev|prd)/)?([a-z][a-z0-9_-]{2,47}) -->',body or '')
+    return ({None:'conformance','dev':'development','prd':'production'}[match[1]],match[2]) if match else None
 
 
 def batch_project(body):
-    match=re.match(r'^<!-- resource-authorization-batch ([a-z][a-z0-9_-]{2,47}) -->',body or '')
-    return match[1] if match else None
+    value=batch_scope(body)
+    return value[1] if value else None
 
 
 def data_only(pr,files,values,repo):
@@ -30,11 +36,14 @@ def data_only(pr,files,values,repo):
     ids={v['project_id'] for v in values}
     if len(ids)!=1:return False
     project_id=next(iter(ids))
-    if batch_project(pr.get('body'))==project_id:
-        return pr['head']['ref']=='resource-authorization/'+project_id+'/pending'
+    environments={v.get('environment','conformance') for v in values}
+    if len(environments)!=1:return False
+    environment=next(iter(environments))
+    if batch_scope(pr.get('body'))==(environment,project_id):
+        return pr['head']['ref']=='resource-authorization/'+scope({'environment':environment})+project_id+'/pending'
     if len(values)!=1:return False
     value=values[0]
-    legacy=LEGACY+':'.join(value[k] for k in ['project_id','kind','id','request_sha256','decision'])+' -->'
+    legacy=legacy_marker(value,value['decision'])
     return (pr.get('body') or '').startswith(legacy)
 
 

@@ -2,13 +2,14 @@
 import argparse
 import hashlib
 import json
-import os
 import subprocess
 import tempfile
 from pathlib import Path
 
+import yaml
 from airflow.providers.git.bundles.git import GitDagBundle
 
+from validation.dbt_parse import validation_profile
 from validation.project import check_project
 
 
@@ -86,9 +87,10 @@ for project in catalog['projects']:
                       'dlt_accessible':(root/'dlt').is_dir(),'dbt_accessible':(root/'dbt').is_dir()}))
     if 'dbt' in project['components'] and not args.resources_only:
         # Parsing needs a profile but no actual secret or database connection.
-        environment=dict(os.environ,DBT_ENV_SECRET_CASA_PASSWORD='validation-only-not-a-credential')
         with tempfile.TemporaryDirectory(prefix='airflow-dbt-validate-') as output:
+            profile=Path(output)/'profiles.yml'
+            profile.write_text(yaml.safe_dump(validation_profile(root/'dbt',project['environment'])))
             subprocess.run([project['runtime']+'/bin/dbt','parse','--project-dir',str(root/'dbt'),
-                '--profiles-dir','/opt/airflow/dbt-profiles','--target-path',output+'/target',
-                '--log-path',output+'/logs'],check=True,env=environment)
+                '--profiles-dir',output,'--target-path',output+'/target',
+                '--log-path',output+'/logs'],check=True)
 print('Official immutable bundle resources and native dbt parse validated')

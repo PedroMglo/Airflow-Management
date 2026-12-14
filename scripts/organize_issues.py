@@ -10,7 +10,7 @@ import re
 from pathlib import Path
 
 from approval_registry import record_path
-from authorization_batch import batch_project
+from authorization_batch import batch_scope
 from deployments import load_manifests
 from github_projects import (
     ensure_project,
@@ -77,14 +77,14 @@ def request_lifecycle(issues,classified):
         if (i.get('body') or '').startswith((MARKER,LEGACY_MARKER))}
     latest={}
     for number,item in requests.items():
-        key=(item['project_id'],item['kind'],item['id'])
+        key=(item.get('environment','conformance'),item['project_id'],item['kind'],item['id'])
         latest[key]=max(number,latest.get(key,0))
     for number,item in requests.items():
         value=classified.get(number)
         if not value:continue
         decision=approval_display(item)
         if decision:value['approval']=decision
-        elif latest[(item['project_id'],item['kind'],item['id'])]>number:
+        elif latest[(item.get('environment','conformance'),item['project_id'],item['kind'],item['id'])]>number:
             value['approval']='historical'
     return classified
 
@@ -111,8 +111,8 @@ def parent_state(children):
 def classify_pr(pr,config):
     if deployment:=deployment_classification(pr):return deployment
     raw=pr.get('body') or ''
-    project_id=batch_project(raw)
-    if project_id:return {'lane':'operations','project_id':project_id,'category':'consumer','request':True,'parent':False}
+    batch=batch_scope(raw)
+    if batch:return {'lane':'operations','project_id':batch[1],'environment':batch[0],'category':'consumer','request':True,'parent':False}
     match=re.match(r'^<!-- resource-authorization ([a-z][a-z0-9_-]{2,47}):(connection|runtime|resource|access|security_exception):([a-z0-9_-]+):([0-9a-f]{64}):(approve|reject) -->',raw)
     if match:
         return {'lane':'operations','project_id':match[1],

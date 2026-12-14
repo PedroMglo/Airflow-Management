@@ -17,6 +17,7 @@ from pathlib import Path
 
 from airflow_api import active_runs, client
 from deployments import load_manifests, project_binding
+from platform_environment import compose_project, state_root
 from provision_connections import atomic_json
 from reconcile_resources import CATALOG, current_states, reconcile
 from resource_requests import ROOT, authority, gh
@@ -35,7 +36,7 @@ def admission_state(states,project_id):
 def refresh_bundle_ui(project_id):
     # Immutable bundle contents can be unchanged when administrative grants
     # change. Use the supported CLI to reapply policies to serialized DAGs.
-    ids=command('docker','ps','--filter','label=com.docker.compose.project=airflow-management',
+    ids=command('docker','ps','--filter','label=com.docker.compose.project='+compose_project(),
         '--filter','label=com.docker.compose.service=dag-processor','--format','{{.ID}}').splitlines()
     if len(ids)!=1:raise RuntimeError('Expected one DAG processor for native reserialization')
     subprocess.run(['docker','exec',ids[0],'airflow','dags','reserialize','-B',project_id],
@@ -109,9 +110,9 @@ def verify_snapshot(folder, tree):
 
 
 def prepare_source(p):
-    parent=ROOT/'.local/resource-inputs'/p['id'];parent.mkdir(parents=True,exist_ok=True)
+    parent=state_root(root=ROOT)/'resource-inputs'/p['id'];parent.mkdir(parents=True,exist_ok=True)
     cache=parent/'repository.git'
-    key=ROOT/'.local/secrets'/(p['id']+'-git');hosts=ROOT/'.local/secrets/known_hosts'
+    key=state_root(root=ROOT)/'secrets'/(p['id']+'-git');hosts=state_root(root=ROOT)/'secrets/known_hosts'
     if not key.is_file() or not hosts.is_file():raise ValueError('Read-only source identity is not provisioned')
     if not cache.exists():
         subprocess.run(['git','init','--bare',str(cache)],check=True,capture_output=True)
@@ -197,7 +198,7 @@ def run(dry_run=False):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('--dry-run',action='store_true');args=parser.parse_args()
-    lock=ROOT/'.local/deploy.lock';lock.parent.mkdir(parents=True,exist_ok=True)
+    lock=state_root(root=ROOT)/'deploy.lock';lock.parent.mkdir(parents=True,exist_ok=True)
     with lock.open('a') as handle:
         fcntl.flock(handle,fcntl.LOCK_EX)
         print(json.dumps(run(args.dry_run),indent=2))

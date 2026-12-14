@@ -17,6 +17,19 @@ def request_hash(value):
     return hashlib.sha256(canonical(value).encode()).hexdigest()
 
 
+def public_connection(value,policy):
+    """Resolve only non-secret native metadata from administrative registration."""
+    connection=value['connection'].copy()
+    ref=value.get('credentials',{}).get('secret_ref')
+    registered=policy.get('credential_refs',{}).get(ref)
+    if not registered or registered.get('project_id')!=value['request']['project_id'] or registered.get('conn_id')!=connection['conn_id']:
+        return connection
+    for field in ('conn_type','host','port','schema','login','extra'):
+        if connection.get(field) is None and field in registered:
+            connection[field]=registered[field]
+    return connection
+
+
 def validate_request(value, filename, project_id):
     errors = []
     schemas = [ROOT/'contracts/v1/connection.schema.json']

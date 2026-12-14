@@ -13,6 +13,7 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 
 import yaml
+from platform_environment import scoped_policy
 from request_presentation import read_yaml_block, yaml_block
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -54,13 +55,13 @@ def gh(method, endpoint, payload=None):
     return json.loads(result.stdout) if result.stdout.strip() else None
 
 
-def authority():
-    return json.loads((ROOT/'policies/resource-authority.json').read_text())
+def authority(target_environment=None):
+    return scoped_policy(json.loads((ROOT/'policies/resource-authority.json').read_text()),target_environment)
 
 
-def project(project_id):
+def project(project_id,*,target_environment=None):
     from deployments import get_project
-    return get_project(project_id)
+    return get_project(project_id,target_environment=target_environment)
 
 
 
@@ -138,7 +139,7 @@ def manager_file(commit,path):
 
 
 def security_bindings(p,commit,value):
-    config=json.loads(manager_file(commit,'policies/resource-authority.json'))
+    config=scoped_policy(json.loads(manager_file(commit,'policies/resource-authority.json')),p.get('environment'))
     profile=config['execution_profiles'][config['project_profiles'][p['id']]]
     if value['security_exception']['runtime_id']!=p['runtime_id']:
         raise ValueError('Exception runtime differs from administrative project binding')
@@ -159,7 +160,7 @@ def fetch_request(p,commit,path):
 
 def envelope(p,commit,path,value,*,resolved=None):
     kind=kind_for_path(path)
-    resolved=resolved if resolved is not None else (security_bindings(p,commit,value) if kind=='security_exception' else bindings(kind,value,lambda f:git_file(p,commit,f)))
+    resolved=resolved if resolved is not None else (security_bindings(p,commit,value) if kind=='security_exception' else bindings(kind,value,lambda f:git_file(p,commit,f),administrative=authority(p.get('environment'))))
     environment=p.get('environment','conformance')
     if kind=='security_exception' and value['security_exception']['environment']!=environment:
         raise ValueError('Security exception environment mismatch')
@@ -281,7 +282,7 @@ def decode_issue(issue):
         raise ValueError('Untrusted resource request author')
     original=marker_item(issue)
     item=normalized(original)
-    p=project(item['project_id'])
+    p=project(item['project_id'],target_environment=item.get('environment','conformance'))
     repository=authority()['repository'] if item['kind']=='security_exception' else p['repository_slug']
     branch='main' if item['kind']=='security_exception' else p['branch']
     if item.get('environment','conformance')!=p.get('environment','conformance'):
@@ -289,7 +290,7 @@ def decode_issue(issue):
     if item['repository']!=repository or item['branch']!=branch:
         raise ValueError('Unauthorized request repository/branch')
     value=fetch_request(p,item['commit'],item['path'])
-    resolved=security_bindings(p,item['commit'],value) if item['kind']=='security_exception' else bindings(item['kind'],value,lambda f:git_file(p,item['commit'],f))
+    resolved=security_bindings(p,item['commit'],value) if item['kind']=='security_exception' else bindings(item['kind'],value,lambda f:git_file(p,item['commit'],f),administrative=authority(p.get('environment')))
     if value!=item['request'] or resolved!=item['bindings'] or fingerprint(item['kind'],value,resolved)!=item['request_sha256']:
         raise ValueError('Immutable source/bindings differ from issue')
     return item

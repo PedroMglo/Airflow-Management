@@ -8,6 +8,10 @@ import hashlib
 import json
 import re
 from collections import Counter
+from functools import cache
+from pathlib import Path
+
+from jsonschema import Draft202012Validator
 
 from . import __version__
 
@@ -56,6 +60,15 @@ RULES = {
     "AUTH-01": "PRE-11",
     "SOURCE": "PRE-01",
 }
+
+
+@cache
+def wire_validator():
+    schema=json.loads((Path(__file__).resolve().parents[1]/'contracts/v1/deployment-evidence.schema.json').read_text())
+    Draft202012Validator.check_schema(schema)
+    expected=[v['allOf'][1]['properties']['id']['const'] for v in schema['properties']['checks']['prefixItems']]
+    if expected!=list(CHECKS):raise ValueError('Evidence schema and check catalogue differ')
+    return Draft202012Validator(schema)
 
 
 def requirements(environment, components):
@@ -123,6 +136,7 @@ def report(
     ):
         raise ValueError("Validated components required")
     if not runtime or not re.fullmatch("sha256:[0-9a-f]{64}", runtime):
+        runtime=None
         proofs = {k: v for k, v in proofs.items() if k != "runtime"}
     if not run or not fingerprint:
         proofs = {k: v for k, v in proofs.items() if k != "approval"}
@@ -181,7 +195,7 @@ def report(
         sort_keys=True,
         separators=(",", ":"),
     )
-    return binding | {
+    result = binding | {
         "run": run,
         "input_sha256": hashlib.sha256(inputs.encode()).hexdigest(),
         "status": status,
@@ -189,6 +203,8 @@ def report(
         "counts": dict(counts),
         "checks": checks,
     }
+    wire_validator().validate(result)
+    return result
 
 
 def markdown(data):

@@ -1,19 +1,18 @@
 """Run native provider checks in the approved platform image, without consumer code."""
-
 import json
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
+from platform_environment import environment, state_root, worker_backend
 from provision_connections import atomic_json
 from resource_provisioning import inspect_worker, worker_identity
-from resource_requests import ROOT
+from resource_requests import ROOT, authority
 
 
 def credential_mounts(worker, connection):
     """Use only individual read-only files already present on this worker."""
-    folder = (ROOT / ".local/secrets").resolve()
+    folder = (state_root(root=ROOT)/'secrets').resolve()
     mounts = []
     for path in sorted(
         {
@@ -56,20 +55,27 @@ def provision_connection(item, *, network, action="grant"):
         return "PENDING_NETWORK_POLICY", {}
     if (
         action == "grant"
-        and not (ROOT / ".local/secrets/connection-credentials.json").is_file()
+        and not (state_root(root=ROOT)/'secrets/connection-credentials.json').is_file()
     ):
         return "PENDING_CREDENTIALS", {
             "backend": "airflow.secrets.local_filesystem.LocalFilesystemBackend"
         }
-    out = ROOT / ".local/secrets/native-connections"
+    policy=authority()
+    out = worker_backend(item['project_id'],policy,root=ROOT)
     out.mkdir(mode=0o700, parents=True, exist_ok=True)
     if not (out / "connections.json").exists():
         # Preserve platform Git source connection, never import old unapproved data credentials.
-        original = json.loads((ROOT / ".local/secrets/connections.json").read_text())
-        source = {key: value for key, value in original.items() if key.endswith("_git")}
+        original = json.loads((state_root(root=ROOT)/'secrets/connections.json').read_text())
+        from deployments import load_manifests, project_binding
+        registered=[project_binding(m) for m in load_manifests()]
+        assigned=policy['project_profiles'][item['project_id']]
+        source_ids={p['git_conn_id'] for p in registered if policy['project_profiles'].get(p['id'])==assigned}
+        source = {key: value for key, value in original.items() if key in source_ids}
         atomic_json(out / "connections.json", source)
     if not (out / "variables.json").exists():
-        shutil.copy2(ROOT / ".local/secrets/variables.json", out / "variables.json")
+        variables=json.loads((state_root(root=ROOT)/'secrets/variables.json').read_text())
+        # Runtime variables contain administrative paths, not credentials.
+        atomic_json(out/'variables.json',{k:v for k,v in variables.items() if k.startswith(item['project_id'].replace('-','_')+'_')})
     command = [
         "docker",
         "run",
@@ -83,6 +89,8 @@ def provision_connection(item, *, network, action="grant"):
         "--security-opt",
         "no-new-privileges",
         "--read-only",
+        "--env",
+        "AIRFLOW_MANAGEMENT_ENVIRONMENT="+environment()["id"],
         "--tmpfs",
         "/tmp:rw,size=64m",
         "--memory",
@@ -95,7 +103,7 @@ def provision_connection(item, *, network, action="grant"):
         "-v",
         str(out) + ":/out:rw,z",
         "-v",
-        str(ROOT / ".local/secrets/connection-credentials.json")
+        str(state_root(root=ROOT)/'secrets/connection-credentials.json')
         + ":/credentials.json:ro,z",
     ]
     command += credential_mounts(worker, item["request"]["connection"])

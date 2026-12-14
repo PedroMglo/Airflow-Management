@@ -8,6 +8,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from platform_environment import compose_project, state_root
 from resource_requests import ROOT
 
 SERVICES=['api','scheduler','dag-processor','worker','triggerer']
@@ -15,7 +16,7 @@ SERVICES=['api','scheduler','dag-processor','worker','triggerer']
 
 def live_services():
     ids = subprocess.check_output([
-        'docker', 'ps', '--filter', 'label=com.docker.compose.project=airflow-management',
+        'docker', 'ps', '--filter', 'label=com.docker.compose.project='+compose_project(),
         '--format', '{{.ID}} {{.Label "com.docker.compose.service"}}',
     ], text=True).splitlines()
     selected = [line.split()[0] for line in ids if len(line.split()) == 2 and line.split()[1] in SERVICES]
@@ -24,7 +25,7 @@ def live_services():
     inspected = json.loads(subprocess.check_output(['docker','inspect',*selected],text=True))
     services = {obj['Config']['Labels']['com.docker.compose.service']:obj for obj in inspected}
     if set(services) != set(SERVICES) or any(
-        obj['Config']['Labels']['com.docker.compose.project'] != 'airflow-management'
+        obj['Config']['Labels']['com.docker.compose.project'] != compose_project()
         or not obj['State']['Running'] or obj['State'].get('Paused')
         or obj['State'].get('Health', {}).get('Status') != 'healthy'
         for obj in inspected
@@ -76,8 +77,8 @@ def capture(folder):
         if isinstance(value,list):return [escape(v) for v in value]
         if isinstance(value,dict):return {k:escape(v) for k,v in value.items()}
         return value
-    model=escape({'name':'airflow-management','services':services,'networks':networks,'volumes':volumes})
+    model=escape({'name':compose_project(),'services':services,'networks':networks,'volumes':volumes})
     path=folder/'compose.json';path.write_text(json.dumps(model,indent=2)+'\n');path.chmod(0o600)
-    shutil.copy2(ROOT/'.local/generated/airflow.cfg',folder/'airflow.cfg')
+    shutil.copy2(state_root(root=ROOT)/'generated/airflow.cfg',folder/'airflow.cfg')
     subprocess.run(['docker','compose','-f',str(path),'config','--quiet'],check=True)
     return path

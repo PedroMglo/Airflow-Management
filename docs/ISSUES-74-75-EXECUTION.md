@@ -48,3 +48,29 @@ PRD; isto não autoriza qualquer ambiente. A autorização central e os contrato
 catálogos e credenciais separados continuam obrigatórios. As declarações antigas
 com ambiente explícito preservam o seu âmbito. Esta extensão compatível evita
 alterar código apenas para promover o mesmo SHA aprovado entre branches.
+
+## Instalação paralela comprovada — 14-12-2026
+
+PROD vazia inicializada em `http://127.0.0.1:19880`, base/role
+`airflow_prd_metadata`, broker/backend Redis próprio, quatro volumes próprios,
+chaves JWT/Fernet/admin próprias e redes privadas de PostgreSQL/lineage.
+A instância existente não foi recriada. O worker PROD está limitado a 4 CPU/
+4096 MiB; DEV mantém 2 CPU/2048 MiB. A mesma base imutável de dependências é
+herdada por ambos; os releases de código da plataforma ainda diferem.
+
+O ensaio real `tests/environment_acceptance.py` passou 17 verificações de
+infraestrutura, incluindo autenticação em ambas as APIs, rejeição de tokens
+cruzados, acesso à base própria e recusa da outra base, mounts de credenciais e
+volumes distintos, workers sem credenciais de metadados e UIs em loopback.
+Evidência: `docs/evidence/ENVIRONMENT-INFRASTRUCTURE-PARTIAL.json`.
+
+Este resultado **não** completa a matriz de deployment nem os issues. Faltam os
+dois consumidores reais independentes, a reconciliação/promover por perfil sem
+bloqueio global, os produtores de evidência de integração e os ensaios A/B/A.
+A imagem de PROD vazia contém a mesma dependência dlt sob auditoria; nenhum
+consumidor foi autorizado ou executado em produção e nenhuma exceção foi ampliada.
+
+A inicialização revelou copy-up de ownership em volumes vazios pelo Docker.
+Os mounts usam agora `volume.nocopy: true`, conforme a especificação oficial
+Compose; a preparação aplica ownership apenas nas raízes dos volumes novos,
+sem chown recursivo de dados existentes.

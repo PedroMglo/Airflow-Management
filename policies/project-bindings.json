@@ -28,7 +28,10 @@
       "max_task_seconds": 600,
       "artifact_dir": "/opt/airflow/artifacts/casa-inteligente",
       "source_key_secret": "CASA_INTELIGENTE_SOURCE_READ_KEY",
-      "repository_slug": "PedroMglo/home-infrastructure"
+      "repository_slug": "PedroMglo/home-infrastructure",
+      "dbt_connection_id": "casa_inteligente_test_dbt",
+      "dbt_schema": "staging",
+      "dbt_password_env": "DBT_ENV_SECRET_CASA_PASSWORD"
     }
   }
 }

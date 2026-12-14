@@ -11,6 +11,7 @@ import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 
+from platform_environment import state_root, worker_backend
 from provision_connections import atomic_json, revoke_backend
 from resource_provisioning import (
     provision_access,
@@ -37,7 +38,7 @@ from resource_requests import (
 
 from validation.governance import discover
 
-CATALOG=ROOT/'.local/generated/authorization/resources.json'
+CATALOG=state_root(root=ROOT)/'generated/authorization/resources.json'
 
 
 def current_states(path=CATALOG):
@@ -187,7 +188,7 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
         state=states['resources'][key]
         if state.get('withdrawal_pending'):
             try:
-                revoke_backend(item['request'],ROOT/'.local/secrets/native-connections/connections.json')
+                revoke_backend(item['request'],worker_backend(item['project_id'],authority(),root=ROOT)/'connections.json')
                 state.pop('withdrawal_pending')
                 state['status']='REVOKED'
             except (OSError,ValueError,RuntimeError,TypeError):
@@ -236,7 +237,7 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
         if item['kind']=='connection':
             states['resources'][key]['ui_visibility']=reconcile_visibility(item,states['resources'][key])
     atomic_json(state_path,states)
-    folder=ROOT/'.local/generated/approved'
+    folder=state_root(root=ROOT)/'generated/approved'
     for kind in sorted({item['kind'] for item,_ in requested}):
         snapshot={'schema':1,'resources':{k:v for k,v in states['resources'].items() if v['kind']==kind}}
         atomic_json(folder/(kind+'.json'),snapshot)

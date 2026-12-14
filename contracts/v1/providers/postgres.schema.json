@@ -9,14 +9,23 @@
           "const": "postgres"
         },
         "host": {
-          "type": "string",
+          "type": [
+            "string",
+            "null"
+          ],
           "minLength": 1
         },
         "port": {
-          "type": "integer"
+          "type": [
+            "integer",
+            "null"
+          ]
         },
         "schema": {
-          "type": "string",
+          "type": [
+            "string",
+            "null"
+          ],
           "minLength": 1
         },
         "extra": {
@@ -70,5 +79,50 @@
         }
       }
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "connection": {
+            "anyOf": [
+              {
+                "properties": {
+                  "host": {
+                    "type": "null"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "port": {
+                    "type": "null"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "schema": {
+                    "type": "null"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "credentials": {
+            "properties": {
+              "secret_ref": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

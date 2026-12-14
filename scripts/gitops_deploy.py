@@ -19,6 +19,7 @@ from approval_registry import approved_decision
 from deployment_snapshot import SERVICES, capture, live_services
 from deployments import load_manifests, project_binding
 from generate_release import generate
+from platform_environment import compose_project, environment, state_root
 from provision_connections import atomic_json
 from reconcile_resources import current_states, reconcile
 from reconcile_workflow import prepare_source, reviewed_main, scan_bundle
@@ -107,7 +108,7 @@ def prepare(output):
 def build(plan,output):
     output=Path(output)
     base=plan['runtime_image']
-    cached=ROOT/'.local/deployments/prepared'/(plan['fingerprint']+'.json')
+    cached=state_root(root=ROOT)/'deployments/prepared'/(plan['fingerprint']+'.json')
     if cached.exists():
         value=json.loads(cached.read_text())
         if value['runtime_image']==base:
@@ -155,7 +156,7 @@ def validate_candidate(plan,image,output,*,revision=None):
         raise ValueError(check+' '+reason)
 
 
-    cached=ROOT/'.local/deployments/validated'/(plan['fingerprint']+'.json')
+    cached=state_root(root=ROOT)/'deployments/validated'/(plan['fingerprint']+'.json')
     digest=hashlib.sha256(json.dumps(plan['index'],sort_keys=True).encode()).hexdigest()
     if cached.exists():
         value=json.loads(cached.read_text())
@@ -197,15 +198,10 @@ def validate_candidate(plan,image,output,*,revision=None):
             row['unit']='isolated unittest'
         reports.append(row)
         if 'dbt' in p['components']:
-            dbt=subprocess.run(['docker','run','--rm','--network','none','--user','1000:0',
-                '--cap-drop','ALL','--security-opt','no-new-privileges','--read-only',
-                '--tmpfs','/tmp:rw,size=128m','--memory','512m','--cpus','1','--pids-limit','128',
-                '--env','DBT_ENV_SECRET_CASA_PASSWORD=validation-only-not-a-credential',
-                '--volume',str(snapshot/'airflow/dbt')+':/project:ro,z',
-                '--volume',str(ROOT/'config/profiles.yml')+':/profiles/profiles.yml:ro,z',
-                '--entrypoint',p['runtime']+'/bin/dbt',image,'parse','--project-dir','/project',
-                '--profiles-dir','/profiles','--target-path','/tmp/target','--log-path','/tmp/logs'],capture_output=True,timeout=90,check=False)
-            if dbt.returncode:
+            from validation.dbt_parse import parse as parse_dbt
+            try:
+                parse_dbt(snapshot,p,image)
+            except (OSError,ValueError,subprocess.SubprocessError):
                 reject('PRE-09','isolated dbt parse failed',p)
     result={'status':'PASS','preflight':digest,'projects':reports,'image':image,'fingerprint':plan['fingerprint']}
     atomic_json(Path(output)/'validation.json',result);atomic_json(cached,result)
@@ -213,9 +209,9 @@ def validate_candidate(plan,image,output,*,revision=None):
 
 
 def compose(env,*args,model=None):
-    options=['-f',str(model)] if model else ['-f',str(ROOT/'compose.airflow.yaml'),'-f',str(env.parent/'workloads.json')]
+    options=['-f',str(model)] if model else ['-f',str(ROOT/environment()['compose_file']),'-f',str(env.parent/'workloads.json')]
     subprocess.run(['docker','compose','--project-directory',str(ROOT),'--env-file',str(env),
-        *options,*args],check=True)
+        *options,*args],check=True,env={**os.environ,'AIRFLOW_STATE_DIR':str(state_root(root=ROOT).resolve())})
 
 
 def list_dags(api):
@@ -405,11 +401,13 @@ def apply(output):
     output=Path(output);revision=reviewed_main()
     if command('git','-C',str(ROOT),'status','--porcelain'):
         raise ValueError('Deployment requires an unmodified reviewed administrative tree')
-    current=ROOT/'.local/deployments/current.json'
+    current=state_root(root=ROOT)/'deployments/current.json'
     receipt=json.loads(current.read_text()) if current.exists() else {}
     if receipt and receipt.get('status') != 'PASS':
         raise RuntimeError('Incomplete deployment. Review previous snapshot and pause intent before retrying')
     api=client()
+    if not load_manifests() and not receipt.get('projects'):
+        return {'status':'NO_DEPLOYMENTS','services_changed':False,'environment':environment()['id']}
     if active_runs(api):return {'status':'DEFERRED_DRAIN','manager_commit':revision,'services_changed':False}
     plan=prepare(output)
     if plan['pending']:
@@ -456,16 +454,21 @@ def apply(output):
             atomic_json(current,receipt)
             return {'status':'DEFERRED_DRAIN','services_changed':False}
         # This pinned ancillary image is unchanged by an Airflow deployment.
-        redis=json.loads(command('docker','inspect','airflow-management-redis-1'))[0]['Config']['Image']
+        redis=json.loads(command('docker','inspect',compose_project()+'-redis-1'))[0]['Config']['Image']
         if '@sha256:' not in redis:raise ValueError('Pinned Redis digest required')
         env=output/'release.env';env.write_text('AIRFLOW_RUNTIME_IMAGE='+image+'\nREDIS_IMAGE='+redis+'\n')
         compose(env,'config','--quiet')
-        destination=ROOT/'.local/generated/airflow.cfg'
+        destination=state_root(root=ROOT)/'generated/airflow.cfg'
         staged=destination.with_suffix('.next')
         shutil.copy2(output/'airflow.cfg',staged)
         workload=destination.with_name('workloads.json')
         if workload.exists():shutil.copy2(workload,output/'previous/workloads.json')
         staged.replace(destination)
+        if (output/'runtime-config').exists():
+            shutil.copytree(output/'runtime-config',destination.parent/'runtime-config',dirs_exist_ok=True)
+        if (output/'dbt-profiles').exists():
+            shutil.copytree(output/'dbt-profiles',destination.parent/'dbt-profiles',dirs_exist_ok=True)
+        shutil.copy2(output/'workloads.json',workload)
     except Exception:
         restore_pauses(changed)
         atomic_json(current,receipt)
@@ -498,7 +501,7 @@ def apply(output):
         receipt={'status':'PASS','deployment_checks':matrices,'fingerprint':plan['fingerprint'],'manager_commit':revision,
             'image':image,'runtime_image':plan['runtime_image'],'projects':plan['index']['projects'],
             'observed_versions':expected,'previous_snapshot':str(snapshot),'paused_intent':intended}
-        release=ROOT/'.local/release.env'
+        release=state_root(root=ROOT)/'release.env'
         staged=release.with_suffix('.next')
         shutil.copy2(env,staged)
         if release.exists():shutil.copy2(release,output/'previous/release.env')
@@ -545,10 +548,10 @@ if __name__=='__main__':
     parser.add_argument('--plan',action='store_true')
     parser.add_argument('--build',action='store_true')
     parser.add_argument('--apply',action='store_true')
-    parser.add_argument('--output',default=str(ROOT/'.local/generated/deployment-candidate'))
+    parser.add_argument('--output',default=str(state_root(root=ROOT)/'generated/deployment-candidate'))
     args=parser.parse_args()
     if args.apply:
-        with (ROOT/'.local/deploy.lock').open('a') as lock:
+        with (state_root(root=ROOT)/'deploy.lock').open('a') as lock:
             fcntl.flock(lock,fcntl.LOCK_EX)
             result=apply(args.output)
             atomic_json(Path(args.output)/'result.json',result)

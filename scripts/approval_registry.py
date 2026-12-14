@@ -50,7 +50,7 @@ def approved_decision(item):
     schema=json.loads((ROOT/'contracts/v1/approval.schema.json').read_text())
     if list(Draft202012Validator(schema).iter_errors(value)):raise ValueError('Invalid authorization registry record')
     if any(value.get(key)!=item.get(key) for key in ['project_id','kind','id','request_sha256']):return None
-    p=project(item['project_id'])
+    p=project(item['project_id'],target_environment=item.get('environment','conformance'))
     if value['environment']!=p['environment'] or value['environment']!=item.get('environment','conformance'):return None
     origin=value['source']
     expected_repository=repo if item['kind']=='security_exception' else p['repository_slug']

@@ -58,7 +58,7 @@ class BatchTests(unittest.TestCase):
         self.assertEqual(preserve_decisions([{'item':record(digest='b'),'decision':'approve'}],
             [record()|{'decision':'reject'}])[0]['decision'],'approve')
 
-    @patch('open_authorization_pr.project',return_value={'id':'example'})
+    @patch('open_authorization_pr.project',return_value={'id':'example','environment':'conformance'})
     @patch('open_authorization_pr.authority',return_value={'repository':'owner/manager'})
     @patch('open_authorization_pr.pages')
     @patch('open_authorization_pr.marker_item',side_effect=lambda i:i['item'])
@@ -77,7 +77,7 @@ class BatchTests(unittest.TestCase):
         item=record()|{'repository':'owner/consumer','branch':'airflow','commit':'b'*40,
             'path':'airflow/contracts/connections/example_raw.yml','bindings':{},
             'request':{'connection':{'password':None},'request':{'required_by':['example.monitoring.health']}}}
-        body=batch_body('example',[{'issue':12,'item':item,'decision':'approve'}],'dev')
+        body=batch_body('example',[{'issue':12,'item':item,'decision':'approve'}],'conformance')
         self.assertIn('| #12 |',body)
         self.assertNotIn('Closes #',body)
         self.assertIn('password: null',body)
@@ -153,7 +153,7 @@ class PublishBatchTests(unittest.TestCase):
     def test_hundred_requests_fit_with_all_hashes_and_issue_links(self):
         entries=[{'item':self.item|{'id':'example_'+str(n),'request_sha256':format(n,'064x'),
             'request':self.item['request']|{'description':'x'*1500}},'issue':n,'decision':'approve'} for n in range(1,101)]
-        body=batch_body('example',entries,'dev')
+        body=batch_body('example',entries,'conformance')
         self.assertLess(len(body.encode()),60000)
         for e in entries:
             self.assertIn(f"| #{e['issue']} |",body)

@@ -11,8 +11,9 @@ from provision_connections import (
     resolve,
     revoke_backend,
 )
+from resource_requests import authority
 
-from validation.connections import validate_request
+from validation.connections import public_connection, validate_request
 
 
 def connectivity(conn_id, fields):
@@ -46,12 +47,13 @@ def verify_worker(contract):
     )
     if connection is None or not connection.password:
         return {"status": "PENDING_WORKER_BACKEND"}
+    expected=public_connection(contract,authority())
     for field in ["conn_type", "host", "port", "schema", "login"]:
-        if getattr(connection, field) != contract["connection"][field]:
+        if getattr(connection, field) != expected[field]:
             return {"status": "DRIFT"}
-    if connection.extra_dejson != (contract["connection"]["extra"] or {}):
+    if connection.extra_dejson != (expected["extra"] or {}):
         return {"status": "DRIFT"}
-    fields = contract["connection"].copy()
+    fields = expected.copy()
     conn_id = fields.pop("conn_id")
     fields["password"] = connection.password
     return connectivity(conn_id, fields)

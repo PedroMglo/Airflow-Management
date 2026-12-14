@@ -8,17 +8,29 @@ x-airflow: &airflow
   image: ${AIRFLOW_RUNTIME_IMAGE:?Set immutable runtime image in .local/release.env}
   user: "1000:0"
   entrypoint: [python, /opt/airflow/management/entrypoint.py]
-  env_file: .local/runtime.env
+  env_file: ${AIRFLOW_STATE_DIR:-./.local}/runtime.env
+  environment:
+    AIRFLOW_CONFIG: /opt/airflow/runtime-config/airflow.cfg
+    AIRFLOW_MANAGEMENT_PROJECT_INDEX: /opt/airflow/runtime-config/approved.json
   volumes:
-    - ./.local/secrets:/run/airflow-secrets:ro,z
-    - ./.local/secrets/native-connections:/run/airflow-connections:ro,z
-    - ./.local/generated/airflow.cfg:/opt/airflow/airflow.cfg:ro,z
-    - ./config/profiles.yml:/opt/airflow/dbt-profiles/profiles.yml:ro,z
-    - logs:/opt/airflow/logs
-    - bundles:/opt/airflow/dag_bundles
+    - ${AIRFLOW_STATE_DIR:-./.local}/secrets:/run/airflow-secrets:ro,z
+    - ${AIRFLOW_STATE_DIR:-./.local}/secrets/native-connections:/run/airflow-connections:ro,z
+    - ${AIRFLOW_STATE_DIR:-./.local}/generated/airflow.cfg:/opt/airflow/airflow.cfg:ro,z
+    - ${AIRFLOW_STATE_DIR:-./.local}/generated/runtime-config/control:/opt/airflow/runtime-config:ro,z
+    - type: volume
+      source: logs
+      target: /opt/airflow/logs
+      volume: {nocopy: true}
+    - type: volume
+      source: bundles
+      target: /opt/airflow/dag_bundles
+      volume: {nocopy: true}
     - ./infrastructure/lineage/openlineage.yml:/run/openlineage/config.yml:ro,z
-    - lineage-events:/opt/airflow/lineage-events
-    - ./.local/generated/authorization:/opt/airflow/authorization:ro,z
+    - type: volume
+      source: lineage-events
+      target: /opt/airflow/lineage-events
+      volume: {nocopy: true}
+    - ${AIRFLOW_STATE_DIR:-./.local}/generated/authorization:/opt/airflow/authorization:ro,z
   networks: [control, postgres, egress, lineage]
   restart: unless-stopped
   security_opt: [no-new-privileges:true]
@@ -37,10 +49,22 @@ services:
     entrypoint: [sh, -ec]
     command: ['chown 1000:0 /data /logs /bundles /lineage-events && chmod 0770 /data /logs /bundles /lineage-events']
     volumes:
-      - redis:/data
-      - logs:/logs
-      - bundles:/bundles
-      - lineage-events:/lineage-events
+      - type: volume
+        source: redis
+        target: /data
+        volume: {nocopy: true}
+      - type: volume
+        source: logs
+        target: /logs
+        volume: {nocopy: true}
+      - type: volume
+        source: bundles
+        target: /bundles
+        volume: {nocopy: true}
+      - type: volume
+        source: lineage-events
+        target: /lineage-events
+        volume: {nocopy: true}
     network_mode: none
     cap_drop: [ALL]
     cap_add: [CHOWN, FOWNER]
@@ -52,8 +76,11 @@ services:
     command: [redis-server, /run/airflow-secrets/redis.conf]
     user: "1000:0"
     volumes:
-      - ./.local/secrets/redis.conf:/run/airflow-secrets/redis.conf:ro,z
-      - redis:/data
+      - ${AIRFLOW_STATE_DIR:-./.local}/secrets/redis.conf:/run/airflow-secrets/redis.conf:ro,z
+      - type: volume
+        source: redis
+        target: /data
+        volume: {nocopy: true}
     networks: [control]
     restart: unless-stopped
     security_opt: [no-new-privileges:true]
@@ -113,21 +140,30 @@ services:
       - /tmp:rw,size=256m,uid=1000,gid=0
       - /home/airflow/.cache:rw,size=64m,uid=1000,gid=0
     volumes:
-      - ./.local/secrets/known_hosts:/run/airflow-secrets/known_hosts:ro,z
-      - ./.local/secrets/native-connections:/run/airflow-connections:ro,z
-      - ./.local/secrets/broker-url:/run/airflow-secrets/broker-url:ro,z
-      - ./.local/secrets/worker-result-backend:/run/airflow-secrets/worker-result-backend:ro,z
-      - ./.local/secrets/api-secret:/run/airflow-secrets/api-secret:ro,z
-      - ./.local/generated/airflow.cfg:/opt/airflow/airflow.cfg:ro,z
-      - ./config/profiles.yml:/opt/airflow/dbt-profiles/profiles.yml:ro,z
+      - ${AIRFLOW_STATE_DIR:-./.local}/secrets/known_hosts:/run/airflow-secrets/known_hosts:ro,z
+      - ${AIRFLOW_STATE_DIR:-./.local}/secrets/broker-url:/run/airflow-secrets/broker-url:ro,z
+      - ${AIRFLOW_STATE_DIR:-./.local}/secrets/worker-result-backend:/run/airflow-secrets/worker-result-backend:ro,z
+      - ${AIRFLOW_STATE_DIR:-./.local}/secrets/api-secret:/run/airflow-secrets/api-secret:ro,z
+      - ${AIRFLOW_STATE_DIR:-./.local}/generated/airflow.cfg:/opt/airflow/airflow.cfg:ro,z
       - ./infrastructure/lineage/openlineage.yml:/run/openlineage/config.yml:ro,z
-      - logs:/opt/airflow/logs
-      - bundles:/opt/airflow/dag_bundles
-      - lineage-events:/opt/airflow/lineage-events
-      - ./.local/generated/authorization:/opt/airflow/authorization:ro,z
+      - type: volume
+        source: logs
+        target: /opt/airflow/logs
+        volume: {nocopy: true}
+      - type: volume
+        source: bundles
+        target: /opt/airflow/dag_bundles
+        volume: {nocopy: true}
+      - type: volume
+        source: lineage-events
+        target: /opt/airflow/lineage-events
+        volume: {nocopy: true}
+      - ${AIRFLOW_STATE_DIR:-./.local}/generated/authorization:/opt/airflow/authorization:ro,z
     mem_limit: 2048m
     cpus: 2.0
     environment:
+      AIRFLOW_CONFIG: /opt/airflow/runtime-config/airflow.cfg
+      AIRFLOW_MANAGEMENT_PROJECT_INDEX: /opt/airflow/runtime-config/approved.json
       DUMB_INIT_SETSID: '0'
       CONNECTION_CHECK_MAX_COUNT: '0'
       AIRFLOW__DATABASE__CHECK_MIGRATIONS: 'false'

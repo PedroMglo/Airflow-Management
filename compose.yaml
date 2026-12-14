@@ -1,5 +1,5 @@
 # Active DEV uses the generated, approved project mounts. Missing input stops Compose.
 name: airflow-management
 include:
-  - path: [compose.airflow.yaml, .local/generated/workloads.json]
+  - path: [compose.airflow.yaml, '${AIRFLOW_STATE_DIR:-./.local}/generated/workloads.json']
     project_directory: .

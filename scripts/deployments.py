@@ -71,6 +71,12 @@ def project_binding(manifest):
     repository=binding.get('repository_slug') if isinstance(binding,dict) else None
     if not repository or manifest['repository']!=repository:
         raise ValueError('Manifest repository differs from authorized project source')
+    if manifest['environment']!='conformance' and manifest['environment'] not in binding.get('deployment_environments',[]):
+        raise ValueError('Project requires explicit environment registration')
+    overrides=binding.get('environments',{}).get(environment(manifest['environment'])['id'],{})
+    if not isinstance(overrides,dict) or set(overrides)&{'repository_slug','source_key_secret','deployment_environments','environments'}:
+        raise ValueError('Environment cannot redirect source ownership')
+    binding={**binding,**overrides}
     return {**binding, 'id':manifest['project_id'],
         'repository_slug':repository,'repository':'git@github.com:'+repository+'.git',
         'branch':manifest['branch'],'commit':manifest['commit_sha'],'subdir':manifest['bundle_path'],

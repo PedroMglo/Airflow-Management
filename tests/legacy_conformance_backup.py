@@ -1,4 +1,8 @@
-"""Bounded platform-only recovery capture. No restore over active data."""
+"""Historical v1 conformance-only recovery fixture; not a generic platform backup.
+
+Retained for reproducing the recorded encrypted archive and its acceptance test.
+Do not use for DEV/PRD consumers or infer recovery coverage for new projects.
+"""
 import fcntl
 import hashlib
 import json

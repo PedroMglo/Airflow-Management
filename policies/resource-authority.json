@@ -69,5 +69,9 @@
         5432
       ]
     }
+  },
+  "platform_service_projects": {
+    "marquez": "airflow-management",
+    "marquez-web": "airflow-management"
   }
 }

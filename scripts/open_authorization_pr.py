@@ -8,8 +8,13 @@ import os
 import subprocess
 from pathlib import Path
 
-from approval_registry import approved_decision, proposal, record_path
-from authorization_batch import batch_project, data_only, marker, read_records
+from approval_registry import approved_decision, proposal, record_path, scope
+from authorization_batch import (
+    batch_scope,
+    data_only,
+    marker,
+    read_records,
+)
 from request_presentation import yaml_block
 from resource_requests import (
     LEGACY_MARKER,
@@ -71,7 +76,7 @@ def pending_requests(project_id,issue_number=None,decision='approve'):
     for issue in pages(f'repos/{repo}/issues?state=all'):
         if 'pull_request' in issue or not (issue.get('body') or '').startswith((MARKER,LEGACY_MARKER)):continue
         descriptor=marker_item(issue)
-        if descriptor['project_id']!=project_id:continue
+        if descriptor['project_id']!=project_id or descriptor.get('environment','conformance')!=p['environment']:continue
         item=decode_issue(issue)
         if not current_request(item,p):continue
         existing=approved_decision(item)
@@ -86,7 +91,8 @@ def pending_requests(project_id,issue_number=None,decision='approve'):
             found[key]={'item':item,'issue':issue['number'],'decision':'approve','state':issue['state']}
     if issue_number:
         issue=gh('GET',f'repos/{repo}/issues/{issue_number}');item=decode_issue(issue)
-        if item['project_id']!=project_id:raise ValueError('Wrong project for approval batch')
+        if item['project_id']!=project_id or item.get('environment','conformance')!=p['environment']:
+            raise ValueError('Wrong project/environment for approval batch')
         existing=approved_decision(item)
         if not existing or existing['decision']!=decision:
             if decision=='approve' and existing and existing['decision']=='reject':
@@ -98,7 +104,7 @@ def pending_requests(project_id,issue_number=None,decision='approve'):
 
 
 def batch_body(project_id,entries,environment):
-    text=(marker(project_id)+'\n\n'
+    text=(marker(project_id,environment)+'\n\n'
         f'## Aprovações pendentes — {project_id}\n\n'
         f'Projeto: `{project_id}` · Ambiente: `{environment}`\n\n'
         'Este PR reúne pedidos do mesmo projeto. O merge por administrador autorizado aprova apenas '
@@ -152,7 +158,7 @@ def open_batch_pr(project_id,*,issue_number=None,dry_run=False,decision='approve
     repo=authority()['repository'];prefix=f'repos/{repo}';p=project(project_id)
     entries=pending_requests(project_id,issue_number,decision)
     pulls=list(pages(prefix+'/pulls?state=open'))
-    existing=[v for v in pulls if batch_project(v.get('body'))==project_id]
+    existing=[v for v in pulls if batch_scope(v.get('body'))==(p['environment'],project_id)]
     if len(existing)>1:raise ValueError('Multiple approval batches for same project; refuse mutation')
     pr=existing[0] if existing else None
     base=require_current_main(repo)
@@ -193,7 +199,7 @@ def open_batch_pr(project_id,*,issue_number=None,dry_run=False,decision='approve
     commit=gh('POST',prefix+'/git/commits',{'message':'Reconciliar aprovações pendentes: '+project_id,'tree':tree,'parents':parents})
     if not commit.get('verification',{}).get('verified'):raise RuntimeError('Unverified App commit; no branch updated')
     if require_current_main(repo)!=base:raise RuntimeError('Main changed; retry without updating approval branch')
-    branch='resource-authorization/'+project_id+'/pending'
+    branch='resource-authorization/'+scope({'environment':p['environment']})+project_id+'/pending'
     if pr:
         if gh('GET',prefix+'/pulls/'+str(pr['number']))['head']['sha']!=old:raise RuntimeError('Approval head changed; retry')
         gh('PATCH',prefix+'/git/refs/heads/'+branch,{'sha':commit['sha'],'force':False})

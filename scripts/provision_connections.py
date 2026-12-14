@@ -15,6 +15,8 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 from resource_requests import authority
 
+from validation.connections import public_connection
+
 
 def atomic_json(path, value):
     path = Path(path)
@@ -30,7 +32,7 @@ def atomic_json(path, value):
 
 def revoke_backend(contract, output):
     """Withdraw exactly one managed entry. Never change the credential store."""
-    connection=contract["connection"].copy()
+    connection=public_connection(contract,authority())
     conn_id=connection.pop("conn_id")
     project=contract["request"]["project_id"]
     if not conn_id.startswith(project.replace("-","_")+"_") or conn_id.endswith("_git"):
@@ -54,7 +56,7 @@ def resolve(value, credentials_file):
     """References are allowlisted centrally, never converted into arbitrary file paths."""
     from airflow.secrets.local_filesystem import LocalFilesystemBackend
 
-    conn = value["connection"].copy()
+    conn = public_connection(value,authority())
     ref = value["credentials"]["secret_ref"]
     allowed = authority()["credential_refs"].get(ref)
     if not allowed or allowed["project_id"] != value["request"]["project_id"]:

@@ -11,7 +11,7 @@ from pathlib import Path
 import yaml
 from jsonschema import Draft202012Validator, FormatChecker
 
-from .connections import request_hash, validate_request
+from .connections import public_connection, request_hash, validate_request
 
 ROOT=Path(__file__).resolve().parents[1]
 FOLDERS={'connections':'connection','runtimes':'runtime','resources':'resource','access':'access'}
@@ -64,9 +64,17 @@ def validate(kind,value,filename,project_id,*,manager=False,now=None):
     return errors
 
 
-def bindings(kind,value,read_bytes,runtimes=None):
+def bindings(kind,value,read_bytes,runtimes=None,*,administrative=None):
     """Resolve immutable artifacts without executing consumer dependency files."""
     result={}
+    if kind=='connection' and administrative is not None:
+        effective=public_connection(value,administrative)
+        if effective!=value['connection']:result['connection']=effective
+    if kind=='access' and administrative is not None and value[kind]['type']=='volume':
+        request=value[kind]
+        registered=administrative.get('volumes',{}).get(value['request']['project_id'],{}).get(request['volume'])
+        if registered and registered.get('name',request['volume'])!=request['volume']:
+            result['volume']={k:registered[k] for k in ('name','mount_path','mode')}
     if kind=='runtime' and value[kind]['dependencies_file']:
         path=value[kind]['dependencies_file']
         content=read_bytes(path)
@@ -80,7 +88,7 @@ def bindings(kind,value,read_bytes,runtimes=None):
 
 
 def fingerprint(kind,value,resolved=None):
-    if kind=='connection':return request_hash(value)  # Original identity preserved.
+    if kind=='connection' and not resolved:return request_hash(value)  # Original literal identity preserved.
     return request_hash({'contract':value,'bindings':resolved or {}})
 
 
@@ -129,7 +137,11 @@ def discover(root,project_id,*,manager=False,runtimes=None):
             errors=validate(kind,value,path.name,project_id,manager=manager)
             if errors:raise ValueError(path.name+': '+'; '.join(errors))
             effective_runtimes=runtimes or {record['id']:{'image':record['contract']['runtime']['image'],**record['bindings']} for record in found.values() if record['kind']=='runtime'}
-            resolved=bindings(kind,value,read_bytes,effective_runtimes)
+            policy=None
+            if manager and kind in ('connection','access'):
+                from resource_requests import authority
+                policy=authority()
+            resolved=bindings(kind,value,read_bytes,effective_runtimes,administrative=policy)
             digest=fingerprint(kind,value,resolved)
             key=kind+':'+identity(kind,value)
             record={'kind':kind,'id':identity(kind,value),'contract':value,'bindings':resolved,'request_sha256':digest,

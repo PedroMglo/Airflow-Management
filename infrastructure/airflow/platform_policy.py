@@ -3,10 +3,11 @@
 Applies to trusted authors; neither static validation nor policies are a sandbox.
 """
 import json
+import os
 import re
 from pathlib import Path
 
-APPROVALS = Path(__file__).with_name('approved.json')
+APPROVALS = Path(os.environ.get('AIRFLOW_MANAGEMENT_PROJECT_INDEX',str(Path(__file__).with_name('approved.json'))))
 
 
 def dag_violations(dag, approvals):
@@ -69,6 +70,8 @@ def dag_policy(dag):
     target = get_parsing_context()
     if target.task_id is not None and target.dag_id == dag.dag_id:
         assert_resources_ready({"dag": dag})
+    for task in dag.tasks:
+        if project.get('execution_queue'):task.queue=project['execution_queue']
     apply_gate(dag, project, read_states())
     from platform_alerts import apply_failure_notifier
     apply_failure_notifier(dag,project)

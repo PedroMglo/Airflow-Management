@@ -108,6 +108,10 @@ class WorkerTests(unittest.TestCase):
             "Config": {"Hostname": "example"},
             "Image": "sha256:example",
         }
+        self.policy=driver.authority()
+        self.policy['project_profiles']['test']='fixture'
+        self.policy['execution_profiles']['fixture']={'service':'worker','trusted_projects':['test']}
+        self.enterContext(patch.object(driver,'authority',return_value=self.policy))
         self.identity = {"worker_boot_id": "boot", "network_namespace": "net"}
         self.network = self.identity | {
             "container_id": "worker",
@@ -217,6 +221,7 @@ class WorkerTests(unittest.TestCase):
         }
 
         import reconcile_resources as coordinator
+        self.enterContext(patch.object(coordinator,'authority',return_value=self.policy))
 
         item = self.item | {
             "kind": "connection",

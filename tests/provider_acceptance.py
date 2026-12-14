@@ -128,6 +128,7 @@ def fixture_policy(temp):
         ROOT / "runtime/constraints-3.12.txt", temp / "runtime/constraints-3.12.txt"
     )
     (temp / "policies").mkdir()
+    shutil.copyfile(ROOT/"policies/environments.json",temp/"policies/environments.json")
     extra = {
         "disable_tls": True,
         "disable_ssl": False,
