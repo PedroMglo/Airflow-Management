@@ -5,6 +5,7 @@ Connections retain the original v1 hash during the directory migration.
 """
 import hashlib
 import json
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -84,7 +85,28 @@ def bindings(kind,value,read_bytes,runtimes=None,*,administrative=None):
         if not runtimes or runtime_id not in runtimes:
             raise ValueError('Security exception requires an effective immutable runtime binding')
         result['runtime']=runtimes[runtime_id]
+        if value[kind].get('policy_id')=='IMAGE-SECURITY':
+            if not administrative or not administrative.get('image_audit'):
+                raise ValueError('Image exception requires the trusted image audit binding')
+            result['image_audit']=administrative['image_audit']
     return result
+
+
+def image_audit_binding(audit, read_bytes):
+    """Bind every match and the raw report identity from trusted manager evidence."""
+    path=audit.get('validation','')
+    if not re.fullmatch(r'docs/evidence/[A-Z0-9_-]+\.json',path):
+        raise ValueError('Expected manager-owned image evidence path')
+    evidence=json.loads(read_bytes(path))['image_audit']
+    report=evidence['raw_report_sha256']
+    matches=evidence['matches']
+    if (not re.fullmatch('[a-f0-9]{64}',report) or not isinstance(matches,list)
+            or not matches or len(matches)!=audit.get('image_audit_matches')):
+        raise ValueError('Image audit identity or match count differs')
+    # Sorting retains duplicate findings/locations, without depending on order.
+    normalized=sorted(json.dumps(v,sort_keys=True,separators=(',',':')) for v in matches)
+    return {'report_sha256':report,'findings_sha256':hashlib.sha256(
+        json.dumps(normalized,separators=(',',':')).encode()).hexdigest(),'matches':len(matches)}
 
 
 def fingerprint(kind,value,resolved=None):
@@ -111,7 +133,12 @@ def discover_security(project_id,runtimes,*,environment=None):
         if environment is not None and exception.get('environment')!=environment:continue
         errors=validate('security_exception',value,path.name,project_id,manager=True)
         if errors:raise ValueError(path.name+': '+'; '.join(errors))
-        resolved=bindings('security_exception',value,None,runtimes)
+        administrative=None
+        if exception.get('policy_id')=='IMAGE-SECURITY':
+            image=runtimes[exception['runtime_id']]['image']
+            audit=json.loads((ROOT/'policies/runtime-images.json').read_text())['images'][image]
+            administrative={'image_audit':image_audit_binding(audit,lambda name:(ROOT/name).read_bytes())}
+        resolved=bindings('security_exception',value,None,runtimes,administrative=administrative)
         result.append({'kind':'security_exception','id':identity('security_exception',value),
             'contract':value,'bindings':resolved,'request_sha256':fingerprint('security_exception',value,resolved),
             'path':str(path.relative_to(ROOT))})

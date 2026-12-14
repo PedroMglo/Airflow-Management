@@ -45,7 +45,7 @@
           "uniqueItems": true,
           "items": {
             "type": "string",
-            "pattern": "^(?:CVE|GHSA|PYSEC)-[a-zA-Z0-9-]+$"
+            "pattern": "^(?:CVE|GHSA|PYSEC|GO)-[a-zA-Z0-9-]+$"
           }
         },
         "runtime_id": {
