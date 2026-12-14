@@ -305,6 +305,62 @@ class RolloutTests(unittest.TestCase):
                     deploy.apply(folder / "new")
             prepare.assert_not_called()
 
+    def test_explicit_recovery_keeps_rollback_receipt_while_gates_are_pending(self):
+        failed, recovered, reviewed = '1' * 40, '2' * 40, '3' * 40
+        beta = self.project | {'id': 'beta'}
+        observed = {'alpha.job.run': self.project['commit'], 'beta.job.run': beta['commit']}
+        receipt = {'status': 'PASS', 'manager_commit': recovered, 'projects': [self.project, beta],
+                   'observed_versions': observed, 'image': 'img'}
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            state = root / '.local/deployments'
+            previous = state / failed / 'previous'
+            previous.mkdir(parents=True)
+            (previous / 'compose.json').write_text('{}')
+            (previous / 'receipt.json').write_text(json.dumps(receipt))
+            (previous.parent / 'failure.json').write_text(json.dumps({
+                'status': 'ROLLED_BACK_PAUSED', 'manager_commit': failed}))
+            transition = receipt | {'status': 'ROLLED_BACK_PAUSED', 'target_manager': failed,
+                                    'previous_snapshot': str(previous / 'compose.json'),
+                                    'paused_intent': dict.fromkeys(observed, True)}
+            current = state / 'current.json'
+            current.write_text(json.dumps(transition))
+            dags = [{'dag_id': name, 'bundle_version': sha, 'is_paused': True, 'tags':
+                     ['deployment:disabled'] if name.startswith('alpha.') else []}
+                    for name, sha in observed.items()]
+
+            def api(path):
+                if 'dagRuns' in path or 'importErrors' in path:
+                    return {'total_entries': 0}
+                return {'dags': dags, 'total_entries': len(dags)}
+
+            manifests = [{'project_id': 'alpha', 'enabled': False}, {'project_id': 'beta', 'enabled': True}]
+            with (
+                patch.object(deploy, 'ROOT', root),
+                patch.object(deploy, 'reviewed_main', return_value=reviewed),
+                patch.object(deploy, 'command', return_value=''),
+                patch.object(deploy, 'load_manifests', return_value=manifests),
+                patch.object(deploy, 'client', return_value=api),
+                patch.object(deploy, 'current_states', return_value={'projects': {'alpha': {'enabled': False}}}) as states,
+                patch.object(deploy, 'verify_live') as verify_live,
+                patch.object(deploy, 'prepare', return_value={'pending': ['beta']}) as prepare,
+                patch.object(deploy, 'capture') as capture,
+            ):
+                target = state / reviewed
+                self.assertEqual(deploy.apply(target, recover_rolled_back=failed)['status'], 'PENDING_APPROVAL')
+                prepare.assert_called_once_with(target, receipt=receipt)
+                verify_live.assert_called_once_with('img', previous, receipt['projects'],
+                                                    worker_images=None, selected={'beta'})
+                states.return_value['projects']['alpha']['enabled'] = True
+                with self.assertRaisesRegex(RuntimeError, 'already be blocked'):
+                    deploy.apply(target, recover_rolled_back=failed)
+                states.return_value['projects']['alpha']['enabled'] = False
+                dags[0]['is_paused'] = False
+                with self.assertRaisesRegex(RuntimeError, 'must remain paused'):
+                    deploy.apply(target, recover_rolled_back=failed)
+                capture.assert_not_called()
+                self.assertEqual(json.loads(current.read_text()), transition)
+
     def test_failed_rollout_vs_post_commit_failure(self):
         for failure in ("worker", "resume", "notification"):
             with (
