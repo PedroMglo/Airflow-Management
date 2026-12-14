@@ -1,0 +1,782 @@
+{
+  "schema": 1,
+  "observed_at": "2026-12-14",
+  "consumer_head": "5debf05fefd5d5459693edb5e2976b2ea40b8819",
+  "selected_candidate": {
+    "contract_version": 1,
+    "project_id": "casa-inteligente",
+    "repository": "PedroMglo/home-infrastructure",
+    "branch": "airflow",
+    "commit_sha": "498a5674101be5ee9af09cc14612de24ca6ac9c5",
+    "bundle_path": "airflow",
+    "environment": "conformance",
+    "enabled": true
+  },
+  "manager_revision": "79872a0",
+  "native_provider_checks": [
+    {
+      "kind": "access",
+      "id": "casa_inteligente_artifacts",
+      "request_sha256": "a3a9f0cf0675b6bb615d1794755138db67cb2416c25225d48737d7b1b3e11957",
+      "approval": {
+        "decision": "approve",
+        "approved_by": "PedroMglo",
+        "approved_at": "2026-12-13T11:35:47Z",
+        "request_sha256": "a3a9f0cf0675b6bb615d1794755138db67cb2416c25225d48737d7b1b3e11957",
+        "pull_request": 68,
+        "merge_commit": "b57c27e12edf0fb0bff15b6e6bba6f0dacd17fab",
+        "source": "protected-main-authorization-pr"
+      },
+      "status": "VERIFIED",
+      "effective": {
+        "configuration": {
+          "id": "casa_inteligente_artifacts",
+          "type": "volume",
+          "host": null,
+          "port": null,
+          "protocol": null,
+          "volume": "airflow-management_casa-artifacts",
+          "mount_path": "/opt/airflow/artifacts/casa-inteligente",
+          "mode": "rw"
+        },
+        "scope": "shared",
+        "worker_hostname": "349b735f73af"
+      }
+    },
+    {
+      "kind": "access",
+      "id": "casa_inteligente_graph",
+      "request_sha256": "b98bd906770f182610e4c10bd812fef8d1f18c5a935765865b1ca42eb6c84cb9",
+      "approval": {
+        "decision": "approve",
+        "approved_by": "PedroMglo",
+        "approved_at": "2026-12-13T11:49:07Z",
+        "request_sha256": "b98bd906770f182610e4c10bd812fef8d1f18c5a935765865b1ca42eb6c84cb9",
+        "pull_request": 69,
+        "merge_commit": "261fbb6efcf168c6dbb2b22b3b0d103a8d0893b0",
+        "source": "protected-main-authorization-pr"
+      },
+      "status": "PENDING_NETWORK_POLICY",
+      "effective": {
+        "reason": "Network access must be reconciled with all approved endpoint requests in the native kernel ACL"
+      }
+    },
+    {
+      "kind": "access",
+      "id": "casa_inteligente_microsoft_login",
+      "request_sha256": "880e464c48b56dfd5d479089800bef312f88a50b7c241cb103e63f0d3e4aee2e",
+      "approval": {
+        "decision": "approve",
+        "approved_by": "PedroMglo",
+        "approved_at": "2026-12-13T11:50:08Z",
+        "request_sha256": "880e464c48b56dfd5d479089800bef312f88a50b7c241cb103e63f0d3e4aee2e",
+        "pull_request": 71,
+        "merge_commit": "4fd65a55a9f70f98d8e31e864f642e5ab26400db",
+        "source": "protected-main-authorization-pr"
+      },
+      "status": "PENDING_NETWORK_POLICY",
+      "effective": {
+        "reason": "Network access must be reconciled with all approved endpoint requests in the native kernel ACL"
+      }
+    },
+    {
+      "kind": "access",
+      "id": "casa_inteligente_onedrive_auth",
+      "request_sha256": "2370225518b83be1fa83bfb1e6fa422c26857fa483c4fe385745987417bf2491",
+      "approval": {
+        "decision": "approve",
+        "approved_by": "PedroMglo",
+        "approved_at": "2026-12-14T02:16:35Z",
+        "request_sha256": "2370225518b83be1fa83bfb1e6fa422c26857fa483c4fe385745987417bf2491",
+        "pull_request": 112,
+        "merge_commit": "330b73bb77673a1f86106678ac06184c72d80926",
+        "source": "protected-main-authorization-pr"
+      },
+      "status": "PENDING_CONTROL",
+      "effective": {
+        "reason": "Named volume/path/mode not centrally enabled"
+      }
+    },
+    {
+      "kind": "access",
+      "id": "casa_inteligente_onedrive_download",
+      "request_sha256": "b9e057603bf6c7a36ce22ced114015a68ced1f06e61452065e19fa0b8d863420",
+      "approval": {
+        "decision": "approve",
+        "approved_by": "PedroMglo",
+        "approved_at": "2026-12-14T06:01:32Z",
+        "request_sha256": "b9e057603bf6c7a36ce22ced114015a68ced1f06e61452065e19fa0b8d863420",
+        "pull_request": 114,
+        "merge_commit": "a7d16a24556ebc3271ebe8ecfd30886a76063861",
+        "source": "protected-main-authorization-pr"
+      },
+      "status": "PENDING_NETWORK_POLICY",
+      "effective": {
+        "reason": "Network access must be reconciled with all approved endpoint requests in the native kernel ACL"
+      }
+    },
+    {
+      "kind": "access",
+      "id": "casa_inteligente_state",
+      "request_sha256": "4a29f311658b0180366308cdfbbb6fdb2a06fe1324d086be0b91e32806c5ee0d",
+      "approval": {
+        "decision": "approve",
+        "approved_by": "PedroMglo",
+        "approved_at": "2026-12-13T11:52:28Z",
+        "request_sha256": "4a29f311658b0180366308cdfbbb6fdb2a06fe1324d086be0b91e32806c5ee0d",
+        "pull_request": 79,
+        "merge_commit": "d0d6fdc1060bc24a81f623cb58ed0b6baad5d02d",
+        "source": "protected-main-authorization-pr"
+      },
+      "status": "VERIFIED",
+      "effective": {
+        "configuration": {
+          "id": "casa_inteligente_state",
+          "type": "volume",
+          "host": null,
+          "port": null,
+          "protocol": null,
+          "volume": "airflow-management_casa-dlt-state",
+          "mount_path": "/opt/airflow/project-state/casa-inteligente",
+          "mode": "rw"
+        },
+        "scope": "shared",
+        "worker_hostname": "349b735f73af"
+      }
+    },
+    {
+      "kind": "connection",
+      "id": "casa_inteligente_eredes_dbt",
+      "request_sha256": "96d297d83e3d6b80dd75109a50cc1a74895d5625460da54334fedfaa8ee9e793",
+      "approval": {
+        "decision": "approve",
+        "approved_by": "PedroMglo",
+        "approved_at": "2026-12-13T11:54:32Z",
+        "request_sha256": "96d297d83e3d6b80dd75109a50cc1a74895d5625460da54334fedfaa8ee9e793",
+        "pull_request": 80,
+        "merge_commit": "61a08f0a1d6350de6b3b82185f7a787dc5b3df01",
+        "source": "protected-main-authorization-pr"
+      },
+      "status": "PENDING_CREDENTIALS",
+      "effective": {
+        "reason": "Reference/certificate absent in approved manager store; no connection attempt made"
+      }
+    },
+    {
+      "kind": "connection",
+      "id": "casa_inteligente_eredes_raw",
+      "request_sha256": "15fcb6e642857ec704daa87419bc79808808f8cab3405e1aeee2e910d7407809",
+      "approval": {
+        "decision": "approve",
+        "approved_by": "PedroMglo",
+        "approved_at": "2026-12-13T11:55:51Z",
+        "request_sha256": "15fcb6e642857ec704daa87419bc79808808f8cab3405e1aeee2e910d7407809",
+        "pull_request": 81,
+        "merge_commit": "62eace10b4f4de4b557585ca5f0ffd4d98f9fbaa",
+        "source": "protected-main-authorization-pr"
+      },
+      "status": "PENDING_CREDENTIALS",
+      "effective": {
+        "reason": "Reference/certificate absent in approved manager store; no connection attempt made"
+      }
+    },
+    {
+      "kind": "connection",
+      "id": "casa_inteligente_legacy_iot_read",
+      "request_sha256": "f58db3f424147fc6f2e28eee25c745a6bbb616bf174c0d64ac491569619df3be",
+      "approval": {
+        "decision": "approve",
+        "approved_by": "PedroMglo",
+        "approved_at": "2026-12-13T11:56:54Z",
+        "request_sha256": "f58db3f424147fc6f2e28eee25c745a6bbb616bf174c0d64ac491569619df3be",
+        "pull_request": 82,
+        "merge_commit": "301d7bf53b2aad355ed74d6ebb0df30b1bc92092",
+        "source": "protected-main-authorization-pr"
+      },
+      "status": "PENDING_CREDENTIALS",
+      "effective": {
+        "reason": "Reference/certificate absent in approved manager store; no connection attempt made"
+      }
+    },
+    {
+      "kind": "connection",
+      "id": "casa_inteligente_postgres_dbt",
+      "request_sha256": "79d06e3cb0c015311a7c4fbed9b653ebd542fc4a9f14cf1137fb23a8b21f79be",
+      "approval": {
+        "decision": "approve",
+        "approved_by": "PedroMglo",
+        "approved_at": "2026-12-13T11:58:36Z",
+        "request_sha256": "79d06e3cb0c015311a7c4fbed9b653ebd542fc4a9f14cf1137fb23a8b21f79be",
+        "pull_request": 83,
+        "merge_commit": "b43a0e843c87bc74b2f23244696203f04bb0d4c1",
+        "source": "protected-main-authorization-pr"
+      },
+      "status": "PENDING_CREDENTIALS",
+      "effective": {
+        "reason": "Reference/certificate absent in approved manager store; no connection attempt made"
+      }
+    },
+    {
+      "kind": "connection",
+      "id": "casa_inteligente_postgres_raw",
+      "request_sha256": "e2bf6b0bdb499c037b2f44dec83ae830d7aeb6b851a5b52822a9dd7d2552c4bb",
+      "approval": {
+        "decision": "approve",
+        "approved_by": "PedroMglo",
+        "approved_at": "2026-12-14T00:56:57Z",
+        "request_sha256": "e2bf6b0bdb499c037b2f44dec83ae830d7aeb6b851a5b52822a9dd7d2552c4bb",
+        "pull_request": 108,
+        "merge_commit": "098b8bea1a0d60ac37e5aaf955b752b7d5c62661",
+        "source": "protected-main-authorization-pr"
+      },
+      "status": "PENDING_CREDENTIALS",
+      "effective": {
+        "reason": "Reference/certificate absent in approved manager store; no connection attempt made"
+      }
+    },
+    {
+      "kind": "connection",
+      "id": "casa_inteligente_recorder_read",
+      "request_sha256": "8eecf33fa2545dfe091573a49e6cb171abcb841e4549f66d857970fe7147f017",
+      "approval": {
+        "decision": "approve",
+        "approved_by": "PedroMglo",
+        "approved_at": "2026-12-13T11:34:42Z",
+        "request_sha256": "8eecf33fa2545dfe091573a49e6cb171abcb841e4549f66d857970fe7147f017",
+        "pull_request": 66,
+        "merge_commit": "c09fec70700b31329af154d42e212c6816b52a28",
+        "source": "protected-main-authorization-pr"
+      },
+      "status": "PENDING_CREDENTIALS",
+      "effective": {
+        "reason": "Reference/certificate absent in approved manager store; no connection attempt made"
+      }
+    },
+    {
+      "kind": "connection",
+      "id": "casa_inteligente_test_dbt",
+      "request_sha256": "fdc8aad763611f73c68f2078d722cddaa450aed2afe2cfc3039bb7f801b1979c",
+      "approval": {
+        "decision": "approve",
+        "approved_by": "PedroMglo",
+        "approved_at": "2026-12-13T04:45:45Z",
+        "request_sha256": "fdc8aad763611f73c68f2078d722cddaa450aed2afe2cfc3039bb7f801b1979c",
+        "pull_request": 23,
+        "merge_commit": "79d745b594e3494e9f9b226b69375f2fb7c35bba",
+        "source": "protected-main-authorization-pr"
+      },
+      "status": "VERIFIED",
+      "effective": {
+        "status": "VERIFIED",
+        "connectivity": "PASS"
+      }
+    },
+    {
+      "kind": "connection",
+      "id": "casa_inteligente_test_raw",
+      "request_sha256": "85e0af24e10c2d0081006334282e5b77db101545cc7068429f7fb73132358087",
+      "approval": {
+        "decision": "approve",
+        "approved_by": "PedroMglo",
+        "approved_at": "2026-12-13T04:48:23Z",
+        "request_sha256": "85e0af24e10c2d0081006334282e5b77db101545cc7068429f7fb73132358087",
+        "pull_request": 24,
+        "merge_commit": "f02dd101933d14cca2d348bd83bd7f02e1bb9164",
+        "source": "protected-main-authorization-pr"
+      },
+      "status": "VERIFIED",
+      "effective": {
+        "status": "VERIFIED",
+        "connectivity": "PASS"
+      }
+    },
+    {
+      "kind": "resource",
+      "id": "casa_inteligente_dlt",
+      "request_sha256": "826ef3be13d0c697af7b8557894c2cf50aa82ee9fe3e2a0be98f2606dfcd7282",
+      "approval": {
+        "decision": "approve",
+        "approved_by": "PedroMglo",
+        "approved_at": "2026-12-13T11:59:36Z",
+        "request_sha256": "826ef3be13d0c697af7b8557894c2cf50aa82ee9fe3e2a0be98f2606dfcd7282",
+        "pull_request": 86,
+        "merge_commit": "d0bba8573e609caf331b466823cee9de73f7fbb0",
+        "source": "protected-main-authorization-pr"
+      },
+      "status": "VERIFIED",
+      "effective": {
+        "configuration": {
+          "id": "casa_inteligente_dlt",
+          "cpu": null,
+          "memory_mb": null,
+          "gpu_count": null,
+          "pool": "casa_inteligente_dlt",
+          "pool_slots": 1,
+          "max_concurrent_tasks": 1
+        },
+        "scope": "shared",
+        "worker_hostname": "349b735f73af"
+      }
+    },
+    {
+      "kind": "resource",
+      "id": "casa_inteligente_worker",
+      "request_sha256": "8b3d37ce7f11c21b62f0469a76b7008f275cc04ecef949b5134b7924a0181e21",
+      "approval": {
+        "decision": "approve",
+        "approved_by": "PedroMglo",
+        "approved_at": "2026-12-13T12:00:51Z",
+        "request_sha256": "8b3d37ce7f11c21b62f0469a76b7008f275cc04ecef949b5134b7924a0181e21",
+        "pull_request": 87,
+        "merge_commit": "59f0dc6cca6332d2142e889c1b6402920d44b0a1",
+        "source": "protected-main-authorization-pr"
+      },
+      "status": "VERIFIED",
+      "effective": {
+        "configuration": {
+          "id": "casa_inteligente_worker",
+          "cpu": 2,
+          "memory_mb": 2048,
+          "gpu_count": 0,
+          "pool": "casa_inteligente_tasks",
+          "pool_slots": 1,
+          "max_concurrent_tasks": 2
+        },
+        "scope": "shared",
+        "worker_hostname": "349b735f73af"
+      }
+    },
+    {
+      "kind": "runtime",
+      "id": "casa-inteligente-py312-v2",
+      "request_sha256": "8c804782e66fa508c31643420b817cbeb9200a0074647c99d869d940e77ca1a8",
+      "approval": {
+        "decision": "approve",
+        "approved_by": "PedroMglo",
+        "approved_at": "2026-12-13T11:33:44Z",
+        "request_sha256": "8c804782e66fa508c31643420b817cbeb9200a0074647c99d869d940e77ca1a8",
+        "pull_request": 65,
+        "merge_commit": "64fb5350e167d52d470e2ce925ec3c341230f37a",
+        "source": "protected-main-authorization-pr"
+      },
+      "status": "DRIFT",
+      "effective": {
+        "reason": "Worker does not inherit the approved immutable dependency image"
+      }
+    }
+  ],
+  "catalog_updated_to_candidate": false,
+  "worker_tests": {
+    "status": "PASS",
+    "checks": [
+      {
+        "connection": "casa_inteligente_test_raw",
+        "native_hook": "PASS",
+        "allowed_schema_create_rolled_back": "PASS",
+        "forbidden_schema_create_denied": "PASS"
+      },
+      {
+        "connection": "casa_inteligente_test_dbt",
+        "native_hook": "PASS",
+        "allowed_schema_create_rolled_back": "PASS",
+        "forbidden_schema_create_denied": "PASS"
+      },
+      {
+        "named_volume_write_fsync": "PASS",
+        "readback_paths": [
+          "/opt/airflow/project-state/casa-inteligente/conformance/platform-resource-probe-ab3cb4fe647c41b288fdb536da6e2bf7",
+          "/opt/airflow/artifacts/casa-inteligente/platform-resource-probe-ab3cb4fe647c41b288fdb536da6e2bf7"
+        ],
+        "retention": "T2 synthetic markers; review in 14 days; no automatic deletion"
+      },
+      {
+        "read_only_backend_write_denied": "PASS"
+      },
+      {
+        "metadata_database_credential_not_mounted": "PASS"
+      }
+    ]
+  },
+  "independent_readback": {
+    "status": "PASS",
+    "independent_process_readback": true,
+    "unapproved_ip_denied": true,
+    "worker_restart_tested": false
+  },
+  "missing_roles": [
+    "casa_migration_recorder_read",
+    "casa_migration_raw",
+    "casa_migration_dbt",
+    "casa_migration_legacy_read",
+    "casa_migration_eredes_raw",
+    "casa_migration_eredes_dbt"
+  ],
+  "missing_credential_refs": [
+    "casa_inteligente_recorder_read",
+    "casa_inteligente_postgres_raw",
+    "casa_inteligente_postgres_dbt",
+    "casa_inteligente_legacy_iot_read",
+    "casa_inteligente_eredes_raw",
+    "casa_inteligente_eredes_dbt"
+  ],
+  "oauth": {
+    "dedicated_client_matches": true,
+    "public_client_without_secret": true,
+    "scopes": [
+      "Files.Read",
+      "offline_access"
+    ],
+    "access_and_refresh_token_present": true,
+    "source_mode": "0600",
+    "source_directory_mode": "0700",
+    "source_modified": false,
+    "collector_modified": false,
+    "delivered_to_worker": false,
+    "new_consent_requested": false
+  },
+  "configuration_preview": {
+    "native_compose_render": "PASS",
+    "unchanged_consumer_contract_hashes": 17,
+    "new_manager_exception": "casa_orjson_conformance_v2",
+    "exception_approved": false
+  },
+  "business_dags_executed": false,
+  "real_data_loaded": false,
+  "production_activated": false,
+  "services_restarted": false,
+  "not_tested": [
+    "Six unavailable business identities and certificates",
+    "OAuth token refresh from the worker",
+    "Microsoft endpoint connectivity after ACL deployment",
+    "Runtime v2 running in the worker",
+    "Worker/container restart persistence"
+  ],
+  "retention": "T2 synthetic markers retained for review; no existing data deleted",
+  "public_dns_checks": [
+    {
+      "host": "graph.microsoft.com",
+      "public_ipv4_count": 8,
+      "status": "PASS",
+      "scope": "manager DNS resolution only; worker connectivity not verified"
+    },
+    {
+      "host": "login.microsoftonline.com",
+      "public_ipv4_count": 8,
+      "status": "PASS",
+      "scope": "manager DNS resolution only; worker connectivity not verified"
+    },
+    {
+      "host": "my.microsoftpersonalcontent.com",
+      "public_ipv4_count": 2,
+      "status": "PASS",
+      "scope": "manager DNS resolution only; worker connectivity not verified"
+    }
+  ],
+  "compose_config_validation": "PASS (render/config only; not deployed)",
+  "new_code_checks": {
+    "local_suite": {
+      "tests": 176,
+      "status": "PASS"
+    },
+    "targeted_resource_tests": {
+      "tests": 3,
+      "status": "PASS"
+    },
+    "targeted_binding_tests": {
+      "tests": 6,
+      "status": "PASS"
+    }
+  },
+  "current_revalidation": {
+    "schema": 1,
+    "observed_at": "2026-12-14T13:44:32.773067+00:00",
+    "manager_revision": "3a9efd9763022198ef19d5e5affe4d7f08ebb470",
+    "selected_candidate": {
+      "contract_version": 1,
+      "project_id": "casa-inteligente",
+      "repository": "PedroMglo/home-infrastructure",
+      "branch": "airflow",
+      "commit_sha": "498a5674101be5ee9af09cc14612de24ca6ac9c5",
+      "bundle_path": "airflow",
+      "environment": "conformance",
+      "enabled": true
+    },
+    "catalog_mutated": false,
+    "business_dags_executed": false,
+    "real_data_loaded": false,
+    "production_activated": false,
+    "rows": [
+      {
+        "kind": "access",
+        "id": "casa_inteligente_artifacts",
+        "request_sha256": "a3a9f0cf0675b6bb615d1794755138db67cb2416c25225d48737d7b1b3e11957",
+        "approval_pr": 68,
+        "status": "VERIFIED",
+        "effective": {
+          "configuration": {
+            "id": "casa_inteligente_artifacts",
+            "type": "volume",
+            "host": null,
+            "port": null,
+            "protocol": null,
+            "volume": "airflow-management_casa-artifacts",
+            "mount_path": "/opt/airflow/artifacts/casa-inteligente",
+            "mode": "rw"
+          },
+          "scope": "shared",
+          "worker_hostname": "19eac0aaaf2d"
+        }
+      },
+      {
+        "kind": "access",
+        "id": "casa_inteligente_graph",
+        "request_sha256": "b98bd906770f182610e4c10bd812fef8d1f18c5a935765865b1ca42eb6c84cb9",
+        "approval_pr": 69,
+        "status": "PENDING_NETWORK_POLICY",
+        "effective": {
+          "reason": "Network access must be reconciled with all approved endpoint requests in the native kernel ACL"
+        }
+      },
+      {
+        "kind": "access",
+        "id": "casa_inteligente_microsoft_login",
+        "request_sha256": "880e464c48b56dfd5d479089800bef312f88a50b7c241cb103e63f0d3e4aee2e",
+        "approval_pr": 71,
+        "status": "PENDING_NETWORK_POLICY",
+        "effective": {
+          "reason": "Network access must be reconciled with all approved endpoint requests in the native kernel ACL"
+        }
+      },
+      {
+        "kind": "access",
+        "id": "casa_inteligente_onedrive_auth",
+        "request_sha256": "2370225518b83be1fa83bfb1e6fa422c26857fa483c4fe385745987417bf2491",
+        "approval_pr": 112,
+        "status": "PENDING_CONTROL",
+        "effective": {
+          "reason": "Named volume/path/mode not centrally enabled"
+        }
+      },
+      {
+        "kind": "access",
+        "id": "casa_inteligente_onedrive_download",
+        "request_sha256": "b9e057603bf6c7a36ce22ced114015a68ced1f06e61452065e19fa0b8d863420",
+        "approval_pr": 114,
+        "status": "PENDING_NETWORK_POLICY",
+        "effective": {
+          "reason": "Network access must be reconciled with all approved endpoint requests in the native kernel ACL"
+        }
+      },
+      {
+        "kind": "access",
+        "id": "casa_inteligente_state",
+        "request_sha256": "4a29f311658b0180366308cdfbbb6fdb2a06fe1324d086be0b91e32806c5ee0d",
+        "approval_pr": 79,
+        "status": "VERIFIED",
+        "effective": {
+          "configuration": {
+            "id": "casa_inteligente_state",
+            "type": "volume",
+            "host": null,
+            "port": null,
+            "protocol": null,
+            "volume": "airflow-management_casa-dlt-state",
+            "mount_path": "/opt/airflow/project-state/casa-inteligente",
+            "mode": "rw"
+          },
+          "scope": "shared",
+          "worker_hostname": "19eac0aaaf2d"
+        }
+      },
+      {
+        "kind": "connection",
+        "id": "casa_inteligente_eredes_dbt",
+        "request_sha256": "96d297d83e3d6b80dd75109a50cc1a74895d5625460da54334fedfaa8ee9e793",
+        "approval_pr": 80,
+        "status": "PENDING_CREDENTIALS",
+        "effective": {
+          "reason": "Approved credential reference/password and matching client certificates absent; no business connection attempted"
+        }
+      },
+      {
+        "kind": "connection",
+        "id": "casa_inteligente_eredes_raw",
+        "request_sha256": "15fcb6e642857ec704daa87419bc79808808f8cab3405e1aeee2e910d7407809",
+        "approval_pr": 81,
+        "status": "PENDING_CREDENTIALS",
+        "effective": {
+          "reason": "Approved credential reference/password and matching client certificates absent; no business connection attempted"
+        }
+      },
+      {
+        "kind": "connection",
+        "id": "casa_inteligente_legacy_iot_read",
+        "request_sha256": "f58db3f424147fc6f2e28eee25c745a6bbb616bf174c0d64ac491569619df3be",
+        "approval_pr": 82,
+        "status": "PENDING_CREDENTIALS",
+        "effective": {
+          "reason": "Approved credential reference/password and matching client certificates absent; no business connection attempted"
+        }
+      },
+      {
+        "kind": "connection",
+        "id": "casa_inteligente_postgres_dbt",
+        "request_sha256": "79d06e3cb0c015311a7c4fbed9b653ebd542fc4a9f14cf1137fb23a8b21f79be",
+        "approval_pr": 83,
+        "status": "PENDING_CREDENTIALS",
+        "effective": {
+          "reason": "Approved credential reference/password and matching client certificates absent; no business connection attempted"
+        }
+      },
+      {
+        "kind": "connection",
+        "id": "casa_inteligente_postgres_raw",
+        "request_sha256": "e2bf6b0bdb499c037b2f44dec83ae830d7aeb6b851a5b52822a9dd7d2552c4bb",
+        "approval_pr": 108,
+        "status": "PENDING_CREDENTIALS",
+        "effective": {
+          "reason": "Approved credential reference/password and matching client certificates absent; no business connection attempted"
+        }
+      },
+      {
+        "kind": "connection",
+        "id": "casa_inteligente_recorder_read",
+        "request_sha256": "8eecf33fa2545dfe091573a49e6cb171abcb841e4549f66d857970fe7147f017",
+        "approval_pr": 66,
+        "status": "PENDING_CREDENTIALS",
+        "effective": {
+          "reason": "Approved credential reference/password and matching client certificates absent; no business connection attempted"
+        }
+      },
+      {
+        "kind": "connection",
+        "id": "casa_inteligente_test_dbt",
+        "request_sha256": "fdc8aad763611f73c68f2078d722cddaa450aed2afe2cfc3039bb7f801b1979c",
+        "approval_pr": 23,
+        "status": "VERIFIED",
+        "effective": {
+          "status": "VERIFIED",
+          "connectivity": "PASS"
+        }
+      },
+      {
+        "kind": "connection",
+        "id": "casa_inteligente_test_raw",
+        "request_sha256": "85e0af24e10c2d0081006334282e5b77db101545cc7068429f7fb73132358087",
+        "approval_pr": 24,
+        "status": "VERIFIED",
+        "effective": {
+          "status": "VERIFIED",
+          "connectivity": "PASS"
+        }
+      },
+      {
+        "kind": "resource",
+        "id": "casa_inteligente_dlt",
+        "request_sha256": "826ef3be13d0c697af7b8557894c2cf50aa82ee9fe3e2a0be98f2606dfcd7282",
+        "approval_pr": 86,
+        "status": "VERIFIED",
+        "effective": {
+          "configuration": {
+            "id": "casa_inteligente_dlt",
+            "cpu": null,
+            "memory_mb": null,
+            "gpu_count": null,
+            "pool": "casa_inteligente_dlt",
+            "pool_slots": 1,
+            "max_concurrent_tasks": 1
+          },
+          "scope": "shared",
+          "worker_hostname": "19eac0aaaf2d"
+        }
+      },
+      {
+        "kind": "resource",
+        "id": "casa_inteligente_worker",
+        "request_sha256": "8b3d37ce7f11c21b62f0469a76b7008f275cc04ecef949b5134b7924a0181e21",
+        "approval_pr": 87,
+        "status": "VERIFIED",
+        "effective": {
+          "configuration": {
+            "id": "casa_inteligente_worker",
+            "cpu": 2,
+            "memory_mb": 2048,
+            "gpu_count": 0,
+            "pool": "casa_inteligente_tasks",
+            "pool_slots": 1,
+            "max_concurrent_tasks": 2
+          },
+          "scope": "shared",
+          "worker_hostname": "19eac0aaaf2d"
+        }
+      },
+      {
+        "kind": "runtime",
+        "id": "casa-inteligente-py312-v2",
+        "request_sha256": "8c804782e66fa508c31643420b817cbeb9200a0074647c99d869d940e77ca1a8",
+        "approval_pr": 65,
+        "status": "DRIFT",
+        "effective": {
+          "reason": "Worker does not inherit the approved immutable dependency image"
+        }
+      }
+    ],
+    "worker": {
+      "hostname": "19eac0aaaf2d",
+      "image": "sha256:52c5f92e2c9692ba86bd741788723a78879e144cfb49f10aba18078c06bb329b",
+      "identity": {
+        "network_namespace": "net:[4026535110]",
+        "worker_boot_id": "f95f1ad7-d5e5-4967-b396-829543bc616c:3528"
+      }
+    },
+    "worker_tests": {
+      "status": "PASS",
+      "checks": [
+        {
+          "connection": "casa_inteligente_test_raw",
+          "native_hook": "PASS",
+          "allowed_schema_create_rolled_back": "PASS",
+          "forbidden_schema_create_denied": "PASS"
+        },
+        {
+          "connection": "casa_inteligente_test_dbt",
+          "native_hook": "PASS",
+          "allowed_schema_create_rolled_back": "PASS",
+          "forbidden_schema_create_denied": "PASS"
+        },
+        {
+          "named_volume_write_fsync": "PASS",
+          "readback_paths": [
+            "/opt/airflow/project-state/casa-inteligente/conformance/platform-resource-probe-19721749fdbb480c8889597c7b996b06",
+            "/opt/airflow/artifacts/casa-inteligente/platform-resource-probe-19721749fdbb480c8889597c7b996b06"
+          ],
+          "retention": "T2 synthetic markers; review in 14 days; no automatic deletion"
+        },
+        {
+          "read_only_backend_write_denied": "PASS"
+        },
+        {
+          "metadata_database_credential_not_mounted": "PASS"
+        }
+      ]
+    },
+    "persistence_after_restart": {
+      "status": "PASS",
+      "retained_markers": 2,
+      "read_by_independent_process": true
+    },
+    "network_negative": {
+      "unapproved_egress_denied": true,
+      "target": "1.1.1.1:443"
+    },
+    "approvals_verified": 17,
+    "candidate_admitted": false
+  },
+  "owner_security_approval": {
+    "runtime": "casa-inteligente-py312-v2",
+    "environment": "conformance",
+    "expires_at": "2026-12-20T23:59:59Z",
+    "reference": "https://github.com/PedroMglo/Airflow-Management/issues/163#issuecomment-7701113353",
+    "native_authorization_pending": true
+  }
+}

@@ -84,3 +84,20 @@ finalidade concreta e o âmbito do pedido. Identificadores, nomes de campos,
 valores nativos e referências técnicas mantêm os formatos originais. A revisão
 do PR confirma a clareza e o idioma; não se presume uma prova linguística a
 partir de JSON Schema. Templates e mensagens geradas usam português.
+
+### Entrega efetiva e destinos HTTPS públicos
+
+A autorização de um contrato é distinta da disponibilidade no worker. O manager
+pode registar referências de credenciais, volumes aninhados privados e um destino
+HTTPS literal já aprovado sem modificar os campos do pedido. As passwords,
+certificados e perfis OAuth permanecem no backend/estado privado; não os deduzir
+de outro consumidor nem de credenciais de coleta cloud. Registos de autorização
+inalterados são reutilizados pelo hash, com revalidação da proveniência.
+
+A autoridade administrativa pode selecionar resolução DNS IPv4 global para um
+hostname exato em TCP 443, impondo os IPs/porta pela ACL nftables existente. Isto
+não confina hostnames HTTP em IPs partilhados de CDN; os clientes validam TLS e
+os autores continuam de confiança. Respostas DNS não públicas falham fechadas.
+Não afirmar conectividade, persistência ou permissões apenas por renderizar a
+configuração. Um runtime/lock diferente necessita de binding e exceção próprios,
+quando aplicável; a aprovação de outro runtime/ambiente não se transfere.
