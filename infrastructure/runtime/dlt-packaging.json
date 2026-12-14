@@ -1,0 +1,12 @@
+{
+  "upstream_name": "dlt",
+  "upstream_version": "1.33.0",
+  "packaging_version": "1.33.0+platform.simplejson.1",
+  "source_url": "https://files.pythonhosted.org/packages/d0/20/84ea3d6ec5468e4f63535d8afd9b93a47ed02fff5db39f2dae1ae4640e6f/dlt-1.33.0-py3-none-any.whl",
+  "source_filename": "dlt-1.33.0-py3-none-any.whl",
+  "source_sha256": "9eaca253a17af574e108abfc64cb2a5f1eccae765723f2e13c9a7e0c0a77dc7a",
+  "wheel_tool": "0.48.0",
+  "source_date_epoch": 1735689600,
+  "change": "Packaging only: remove mandatory orjson requirements; use official simplejson backend; no library code changes",
+  "production_approved": false
+}

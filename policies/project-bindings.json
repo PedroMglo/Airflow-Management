@@ -32,6 +32,72 @@
       "dbt_connection_id": "casa_inteligente_test_dbt",
       "dbt_schema": "staging",
       "dbt_password_env": "DBT_ENV_SECRET_CASA_PASSWORD"
+    },
+    "conformance-tabular": {
+      "repository_slug": "PedroMglo/de-conformance-tabular",
+      "source_key_secret": "CONFORMANCE_TABULAR_SOURCE_READ_KEY",
+      "git_conn_id": "conformance_tabular_git",
+      "components": [
+        "airflow",
+        "dbt",
+        "openlineage",
+        "dlt"
+      ],
+      "runtime": "/opt/airflow/runtimes/dbt",
+      "dlt_runtime": "/opt/airflow/runtimes/dlt",
+      "dlt_state_dir": "/opt/airflow/project-state/conformance-tabular",
+      "artifact_dir": "/opt/airflow/artifacts/conformance-tabular",
+      "runtime_id": "conformance-tabular-py312-v1",
+      "allowed_connections": [
+        "conformance_tabular_dbt",
+        "conformance_tabular_raw"
+      ],
+      "allowed_pools": [
+        "conformance_tabular_tasks"
+      ],
+      "max_state_mib": 256,
+      "max_artifact_retention_days": 14,
+      "max_active_runs": 1,
+      "max_task_seconds": 600,
+      "deployment_environments": [
+        "development",
+        "production"
+      ],
+      "dbt_connection_id": "conformance_tabular_dbt",
+      "dbt_schema": "staging",
+      "dbt_password_env": "DBT_ENV_SECRET_PASSWORD"
+    },
+    "conformance-files": {
+      "repository_slug": "PedroMglo/de-conformance-files",
+      "source_key_secret": "CONFORMANCE_FILES_SOURCE_READ_KEY",
+      "git_conn_id": "conformance_files_git",
+      "components": [
+        "airflow",
+        "dbt",
+        "openlineage"
+      ],
+      "runtime": "/opt/airflow/runtimes/dbt",
+      "dlt_runtime": "/opt/airflow/runtimes/dlt",
+      "dlt_state_dir": "/opt/airflow/project-state/conformance-files",
+      "artifact_dir": "/opt/airflow/artifacts/conformance-files",
+      "runtime_id": "conformance-files-py312-v1",
+      "allowed_connections": [
+        "conformance_files_dbt"
+      ],
+      "allowed_pools": [
+        "conformance_files_tasks"
+      ],
+      "max_state_mib": 0,
+      "max_artifact_retention_days": 14,
+      "max_active_runs": 1,
+      "max_task_seconds": 600,
+      "deployment_environments": [
+        "development",
+        "production"
+      ],
+      "dbt_connection_id": "conformance_files_dbt",
+      "dbt_schema": "staging",
+      "dbt_password_env": "DBT_ENV_SECRET_PASSWORD"
     }
   }
 }

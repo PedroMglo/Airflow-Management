@@ -285,6 +285,7 @@ class RolloutTests(unittest.TestCase):
                 (output / "airflow.cfg").write_text("new")
                 (output / "workloads.json").write_text("{}")
                 (output / "project-index.json").write_text("{}")
+                (output / "openlineage.yml").write_text("transport: {}")
                 (output / "previous/compose.json").write_text('{"services":{"api":{},"scheduler":{},"dag-processor":{},"worker":{},"triggerer":{}}}')
                 stack.enter_context(patch("reconcile_resources.CATALOG",local/"generated/authorization/resources.json"))
                 current = local / "deployments/current.json"

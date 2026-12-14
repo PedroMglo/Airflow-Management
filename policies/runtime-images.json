@@ -25,6 +25,22 @@
       "production_allowed": false,
       "conformance_exception": "DLT-ORJSON-CONFORMANCE-001",
       "validation": "docs/evidence/RUNTIME-VALIDATION.json"
+    },
+    "sha256:2d2f3e7b37af7eaf7a5c2e024b01c012a2f058de88afa597fe2e51c2d256f579": {
+      "dependencies_sha256": "24d3f183ea0ec3fb363d30adacddbaf754d7a9ce9bcc1671e7059a738823cf16",
+      "locks": {
+        "/tmp/airflow.lock": "fcc4152933393ab92c4c48ca3b67a8d6a670d78f10579a2aaa158499439a6ffd",
+        "/tmp/dbt.lock": "c57ed39c1db9224e9874e6bc56a6c8d1915faa6f079bc0eef49e8cc5c8270933",
+        "/tmp/dlt.lock": "24d3f183ea0ec3fb363d30adacddbaf754d7a9ce9bcc1671e7059a738823cf16"
+      },
+      "audit_findings": [],
+      "audit_date": "2026-12-14",
+      "production_allowed": false,
+      "validation": "docs/evidence/CLEAN-RUNTIME-DEPENDENCIES.json",
+      "dependency_locks_sha256": [
+        "24d3f183ea0ec3fb363d30adacddbaf754d7a9ce9bcc1671e7059a738823cf16",
+        "c57ed39c1db9224e9874e6bc56a6c8d1915faa6f079bc0eef49e8cc5c8270933"
+      ]
     }
   }
 }

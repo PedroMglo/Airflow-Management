@@ -38,7 +38,7 @@ def scoped_policy(value,name=None):
         raise ValueError('Unknown scoped authorization section')
     result=dict(value)
     for key in sections:
-        if key in chosen:result[key]=chosen[key]
+        if key in chosen:result[key]=({**value.get(key,{}),**chosen[key]} if selected=='dev' else chosen[key])
         elif selected=='prd':result[key]={}
     return result
 
