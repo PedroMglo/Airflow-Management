@@ -192,15 +192,23 @@ jobs:
           SOURCE_SHA: ${{ inputs.source_sha }}
         run: |
           python3 -I - <<'PYCODE'
-          import os,json,subprocess,re,base64,urllib.request
+          import os,json,subprocess,re,base64,urllib.request,urllib.error
           repo=os.environ['GITHUB_REPOSITORY'];source=os.environ['SOURCE_SHA']
           if not re.fullmatch('[a-f0-9]{40}',source):raise SystemExit('Immutable source required')
           def api(method,path,body=None):
               request=urllib.request.Request('https://api.github.com/repos/'+repo+'/'+path,
                   data=json.dumps(body).encode() if body is not None else None,method=method,
                   headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json','Content-Type':'application/json'})
-              with urllib.request.urlopen(request,timeout=30) as response:
-                  raw=response.read()
+              try:
+                  with urllib.request.urlopen(request,timeout=30) as response:
+                      raw=response.read()
+              except urllib.error.HTTPError as error:
+                  # Only protocol metadata, never token/header/body contents.
+                  print(json.dumps({'github_http_status':error.code,
+                      'rate_remaining':error.headers.get('x-ratelimit-remaining'),
+                      'rate_reset':error.headers.get('x-ratelimit-reset'),
+                      'retry_after':error.headers.get('retry-after')}))
+                  raise SystemExit('GitHub API unavailable; no publication was authorized')
               return json.loads(raw) if raw else None
           policy=api('GET','contents/policies/resource-authority.json?ref=main')
           admins=json.loads(base64.b64decode(policy['content']))['administrators']
