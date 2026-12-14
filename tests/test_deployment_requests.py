@@ -276,3 +276,4 @@ class DeploymentRequestTests(unittest.TestCase):
                     (path / "airflow/README.md").write_text("drift")
                     with self.assertRaises(ValueError):
                         requests.validate_candidate(self.dev, path, manifest)
+
