@@ -26,6 +26,7 @@ class RolloutTests(unittest.TestCase):
         self.project = {
             "id": "alpha",
             "enabled": True,
+            "components": ["airflow"],
             "environment": "development",
             "commit": "b" * 40,
             "runtime_id": "approved",
@@ -48,6 +49,7 @@ class RolloutTests(unittest.TestCase):
                 "dependencies_sha256": "lock",
                 "audit_findings": [],
                 "production_allowed": False,
+                "locks": {"/tmp/airflow.lock":"core"},
             }
         }
 
@@ -110,6 +112,17 @@ class RolloutTests(unittest.TestCase):
                     schema.is_valid(base | {"environment": env, "branch": candidate}),
                     candidate == branch,
                 )
+
+    def test_selected_tools_require_their_actual_audited_environments(self):
+        for component in ['dbt','dlt']:
+            project=self.project|{'components':['airflow',component]}
+            with self.assertRaisesRegex(ValueError,'selected component'):
+                deploy.checked_runtime(project,self.config,self.audit)
+            self.audit['img']['locks']['/tmp/'+component+'.lock']='tool-lock'
+            self.assertEqual(deploy.checked_runtime(project,self.config,self.audit),'img')
+        del self.audit['img']['locks']['/tmp/airflow.lock']
+        with self.assertRaisesRegex(ValueError,'selected component'):
+            deploy.checked_runtime(self.project,self.config,self.audit)
 
     def test_resource_scope_and_missing_grant(self):
         self.project["resource_requirements"] = [

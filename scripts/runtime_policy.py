@@ -29,6 +29,12 @@ def checked_runtime(project, config, audits):
     audit = audits.get(image)
     if not audit:
         raise ValueError("Runtime image has no administrative audit")
+    locks=audit.get('locks',{})
+    required={'airflow':('/tmp/airflow.lock',),'dbt':('/tmp/dbt.lock',),'dlt':('/tmp/dlt.lock',)}
+    if not locks.get('/tmp/airflow.lock') or any(
+        not locks.get(path) for component in project['components']
+        for path in required.get(component,())):
+        raise ValueError('Runtime lacks an audited environment for a selected component')
     # The immutable Runtime Contract is approved separately by the resource gate.
     # A worker profile fixes trust/queue/capacity, not an extra manual image promotion.
     digest = project["requirements_lock_sha256"]
