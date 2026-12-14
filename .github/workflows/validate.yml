@@ -232,3 +232,24 @@ jobs:
           else
             test "$VALIDATE" = success
           fi
+  resume-generated-ci:
+    needs: platform-required
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      needs['platform-required'].result == 'success' &&
+      (startsWith(github.ref, 'refs/heads/resource-authorization/') ||
+       startsWith(github.ref, 'refs/heads/deployment/'))
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    timeout-minutes: 2
+    steps:
+      - name: Resume trusted-main admission of generated data-only PR checks
+        # No checkout, consumer code, repository write or resource approval.
+        # Explicit dispatch is supported for GITHUB_TOKEN-triggered events.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/resource-requests.yml/dispatches" --input - <<'JSON'
+          {"ref":"main","inputs":{"ci_only":true}}
+          JSON
