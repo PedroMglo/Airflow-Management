@@ -1,6 +1,46 @@
 """Runtime binding shared by deployment and cold reconstruction."""
 
 from datetime import UTC, datetime
+from pathlib import Path
+
+ROOT=Path(__file__).resolve().parents[1]
+
+
+def production_image_exception_matches(item, audit, image, digest):
+    """Exact accepted image report; does not grant resources or waive dlt findings."""
+    from validation.governance import fingerprint, image_audit_binding
+
+    try:
+        request=item['request'];exception=request['security_exception']
+        expected=audit['production_image_exception_sha256']
+        expires=datetime.fromisoformat(exception['expires_at'])
+        current=image_audit_binding(audit,lambda path:(ROOT/path).read_bytes())
+        return (
+            item.get('environment')==exception['environment']=='production'
+            and item['project_id']==request['request']['project_id']
+            and exception['policy_id']=='IMAGE-SECURITY' and exception['artifact']==image
+            and item['bindings']['runtime']=={'image':image,'dependencies_sha256':digest}
+            and item['bindings']['image_audit']==current==audit['production_image_exception_audit']
+            and item['request_sha256']==expected
+            and fingerprint('security_exception',request,item['bindings'])==expected
+            and expires.tzinfo is not None and expires>datetime.now(UTC)
+        )
+    except (OSError,ValueError,TypeError,KeyError):
+        return False
+
+
+def production_image_accepted(project_id, runtime_id, audit, image, digest):
+    """Shared provisioning policy; independent native grants still gate every task."""
+    from validation.governance import discover_security
+
+    try:
+        records=discover_security(project_id,{runtime_id:{'image':image,'dependencies_sha256':digest}},environment='production')
+        return any(production_image_exception_matches({
+            'project_id':project_id,'environment':'production','request':r['contract'],
+            'bindings':r['bindings'],'request_sha256':r['request_sha256']},audit,image,digest)
+            for r in records if r['contract']['security_exception']['policy_id']=='IMAGE-SECURITY')
+    except (OSError,ValueError,TypeError,KeyError):
+        return False
 
 
 def production_exception_matches(item, audit, image, digest):
@@ -65,12 +105,16 @@ def checked_runtime(project, config, audits):
     ):
         raise ValueError("Audited runtime, contract and project lock must agree")
     environment = project["environment"]
+    image_accepted=environment=='production' and any(
+        item.get('project_id')==project['id'] and item['request']['security_exception']['runtime_id']==project['runtime_id']
+        and production_image_exception_matches(item,audit,image,digest)
+        for item in envelopes if item['kind']=='security_exception')
     if environment == "production" and not (
         profile.get("production_enabled") is True
-        and audit.get("production_allowed") is True
+        and (audit.get("production_allowed") is True or image_accepted)
     ):
         raise ValueError("Production requires both profile and runtime approval")
-    if environment == "production" and audit.get("image_audit_matches", 0) != 0:
+    if environment == "production" and audit.get("image_audit_matches", 0) != 0 and not image_accepted:
         raise ValueError("Production image has additional audit matches outside the dependency exception")
     exceptions = [
         (item, item["request"]["security_exception"])

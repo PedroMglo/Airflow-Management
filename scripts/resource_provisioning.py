@@ -15,7 +15,11 @@ from airflow_api import client
 from network_policy import apply as apply_network
 from platform_environment import compose_project
 from resource_requests import ROOT, authority, gh
-from runtime_policy import production_exception_matches
+from runtime_policy import (
+    production_exception_matches,
+    production_image_accepted,
+    production_image_exception_matches,
+)
 
 from validation.https_egress import https_proxy_binding
 
@@ -84,7 +88,9 @@ def provision_runtime(item):
     if not attestation or item['bindings'].get('dependencies_sha256') not in attestation.get('dependency_locks_sha256',[attestation['dependencies_sha256']]):
         return 'PENDING_AUDIT',{'reason':'Immutable image/lock audit attestation required'}
     if (item.get('environment')=='production'
-            and (not attestation.get('production_allowed') or attestation.get('image_audit_matches',0)!=0)):
+            and (not attestation.get('production_allowed') or attestation.get('image_audit_matches',0)!=0)
+            and not production_image_accepted(item['project_id'],item['id'],attestation,
+                                              value['image'],item['bindings']['dependencies_sha256'])):
         return 'PENDING_SECURITY',{'reason':'Runtime audit findings are not approved for production'}
     profile,worker=inspect_worker(item['project_id'])
     base=json.loads(docker('image','inspect',value['image']))[0]
@@ -148,16 +154,20 @@ def provision_access(item):
 def provision_exception(item):
     value=item['request']['security_exception']
     environment=item.get('environment')
-    if environment!=value['environment'] or environment not in {'conformance','production'} or value['policy_id']!='DEPS-SECURITY':
+    if environment!=value['environment'] or environment not in {'conformance','production'} or value['policy_id'] not in {'DEPS-SECURITY','IMAGE-SECURITY'}:
         return 'PENDING_CONTROL',{'reason':'Security exception outside the authorized environment or policy'}
-    if value['artifact']!='pkg:pypi/orjson@3.13.0':return 'PENDING_CONTROL',{'reason':'Artifact outside authorized exception scope'}
+    if value['policy_id']=='DEPS-SECURITY' and value['artifact']!='pkg:pypi/orjson@3.13.0':return 'PENDING_CONTROL',{'reason':'Artifact outside authorized exception scope'}
+    if value['policy_id']=='IMAGE-SECURITY' and environment!='production':
+        return 'PENDING_CONTROL',{'reason':'Image acceptance is production-scoped only'}
     if environment=='production':
         runtime=item['bindings']['runtime']
         image=runtime['image']
         attestation=json.loads((ROOT/'policies/runtime-images.json').read_text())['images'].get(image,{})
-        if not production_exception_matches(item,attestation,image,runtime['dependencies_sha256']):
+        match=production_image_exception_matches if value['policy_id']=='IMAGE-SECURITY' else production_exception_matches
+        if not match(item,attestation,image,runtime['dependencies_sha256']):
             return 'PENDING_SECURITY',{'reason':'Production exception differs from the authorized fingerprint'}
-        if not attestation.get('production_allowed') or attestation.get('image_audit_matches',0)!=0:
+        if ((not attestation.get('production_allowed') or attestation.get('image_audit_matches',0)!=0)
+                and not production_image_accepted(item['project_id'],value['runtime_id'],attestation,image,runtime['dependencies_sha256'])):
             return 'PENDING_SECURITY',{'reason':'Independent production image audit gate is pending'}
         profile,worker=inspect_worker(item['project_id'])
         if profile['scope']!='project' or 'DLT_USE_JSON=simplejson' not in worker['Config']['Env']:

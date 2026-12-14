@@ -171,6 +171,10 @@ lê o estado efetivo e a identidade do worker. Só reaprovisiona se o worker ou 
 concessão tiverem mudado. Remover um manifesto ativo é rejeitado; desativação
 exige manifesto permanente com `enabled: false` e drain. Workers retirados são
 parados apenas após verificar dependências; os volumes e recursos permanecem.
+Para retomar a mesma revisão, um administrador pode usar Request Deployment
+com `reactivate` e indicar projeto, ambiente e SHA completo do manifesto
+desativado. O pedido exige nova aprovação de deployment vinculada ao merge
+que desativou o consumidor. O workflow agendado continua a ignorá-lo.
 
 O runner mantém `PrivateTmp`. Perfis de parsing dbt, sem credenciais, são criados
 em `validation-inputs` do estado do ambiente, fora do `/tmp` privado do serviço,

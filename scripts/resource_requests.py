@@ -164,7 +164,11 @@ def security_bindings(p,commit,value):
     if not audited or resolved['dependencies_sha256'] not in audited.get(
             'dependency_locks_sha256',[audited.get('dependencies_sha256')]):
         raise ValueError('Exception requires the exact audited image and dependency lock')
-    return bindings('security_exception',value,None,{runtime_id:{'image':image,**resolved}})
+    administrative=None
+    if value['security_exception'].get('policy_id')=='IMAGE-SECURITY':
+        from validation.governance import image_audit_binding
+        administrative={'image_audit':image_audit_binding(audited,lambda path:manager_file(commit,path))}
+    return bindings('security_exception',value,None,{runtime_id:{'image':image,**resolved}},administrative=administrative)
 
 
 
