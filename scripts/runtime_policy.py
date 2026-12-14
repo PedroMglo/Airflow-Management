@@ -3,6 +3,18 @@
 from datetime import UTC, datetime
 
 
+def control_runtime(config, receipt, audits, *, production=False):
+    """An explicit administrative upgrade overrides the last observed runtime."""
+    image=config.get('control_plane_runtime_image') or receipt.get('runtime_image')
+    if not image:raise ValueError('Bootstrap the empty environment before its first deployment')
+    audit=audits.get(image,{})
+    core=audit.get('locks',{}).get('/tmp/airflow.lock')
+    if not core:raise ValueError('Control runtime requires an approved Airflow/provider lock')
+    if production and (audit.get('production_allowed') is not True or audit.get('audit_findings')!=[]):
+        raise ValueError('Production control runtime requires explicit approval without audit findings')
+    return image,core
+
+
 def checked_runtime(project, config, audits):
     """Check each active bundle independently before grouping compatible images."""
     profile = config["execution_profiles"][config["project_profiles"][project["id"]]]

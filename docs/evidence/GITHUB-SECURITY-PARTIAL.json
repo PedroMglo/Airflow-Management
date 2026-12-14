@@ -26,7 +26,7 @@
     "A self-hosted runner label is not a security sandbox; public fork execution requires explicit administrator approval",
     "Runner hooks alone are not relied upon as arbitrary-code isolation",
     "Image supply-chain classification remains pending; production remains blocked",
-    "Hosted organization workflow still awaiting integration and end-to-end execution"
+    "Some GitHub pull_request_target deliveries report startup_failure without jobs; CI-completion and scheduled organization are native fallback paths"
   ],
   "image_audits": [
     {
@@ -66,7 +66,17 @@
       "require_last_push_approval": false,
       "required_approving_review_count": 0
     },
-    "code_owner_negative_test": "NOT_VERIFIED"
+    "code_owner_negative_test": {
+      "observed_at": "2026-12-14T06:29:14.759525+00:00",
+      "pull_request": 162,
+      "head": "8503bdb3d0c378ce8abdb49777747451cc758a67",
+      "native_checks": "PASS",
+      "review_before": false,
+      "merge_exit": 1,
+      "response_message": "Waiting on code owner review from PedroMglo.",
+      "merged": false,
+      "status": "PASS_UNREVIEWED_MERGE_DENIED"
+    }
   },
   "projects_credential": {
     "schema": 1,
@@ -81,5 +91,18 @@
     "secret_name": "PROJECTS_TOKEN",
     "secret_installed": true,
     "token_expiration": null
+  },
+  "hosted_organization": {
+    "run_id": 49227471622,
+    "run_url": "https://github.com/PedroMglo/Airflow-Management/actions/runs/49227471622",
+    "runner": "GitHub Actions 1000017683",
+    "labels": [
+      "ubuntu-latest"
+    ],
+    "status": "PASS",
+    "projects_token_scopes": [
+      "project"
+    ],
+    "repository_write_with_projects_token": "DENIED_403"
   }
 }
