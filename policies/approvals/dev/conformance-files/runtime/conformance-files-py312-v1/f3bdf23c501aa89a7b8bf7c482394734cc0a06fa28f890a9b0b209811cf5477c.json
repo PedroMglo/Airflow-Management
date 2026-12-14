@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "conformance-files-py312-v1",
+  "issue_number": 173,
+  "kind": "runtime",
+  "project_id": "conformance-files",
+  "request_sha256": "f3bdf23c501aa89a7b8bf7c482394734cc0a06fa28f890a9b0b209811cf5477c",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "c1513dfd863b9cddaee784000b9498c7a1eba5ea",
+    "path": "airflow/contracts/runtimes/conformance-files-py312-v1.yml",
+    "repository": "PedroMglo/de-conformance-files"
+  }
+}
