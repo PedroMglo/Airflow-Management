@@ -16,5 +16,15 @@
   "discovered_legacy_risk": "Previous rollback mounts depended on an ephemeral Actions checkout; failed recreation made missing bind paths into directories",
   "correction": "Copy template into image; fail-closed typed binds and private stable snapshot inputs; generated lineage config on persistent state; preserve blocked runner checkout without deleting files",
   "consumer_runs_executed": 0,
-  "production_services_changed": false
+  "production_services_changed": false,
+  "corrected_deployment": {
+    "status": "PASS",
+    "manager_commit": "3deb78705185e35769e13c9020118fbd9b8ed107",
+    "image": "sha256:1b76dab287943c2d258fa6d31537577fa6588e54b26d59af533a46061ab7ab67",
+    "runtime_image": "sha256:584a16df1f39f334e99e58db7b2924f79ba09f71ad87fe3ad00bc3a63dbe2fd0",
+    "observed_versions": {
+      "casa-inteligente.energy.conformance": "23d4475e4f26db40749e95ad3b33c1c18ed72326"
+    },
+    "receipt_sha256": "26b3a9c66723c9295574df870ef3cc4ae00e19c4fb62e22cef8770648f9080ca"
+  }
 }

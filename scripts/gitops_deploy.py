@@ -75,7 +75,10 @@ def prepare(output):
     legacy=json.loads((ROOT/'policies/legacy-approvals.json').read_text())['approvals']
     audits=json.loads((ROOT/'policies/runtime-images.json').read_text())['images']
     config=authority()
-    for manifest in load_manifests():
+    manifests=load_manifests()
+    if any(p['enabled'] and p['id'] not in {m['project_id'] for m in manifests} for p in previous.values()):
+        raise ValueError('Disable a permanent manifest and drain before removing its registration')
+    for manifest in manifests:
         pid=manifest['project_id'];p=project_binding(manifest);number=None;pending=[];request=None;runtime=None
         if not p['enabled']:
             effective.append(p);continue
@@ -216,7 +219,10 @@ def rollout_scope(plan,receipt,image,previous_model=None):
     if platform_change:
         groups={config['execution_profiles'][config['project_profiles'][p['id']]]['service'] for p in projects if p['enabled']}
     drain=None if platform_change else [p['id'] for p in projects if config['execution_profiles'][config['project_profiles'][p['id']]]['service'] in hard]
-    return {'changed_projects':sorted(changed),'worker_services':sorted(groups),
+    desired=set(plan.get('worker_images',groups))
+    retired={name for name in (previous_model or {}).get('services',{}) if name.startswith('worker') and name not in desired}
+    if model is not None:groups=desired & set(model.get('services',{})) if platform_change else groups & desired
+    return {'changed_projects':sorted(changed),'worker_services':sorted(groups),'retire_worker_services':sorted(retired),
             'drain_projects':drain,'platform_change':platform_change}
 
 def build_release(plan,output):
@@ -232,6 +238,7 @@ def build_release(plan,output):
             shutil.copy2(output/'project-index.json',child/'project-index.json')
             built[base]=build(plan|{'runtime_image':base},child)
         workers[service]=built[base]
+    if not workers:workers={'worker':primary}
     plan['worker_images']=workers
     model=json.loads((output/'workloads.json').read_text())
     for service,image in workers.items():model['services'][service]['image']=image
@@ -672,6 +679,8 @@ def apply(output):
     if not load_manifests() and not receipt.get('projects'):
         return {'status':'NO_DEPLOYMENTS','services_changed':False,'environment':environment()['id']}
     plan=prepare(output)
+    if plan.get('deferred_projects') and not any(p['enabled'] for p in plan['index']['projects']):
+        return {'status':'PENDING_APPROVAL','projects':plan['deferred_projects'],'services_changed':False}
     if plan['pending']:
         for request in plan.get('requests',{}).values():
             from deployment_requests import summary
@@ -729,6 +738,8 @@ def apply(output):
         compose(env,'config','--quiet')
         stage_resources(plan,output,env,scope,revision)
         rollout_checks(plan,validation,revision,output,api=api,image=image)
+        if scope.get('retire_worker_services'):
+            compose(env,'stop',*scope['retire_worker_services'],model=snapshot)
         destination=state_root(root=ROOT)/'generated/airflow.cfg'
         staged=destination.with_suffix('.next')
         shutil.copy2(output/'airflow.cfg',staged)
@@ -775,8 +786,15 @@ def apply(output):
         for p in plan['index']['projects']:
             if p['enabled'] and p['id'] not in plan.get('deferred_projects',{}):
                 os.environ['RESOURCE_SOURCE_REPOSITORY']=str(Path(plan['snapshots'][p['id']]).parent/'repository.git')
-                states=reconcile(p['id'],p['commit'],plan['snapshots'][p['id']])
-                verify_resources(p,states)
+                from resource_provisioning import inspect_worker, worker_identity
+                _,worker=inspect_worker(p['id']);identity=worker_identity(worker['Id'])
+                states=current_states()
+                try:verify_resources(p,states,identity)
+                except RuntimeError:
+                    # Only re-provision if native up replaced the staged worker
+                    # or its actual grant changed. Successful staging is not repeated.
+                    states=reconcile(p['id'],p['commit'],plan['snapshots'][p['id']],effective_project=p)
+                    verify_resources(p,states,identity)
         states=current_states()
         from reconcile_resources import CATALOG
         for p in plan['index']['projects']:
@@ -816,7 +834,7 @@ def apply(output):
         restore_admission(output/'previous')
         restore_generated_configuration(output/'previous')
         old_services=json.loads(snapshot.read_text())['services']
-        rollback_services=[name for name in ['api','scheduler','dag-processor','triggerer',*scope['worker_services']] if name in old_services]
+        rollback_services=[name for name in ['api','scheduler','dag-processor','triggerer',*scope['worker_services'],*scope.get('retire_worker_services',[]) ] if name in old_services]
         rollback_env=env if env.exists() else state_root(root=ROOT)/'release.env'
         compose(rollback_env,'up','-d','--no-deps','--wait','--wait-timeout','180',*rollback_services,model=snapshot)
         compose(rollback_env,'restart','dag-processor',model=snapshot)
@@ -834,7 +852,7 @@ def apply(output):
     atomic_json(output/'receipt.json',receipt)
     receipt['publication_pending']=pending
     finish_publication(current,receipt,plan)
-    return {k:receipt[k] for k in ['status','manager_commit','image','runtime_image','observed_versions']}
+    return {k:receipt[k] for k in ['status','manager_commit','image','runtime_image','observed_versions','deferred_projects']}
 
 
 if __name__=='__main__':
