@@ -31,7 +31,7 @@ def render(project_id, repository, environment, components, description=None, *,
         r"[A-Za-z0-9-]{3,}/[A-Za-z0-9_.-]{3,100}", repository
     ):
         raise ValueError("Expected owner/repository")
-    if environment not in ("development", "production") or not set(components) <= {
+    if environment not in (None, "development", "production") or not set(components) <= {
         "airflow",
         "dlt",
         "dbt",
