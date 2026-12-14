@@ -304,3 +304,21 @@ sem o substituir pelo runtime de um candidato pendente. Repositório, branch e
 ambiente continuam vinculados ao registo administrativo. Uma exceção antiga não
 passa a autorizar a nova imagem: contrato, bindings, hash e validade são sempre
 verificados para a release a que efetivamente pertencem.
+
+### Quota GitHub e fallback periódico
+
+A reconciliação periódica de recursos passa de cinco para quinze minutos.
+Os eventos de CI da main e as decisões administrativas continuam a desencadear
+reconciliação; o controlo local de expiração nas tasks não depende do cron.
+O cron é um fallback best effort, não uma garantia de recuperação em quinze
+minutos. Alterações externas de credenciais/rede podem aguardar esse fallback
+ou o dispatch manual nativo. A mudança reduz disparos periódicos configurados;
+não atesta uma medição de redução do número de chamadas.
+
+O limite REST efetivamente esgotado está registado em
+[GITHUB-AUTOMATION-RATE-LIMIT.json](evidence/GITHUB-AUTOMATION-RATE-LIMIT.json).
+Um 403 com remaining=0 deve aguardar o reset indicado, sem repetir validações
+bem-sucedidas nem substituir o token temporário por credenciais do proprietário.
+A conclusão do CI dispatched de PRs de dados volta ao mesmo handler de admissão,
+que relê a main protegida e valida origem, conteúdo e âmbito antes de autorizar
+checks pendentes. Não aprova recursos, não faz merge e não executa código do PR.

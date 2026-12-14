@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "observed_at": "2026-12-14T15:27:11Z",
+  "status": "RATE_LIMIT_OBSERVED",
+  "source_run": 49321680874,
+  "source_job": "publish-verified",
+  "http_status": 403,
+  "remaining": 0,
+  "reset_epoch": 1797262709,
+  "reset_utc": "2026-12-14T15:38:29+00:00",
+  "official_limit": {
+    "github_token_rest_per_hour_per_repository": 1000,
+    "reference": "https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api"
+  },
+  "changes": {
+    "scheduled_resource_reconciliation_minutes": {
+      "before": 5,
+      "after": 15
+    },
+    "event_driven_reconciliation": "unchanged",
+    "generated_data_pr_ci_completion": "reuses trusted-main admission after successful dispatched validation"
+  },
+  "scope": "Observed quota exhaustion and configured fallback cadence; no measured after-change API reduction or native completion-path success attested yet."
+}
