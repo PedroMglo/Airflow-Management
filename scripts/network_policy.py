@@ -11,12 +11,15 @@ import subprocess
 
 
 def rules(tcp_endpoints):
-    endpoints=sorted({(str(ipaddress.IPv4Address(host)),int(port)) for host,port in tcp_endpoints})
+    def address(host):
+        value=ipaddress.IPv4Network(host,strict=True)
+        return str(value.network_address) if value.prefixlen==32 else str(value)
+    endpoints=sorted({(address(host),int(port)) for host,port in tcp_endpoints})
     if any(not 1<=port<=65535 for _,port in endpoints):raise ValueError('Invalid endpoint port')
     values=', '.join(host+' . '+str(port) for host,port in endpoints)
     return '''destroy table inet data_platform
  table inet data_platform {
-  set allowed_tcp { type ipv4_addr . inet_service; elements = { '''+values+''' }; }
+  set allowed_tcp { type ipv4_addr . inet_service; flags interval; elements = { '''+values+''' }; }
   chain output {
    type filter hook output priority 0; policy drop;
    oifname "lo" accept
