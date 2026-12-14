@@ -1,0 +1,20 @@
+{
+  "checked_at": "2026-12-14T03:09:55.649385+00:00",
+  "target_manager": "56c66e3edc348acfe517a03dc5873cd3efe6812f",
+  "attempt": "FAIL",
+  "cause": "Runtime image omitted the manager template required by worker structure validation",
+  "recovery": {
+    "status": "PASS",
+    "image": "sha256:ec902e00980dab8ec67611da1c47571587cc21f78651cf8bd83e3f87855cb190",
+    "bundle": "23d4475e4f26db40749e95ad3b33c1c18ed72326",
+    "services": 5,
+    "health": "healthy",
+    "dags": "previous paused intent preserved",
+    "resources_verified": 8,
+    "data_or_checkpoint_rollback": false
+  },
+  "discovered_legacy_risk": "Previous rollback mounts depended on an ephemeral Actions checkout; failed recreation made missing bind paths into directories",
+  "correction": "Copy template into image; fail-closed typed binds and private stable snapshot inputs; generated lineage config on persistent state; preserve blocked runner checkout without deleting files",
+  "consumer_runs_executed": 0,
+  "production_services_changed": false
+}

@@ -54,6 +54,10 @@ def inputs_digest(index):
     return hashlib.sha256(json.dumps({'files':files,'projects':index},sort_keys=True).encode()).hexdigest()
 
 
+def deployment_run():
+    return os.environ.get('GITHUB_RUN_ID') or os.environ.get('AIRFLOW_MANAGEMENT_EXECUTION_ID')
+
+
 def previous_manifest(project):
     return {'contract_version':1,'project_id':project['id'],'repository':project['repository_slug'],
         'branch':project['branch'],'commit_sha':project['commit'],'bundle_path':project['subdir'],
@@ -97,7 +101,7 @@ def prepare(output):
                 request={'manifest':manifest,'issue':number,'components':components,'proofs':proofs}
             stage='PRE-05'
             runtime=checked_runtime(p,config,audits)
-            if request:request['proofs']['runtime']='checked_runtime'
+            if request:request['proofs'].update(runtime='checked_runtime',audit='runtime-images.json')
             stage='PRE-11'
             for declaration in p['resource_envelopes']:
                 value=fetch_request(p,declaration['commit'],declaration['path'])
@@ -120,7 +124,7 @@ def prepare(output):
         if request:
             from deployment_requests import publish_report, summary
             matrix=evidence.report(manifest,request['components'],request['proofs'],
-                revision=command('git','-C',str(ROOT),'rev-parse','HEAD'),run=os.environ.get('GITHUB_RUN_ID'),
+                revision=command('git','-C',str(ROOT),'rev-parse','HEAD'),run=deployment_run(),
                 runtime=runtime,fingerprint=manifest,
                 failures=() if pending else {stage},pending={'PRE-11','PRE-12'} if pending else ())
             summary(matrix)
@@ -209,6 +213,8 @@ def rollout_scope(plan,receipt,image,previous_model=None):
         if model is not None and (previous_model or {}).get('services',{}).get(service)!=model['services'].get(service):
             hard.add(service)
     platform_change=receipt.get('image')!=image
+    if platform_change:
+        groups={config['execution_profiles'][config['project_profiles'][p['id']]]['service'] for p in projects if p['enabled']}
     drain=None if platform_change else [p['id'] for p in projects if config['execution_profiles'][config['project_profiles'][p['id']]]['service'] in hard]
     return {'changed_projects':sorted(changed),'worker_services':sorted(groups),
             'drain_projects':drain,'platform_change':platform_change}
@@ -249,7 +255,7 @@ def validate_candidate(plan,image,output,*,revision=None):
             if not revision or (project is not None and project['id']!=name):
                 continue
             matrix=evidence.report(request['manifest'],request['components'],request['proofs'],
-                revision=revision,run=os.environ.get('GITHUB_RUN_ID'),runtime=plan['runtime_image'],
+                revision=revision,run=deployment_run(),runtime=plan['runtime_image'],
                 fingerprint=[plan['fingerprint'],image],failures={check})
             matrices[name]=matrix
             summary(matrix)
@@ -285,12 +291,20 @@ def validate_candidate(plan,image,output,*,revision=None):
             reject('PRE-07','candidate Airflow policies unavailable')
         reject('PRE-05','candidate index or SDK provider check failed')
     ids=set();reports=[]
+    validator_inputs=inputs_digest(None)
     for p in plan['index']['projects']:
         if not p['enabled']:continue
         snapshot=Path(plan['snapshots'][p['id']])
+        execution_image=project_image(plan,p,image)
+        validation_key=hashlib.sha256(json.dumps([p,execution_image,validator_inputs],sort_keys=True).encode()).hexdigest()
+        project_cache=cached.parent/('project-'+validation_key+'.json')
+        if project_cache.exists():
+            row=json.loads(project_cache.read_text())
+            if row.get('validation_key')==validation_key and row.get('project_id')==p['id'] and row.get('dag_ids'):
+                if any(d in ids or not d.startswith(p['id']+'.') for d in row['dag_ids']):reject('PRE-07','duplicate DAG ID across bundles',p)
+                ids.update(row['dag_ids']);reports.append(row|{'preflight':digest});continue
         if not scan_bundle(snapshot):
             reject('PRE-06','bundle secret scan failed',p)
-        execution_image=project_image(plan,p,image)
         report=parse(snapshot,execution_image,approved=Path(output)/'project-index.json')
         if report['status']!='PASS' or not report.get('dags'):
             reject('PRE-07','isolated DAG parsing failed',p)
@@ -311,6 +325,7 @@ def validate_candidate(plan,image,output,*,revision=None):
                 parse_dbt(snapshot,p,execution_image)
             except (OSError,ValueError,subprocess.SubprocessError):
                 reject('PRE-09','isolated dbt parse failed',p)
+        atomic_json(project_cache,row|{'validation_key':validation_key})
     result={'status':'PASS','preflight':digest,'projects':reports,'image':image,'fingerprint':plan['fingerprint']}
     atomic_json(Path(output)/'validation.json',result);atomic_json(cached,result)
     return reports
@@ -508,6 +523,9 @@ def rollout_checks(plan, validation, revision, output, *, observed=None, api=Non
             failed.add('PRE-07')
         if not plan['pending']:
             proofs['grants']='approval registry'
+        observation=plan.get('resource_observations',{}).get(name,{})
+        if observation.get('status')=='VERIFIED' and observation.get('environment')==project['environment']:
+            proofs.update(resources='resources.json',environment='scoped native worker controls')
         if (output/'previous/compose.json').is_file():
             proofs['rollback']='previous/compose.json'
         if api and not active_runs(api,plan.get('rollout_scope',{}).get('drain_projects')):
@@ -515,7 +533,7 @@ def rollout_checks(plan, validation, revision, output, *, observed=None, api=Non
         if post:
             # Reached only after worker GitDagBundle readback and reconciliation.
             proofs.update(bundle='GitDagBundle',worker='validate_bundle',effective_resources='verify_resources',
-                          health='compose --wait')
+                          health='compose --wait',effective_isolation='resources.json')
             if parsed and parsed[0] and all(observed.get(k)==project['commit'] for k in parsed[0]):
                 proofs.update(observed='bundle_version',inventory='Airflow API')
             else:
@@ -526,8 +544,21 @@ def rollout_checks(plan, validation, revision, output, *, observed=None, api=Non
                 failed.add('POST-03')
             # apply() has checked all service images, mounted files and pause intent.
             proofs.update(image='docker inspect',configuration='airflow.cfg SHA-256',admission='paused inventory')
+            prior=json.loads((output/'previous/receipt.json').read_text())
+            old_project=next((v for v in prior.get('projects',[]) if v['id']==name),None)
+            old_model=json.loads((output/'previous/compose.json').read_text())
+            prior_volumes={}
+            for service in old_model.get('services',{}).values():
+                for mount in service.get('volumes',[]):
+                    if isinstance(mount,str):
+                        source,target,*_=mount.split(':')
+                        if source in old_model.get('volumes',{}):prior_volumes[target]=old_model['volumes'][source]['name']
+            retained=all(observation.get('volumes',{}).get(target)==volume for target,volume in prior_volumes.items() if target in {project.get('dlt_state_dir'),project.get('artifact_dir')})
+            if (not prior or prior.get('status')=='PASS') and (old_project is None or retained) and api('/api/v2/monitor/health')['scheduler']['status']=='healthy':
+                proofs['continuity']='prior receipt + preserved volumes + healthy scheduler'
+                if project['environment']=='production':proofs['smoke']='native health and non-destructive provider connectivity'
         matrix=evidence.report(request['manifest'],request['components'],proofs,revision=revision,
-                      run=os.environ.get('GITHUB_RUN_ID'),runtime=plan['runtime_image'],
+                      run=deployment_run(),runtime=plan['runtime_image'],
                       fingerprint=[plan['fingerprint'],image],failures=failed,post=post)
         summary(matrix)
         matrices[name]=matrix
@@ -574,8 +605,63 @@ def finish_publication(current, receipt, plan):
     atomic_json(current,completed)
 
 
+def stage_resources(plan,output,env,scope,revision):
+    """Provision approved native workers before publishing any new executable DAG.
+
+    New queues have no published DagRun and explicit admission remains false.
+    Existing incompatible trust groups have already drained. No consumer code runs.
+    """
+    from reconcile_resources import CATALOG
+    from resource_provisioning import inspect_worker, worker_identity
+    state=state_root(root=ROOT);generated=state/'generated'
+    previous=output/'previous'
+    for name in ('runtime-config','dbt-profiles'):
+        folder=generated/name
+        if folder.exists() and not (previous/name).exists():shutil.copytree(folder,previous/name)
+    for name in ('project-index.json','openlineage.yml','workloads.json'):
+        path=generated/name
+        if path.exists() and not (previous/name).exists():shutil.copy2(path,previous/name)
+    # Only worker files are staged. The running DAG processor keeps its prior
+    # control configuration until every PRE gate has passed.
+    for folder in (output/'runtime-config').iterdir():
+        if folder.is_dir() and folder.name!='control':
+            shutil.copytree(folder,generated/'runtime-config'/folder.name,dirs_exist_ok=True)
+    if (output/'dbt-profiles').exists():shutil.copytree(output/'dbt-profiles',generated/'dbt-profiles',dirs_exist_ok=True)
+    shutil.copy2(output/'openlineage.yml',generated/'openlineage.yml')
+    publish_runtime_configuration(plan['index']['projects'],previous)
+    states=current_states()
+    old={p['id']:p for p in json.loads((previous/'receipt.json').read_text()).get('projects',[])}
+    for p in plan['index']['projects']:
+        if p['id'] not in old or not p['enabled']:
+            states.setdefault('projects',{})[p['id']]={'enabled':False,'manager_commit':revision}
+    atomic_json(CATALOG,states)
+    model=json.loads((output/'workloads.json').read_text())
+    if scope['worker_services']:
+        if 'volume-init' in model.get('services',{}):
+            compose(env,'run','--rm','--no-deps','volume-init')
+        compose(env,'up','-d','--no-deps','--wait','--wait-timeout','180',*scope['worker_services'])
+    observations={}
+    for p in plan['index']['projects']:
+        if not p['enabled']:continue
+        os.environ['RESOURCE_SOURCE_REPOSITORY']=str(Path(plan['snapshots'][p['id']]).parent/'repository.git')
+        states=reconcile(p['id'],p['commit'],plan['snapshots'][p['id']],effective_project=p)
+        profile,worker=inspect_worker(p['id']);identity=worker_identity(worker['Id'])
+        verify_resources(p,states,identity)
+        if (worker['HostConfig']['NanoCpus']!=int(profile['max_cpu']*1e9)
+            or worker['HostConfig']['Memory']!=profile['max_memory_mb']*1024**2
+            or any(m['Destination'] in ['/','/var/run/docker.sock','/run/docker.sock','/run/airflow-secrets/database-uri'] for m in worker['Mounts'])):
+            raise RuntimeError('Effective worker isolation differs from authorized profile')
+        observations[p['id']]={'status':'VERIFIED','environment':p['environment'],
+            'worker_image':worker['Image'],'worker_identity':identity,
+            'resource_hashes':sorted(r['request_sha256'] for r in p['resource_requirements']),
+            'volumes':{m['Destination']:m['Name'] for m in worker['Mounts'] if m['Type']=='volume'}}
+    atomic_json(output/'resources.json',{'schema':1,'projects':observations})
+    plan['resource_observations']=observations
+
+
 def apply(output):
     output=Path(output);revision=reviewed_main()
+    os.environ.setdefault('AIRFLOW_MANAGEMENT_EXECUTION_ID','local-'+revision)
     if command('git','-C',str(ROOT),'status','--porcelain'):
         raise ValueError('Deployment requires an unmodified reviewed administrative tree')
     current=state_root(root=ROOT)/'deployments/current.json'
@@ -590,7 +676,7 @@ def apply(output):
         for request in plan.get('requests',{}).values():
             from deployment_requests import summary
             summary(evidence.report(request['manifest'],request['components'],request['proofs'],revision=revision,
-                           run=os.environ.get('GITHUB_RUN_ID'),runtime=plan['runtime_image'],
+                           run=deployment_run(),runtime=plan['runtime_image'],
                            fingerprint=plan['fingerprint'],pending={'PRE-11','PRE-12'}))
         return {'status':'PENDING_APPROVAL','resources':plan['pending'],'services_changed':False}
     if receipt and matches_receipt(receipt,plan,api,output):
@@ -609,7 +695,6 @@ def apply(output):
     plan['rollout_scope']=scope
     # Collect rollback state and evaluate v2 before mutating any DAG or service.
     snapshot=capture(output/'previous')
-    rollout_checks(plan,validation,revision,output,api=api,image=image)
     if plan.get('requests') and reviewed_main()!=revision:
         raise ValueError('Main changed before drain')
     # Pause only after drain, so existing runs can finish. Recheck for a trigger
@@ -627,6 +712,7 @@ def apply(output):
     transition=receipt|{'status':'APPLYING','target_manager':revision,
                         'previous_snapshot':str(snapshot),'paused_intent':intended}
     atomic_json(current,transition)
+    env=output/'release.env'
     try:
         for dag_id,paused in intended.items():
             if not paused:
@@ -641,17 +727,19 @@ def apply(output):
         if '@sha256:' not in redis:raise ValueError('Pinned Redis digest required')
         env=output/'release.env';env.write_text('AIRFLOW_RUNTIME_IMAGE='+image+'\nREDIS_IMAGE='+redis+'\n')
         compose(env,'config','--quiet')
+        stage_resources(plan,output,env,scope,revision)
+        rollout_checks(plan,validation,revision,output,api=api,image=image)
         destination=state_root(root=ROOT)/'generated/airflow.cfg'
         staged=destination.with_suffix('.next')
         shutil.copy2(output/'airflow.cfg',staged)
         workload=destination.with_name('workloads.json')
-        if workload.exists():shutil.copy2(workload,output/'previous/workloads.json')
+        if workload.exists() and not (output/'previous/workloads.json').exists():shutil.copy2(workload,output/'previous/workloads.json')
         for name in ('runtime-config','dbt-profiles'):
             existing=destination.parent/name
-            if existing.exists():shutil.copytree(existing,output/'previous'/name)
+            if existing.exists() and not (output/'previous'/name).exists():shutil.copytree(existing,output/'previous'/name)
         for name in ('project-index.json','openlineage.yml'):
             existing=destination.parent/name
-            if existing.exists():shutil.copy2(existing,output/'previous'/name)
+            if existing.exists() and not (output/'previous'/name).exists():shutil.copy2(existing,output/'previous'/name)
         staged.replace(destination)
         if (output/'runtime-config').exists():
             shutil.copytree(output/'runtime-config',destination.parent/'runtime-config',dirs_exist_ok=True)
@@ -660,7 +748,6 @@ def apply(output):
         shutil.copy2(output/'workloads.json',workload)
         shutil.copy2(output/'project-index.json',destination.parent/'project-index.json')
         shutil.copy2(output/'openlineage.yml',destination.parent/'openlineage.yml')
-        publish_runtime_configuration(plan['index']['projects'],output/'previous')
         from reconcile_resources import CATALOG
         states=current_states()
         old_ids={p['id'] for p in receipt.get('projects',[]) if p['enabled']}
@@ -668,14 +755,6 @@ def apply(output):
             if not p['enabled'] or p['id'] not in old_ids:
                 states.setdefault('projects',{})[p['id']]={'enabled':False,'manager_commit':revision}
         atomic_json(CATALOG,states)
-    except Exception:
-        restore_generated_configuration(output/'previous')
-        restore_runtime_configuration(output/'previous')
-        restore_admission(output/'previous')
-        restore_pauses(changed)
-        atomic_json(current,receipt)
-        raise
-    try:
         compose(env,'up','-d','--no-deps','--wait','--wait-timeout','180',*(['api','scheduler','dag-processor','triggerer']+scope['worker_services']))
         if not scope['platform_change']:
             compose(env,'restart','dag-processor')
@@ -738,8 +817,9 @@ def apply(output):
         restore_generated_configuration(output/'previous')
         old_services=json.loads(snapshot.read_text())['services']
         rollback_services=[name for name in ['api','scheduler','dag-processor','triggerer',*scope['worker_services']] if name in old_services]
-        compose(env,'up','-d','--no-deps','--wait','--wait-timeout','180',*rollback_services,model=snapshot)
-        compose(env,'restart','dag-processor',model=snapshot)
+        rollback_env=env if env.exists() else state_root(root=ROOT)/'release.env'
+        compose(rollback_env,'up','-d','--no-deps','--wait','--wait-timeout','180',*rollback_services,model=snapshot)
+        compose(rollback_env,'restart','dag-processor',model=snapshot)
         # Retain paused state on a failed rollout. Restoring infrastructure is
         # distinct from authorizing different code/resources or undoing data.
         atomic_json(current,transition|{'status':'ROLLED_BACK_PAUSED'})
