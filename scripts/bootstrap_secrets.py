@@ -84,6 +84,7 @@ def bootstrap(ca,known_hosts,*,target_environment=None,state_directory=None):
     write_once(folder/'redis.conf',f'bind 0.0.0.0\nprotected-mode yes\nrequirepass {redis}\nappendonly yes\ndir /data\nmaxmemory 192mb\nmaxmemory-policy noeviction\n')
     native=folder/'native-connections'
     native.mkdir(mode=0o700,exist_ok=True)
+    api_backend=folder/'api-connections';api_backend.mkdir(mode=0o700,exist_ok=True)
     connections={}
     for manifest in load_manifests(target_environment=config['id']):
         p=project_binding(manifest)
@@ -92,13 +93,13 @@ def bootstrap(ca,known_hosts,*,target_environment=None,state_directory=None):
             subprocess.run(['ssh-keygen','-q','-t','ed25519','-N','','-C','Airflow-Management read-only '+p['id']+' '+config['id'],'-f',str(key)],check=True)
         connections[p['git_conn_id']]={'conn_type':'git','host':p['repository'],'extra':{
             'key_file':'/run/airflow-secrets/'+key.name,'known_hosts_file':'/run/airflow-secrets/known_hosts','strict_host_key_checking':'yes'}}
-    for path in (folder/'connections.json',native/'connections.json'):
+    for path in (folder/'connections.json',native/'connections.json',api_backend/'connections.json'):
         if not path.exists():atomic_json(path,connections)
         else:
             current=json.loads(path.read_text())
             if any(k not in current or current[k]!=v for k,v in connections.items()):
                 raise ValueError('Existing source backend requires explicit reconciliation')
-    for path in (folder/'variables.json',native/'variables.json'):
+    for path in (folder/'variables.json',native/'variables.json',api_backend/'variables.json'):
         if not path.exists():atomic_json(path,{})
     runtime=folder.parent/'runtime.env'
     write_once(runtime,'AIRFLOW_CONFIG=/opt/airflow/airflow.cfg\nPYTHONPATH=/opt/airflow/config:/opt/airflow\nAIRFLOW_MANAGEMENT_ENVIRONMENT='+config['id']+'\n')

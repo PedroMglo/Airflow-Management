@@ -238,7 +238,9 @@ def overlay(projects,policy,*,target_environment=None):
         return _group_overlay(projects,policy,target_environment=target_environment)
     selected=environment(target_environment)
     state='${AIRFLOW_STATE_DIR:-./'+state_root(selected['id']).relative_to(Path(__file__).resolve().parents[1]).as_posix()+'}'
-    model={'services':{'dag-processor':{'environment':public_connections(projects,compose=True)}},'volumes':{}}
+    model={'services':{'dag-processor':{'environment':public_connections(projects,compose=True)},
+        'api':{'volumes':[{'type':'bind','source':state+'/secrets/api-connections',
+            'target':'/run/airflow-connections','read_only':True,'bind':{'create_host_path':False,'selinux':'z'}}]}},'volumes':{}}
     volume_init=[]
     if not any(p['enabled'] for p in projects):
         model['services']['worker']={'volumes':[

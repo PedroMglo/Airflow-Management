@@ -177,3 +177,30 @@ em `validation-inputs` do estado do ambiente, fora do `/tmp` privado do serviço
 para que o daemon Docker veja o mesmo ficheiro. A validação continua sem rede,
 secrets ou escrita no bundle. Não é necessário alterar a unidade systemd.
 O resultado do deployment inclui explicitamente consumidores pendentes retidos.
+
+O backend montado no API server contém apenas descritores Git e Variables de
+runtime sem credenciais. O fallback da Execution API pode devolver metadados
+públicos das Connections, mas não passwords dos workers de outros projetos.
+As credenciais de dados mantêm-se nos backends dos respetivos grupos. O SMTP fica
+no ambiente dos processos de controlo que enviam callbacks. Isto reduz exposição;
+não transforma Airflow, RBAC ou Cluster Policies numa sandbox de autores de DAGs.
+
+A imagem efetiva do worker vem do Runtime Contract imutável, do audit registry e
+da autorização específica desse recurso. Um upgrade aprovado não exige uma
+segunda edição manual da imagem no perfil: este limita confiança, queue e
+capacidade. A herança real da imagem e dos locks continua a ser verificada.
+Um worker registado ainda não criado é `AWAITING_ROLLOUT`; a ausência inicial não
+é tratada como falha de um worker existente. Ambiguidade ou drift continuam a falhar.
+
+Adicionar ou retirar uma identidade de bundle exige recarregar a configuração dos
+processos de controlo. Na topologia de API única isto é feito após drain, sem
+recriar workers cuja configuração permaneça igual. Mudar apenas o SHA de um
+bundle já registado não reinicia API/scheduler: recarrega apenas o DAG processor,
+com versões anteriores disponíveis nos workers para os runs iniciados.
+
+CI ainda pendente ou um snapshot ultrapassado antes de alterações produz
+`DEFERRED_CI`/`DEFERRED_REVISION`, mantendo os gates e a versão ativa. CI falhado ou
+uma transação já iniciada continuam a falhar; não se disfarçam erros como sucesso.
+A monitorização usa os workers efetivos do recibo e suporta a instância vazia
+antes do primeiro consumidor. O canal SMTP aprovado é configurado separadamente
+no estado privado de cada ambiente; nenhuma password é colocada no Git.

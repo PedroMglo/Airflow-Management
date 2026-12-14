@@ -15,7 +15,11 @@ PENDING='alert:pending'
 
 
 def native_send(title,body):
-    receipt=json.loads((state_root(root=ROOT)/'deployments/current.json').read_text())
+    path=state_root(root=ROOT)/'deployments/current.json'
+    if path.exists():image=json.loads(path.read_text())['image']
+    else:
+        # Empty bootstrap has native containers before its first consumer receipt.
+        image=subprocess.check_output(['docker','inspect',compose_project()+'-api-1','--format','{{.Image}}'],text=True).strip()
     channel=yaml.safe_load((ROOT/'policies/alerts.yml').read_text())['profiles']['high']['channel']
     code="""import json,sys
 from platform_alerts import configure_smtp
@@ -29,14 +33,17 @@ SmtpNotifier(smtp_conn_id='platform_smtp',to=request['to'],subject=request['subj
         '--pids-limit','64','--tmpfs','/tmp:rw,size=64m,uid=1000,gid=0',
         '--env','AIRFLOW_HOME=/tmp/airflow',
         '--volume',str(state_root(root=ROOT)/'secrets/platform-smtp.json')+':/run/airflow-secrets/platform-smtp.json:ro,z',
-        '--entrypoint','python','-i',receipt['image'],'-c',code],
+        '--entrypoint','python','-i',image,'-c',code],
         input=json.dumps({'to':channel['to'],'subject':title,'body':body}),text=True,
         capture_output=True,check=False,timeout=90)
     if result.returncode:raise RuntimeError('Native SMTP notification failed; incident remains pending')
 
 
 def faults():
-    names=['api','scheduler','dag-processor','worker','triggerer','marquez','marquez-web','redis']
+    path=state_root(root=ROOT)/'deployments/current.json'
+    receipt=json.loads(path.read_text()) if path.exists() else None
+    workers=list((receipt or {}).get('worker_images') or {'worker':None})
+    names=['api','scheduler','dag-processor',*workers,'triggerer','marquez','marquez-web','redis']
     owners=authority().get('platform_service_projects',{})
     containers=[owners.get(name,compose_project())+'-'+name+'-1' for name in names]+['pmglo-postgresql']
     result=[]
