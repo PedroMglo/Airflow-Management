@@ -1,0 +1,66 @@
+name: Update Consumer Standard
+on:
+  workflow_dispatch:
+    inputs:
+      project_id:
+        required: true
+        type: string
+      environment:
+        type: choice
+        options: [development, production]
+        default: development
+      apply:
+        description: Publish a reviewed standard proposal (never merge)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: consumer-${{ inputs.project_id }}
+  cancel-in-progress: false
+jobs:
+  standard:
+    if: github.ref == 'refs/heads/main' && github.ref_protected
+    environment: consumer-update
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    env:
+      PROJECT_ID: ${{ inputs.project_id }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --require-hashes -r infrastructure/runtime/validation.lock
+      - id: target
+        run: python scripts/consumer_workflow.py authorize update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_ENVIRONMENT: ${{ inputs.environment }}
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: ${{ steps.target.outputs.repository }}
+          ref: ${{ steps.target.outputs.branch }}
+          path: .local/consumer
+          ssh-key: ${{ secrets[steps.target.outputs.source_key_secret] }}
+          persist-credentials: false
+          fetch-depth: 0
+          submodules: false
+      - id: app
+        if: inputs.apply
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.CONSUMER_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CONSUMER_APP_PRIVATE_KEY }}
+          owner: ${{ steps.target.outputs.owner }}
+          permission-contents: write
+          permission-workflows: write
+          repositories: ${{ steps.target.outputs.name }}
+          permission-pull-requests: write
+      - run: python scripts/consumer_workflow.py update
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APPLY: ${{ inputs.apply }}
+          TARGET: ${{ toJSON(steps.target.outputs) }}
