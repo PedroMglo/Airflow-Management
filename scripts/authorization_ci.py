@@ -7,8 +7,8 @@ import argparse
 import base64
 import json
 import re
+import subprocess
 import time
-from urllib.parse import quote
 
 from authorization_batch import data_only, read_records
 from deployments import project_binding, validate_manifest
@@ -64,12 +64,13 @@ def pending_deployment_provenance(pr,files,repo,main,api):
         file=files[0]
         blob=api('GET',prefix+'/git/blobs/'+file['sha'])
         if json.loads(base64.b64decode(blob['content']))!=manifest:return False
-        latest=api('GET',prefix+'/commits?sha='+main+'&path='+quote(file['filename'],safe='')+'&per_page=1')
-        expected=latest[0]['sha'] if latest else 'initial'
+        # Use the same first-parent history rule as verify_promotion, not
+        # the REST commits list (which can include the proposal's side branch).
+        expected=subprocess.check_output(['git','log','--first-parent','-1','--format=%H',main,'--',file['filename']],text=True).strip() or 'initial'
         if previous!=expected:return False
         decision=approval(prefix,issue,digest)
         return bool(decision and decision['decision']=='approve')
-    except (ValueError,TypeError,KeyError,AttributeError,IndexError):
+    except (ValueError,TypeError,KeyError,AttributeError,IndexError,subprocess.CalledProcessError):
         return False
 
 
