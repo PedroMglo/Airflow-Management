@@ -346,3 +346,10 @@ Não reporta sucesso para runs falhados, cancelados, incompletos ou de outra ori
 nem substitui um run de PR existente. A branch testada não recebe `statuses:write`.
 Este reporte não aprova recursos, faz merge, fecha pedidos ou dispensa deployment.
 Ver as [regras oficiais de avaliação e reporte de checks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
+
+A inicialização Compose combinada preserva os comandos validados de cada grupo
+após os defaults comuns. Isso mantém diretórios privados em `0700` e os diretórios
+por ambiente, sem chown recursivo. O rollout DEV `49331660338` detetou drift antes
+de publicar a nova versão e restaurou a configuração anterior, com DAGs pausados.
+A correção foi [verificada em tmpfs isolado](evidence/PRIVATE-VOLUME-MULTI-WORKER.json);
+a publicação real corrigida permanece por verificar nessa evidência.
