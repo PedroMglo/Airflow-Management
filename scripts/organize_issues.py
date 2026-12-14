@@ -205,7 +205,7 @@ def status_for(issue,classification,dependencies):
     return 'In Progress'
 
 
-def verify_projection(observed,items,classification,lane,issue_classification):
+def verify_projection(observed,items,classification,lane,issue_classification,expected_statuses=None):
     by_content={v.get('content',{}).get('id'):v for v in observed if v.get('content')}
     states={}
     for n,c in classification.items():
@@ -215,7 +215,8 @@ def verify_projection(observed,items,classification,lane,issue_classification):
             continue
         if not item or item.get('isArchived'):raise RuntimeError('Missing active Project card #'+str(n))
         fields={v['field']['name']:v['name'] for v in item['fieldValues']['nodes'] if v.get('field')}
-        if not fields.get('Status'):raise RuntimeError('Missing Project status #'+str(n))
+        if not fields.get('Status') or (expected_statuses is not None and fields['Status']!=expected_statuses[n]):
+            raise RuntimeError('Project status mismatch #'+str(n))
         if lane=='operations':
             expected={'Consumer':c['project_id'],'Category':c['category'],'Environment':operations_environment(c,issue_classification)}
             if any(fields.get(k)!=v for k,v in expected.items()):raise RuntimeError('Project scope mismatch #'+str(n))
@@ -339,11 +340,13 @@ def reconcile(*,with_projects=True):
             all_classified={**classified,**pull_classified}
             all_items={**issues,**pulls}
             reconcile_item_membership(project,items,{all_items[n]['node_id']:c['lane']==lane for n,c in all_classified.items()},changes)
+            expected_statuses={}
             for number,classification in all_classified.items():
                 if classification['lane']!=lane:continue
                 blockers=[v['number'] for v in pages(f'repos/{repo}/issues/{number}/dependencies/blocked_by') if v['state']!='closed'] if number in issues else []
                 item=issues.get(number,pulls.get(number))
                 values={'Status':status_for(item,classification,blockers)}
+                expected_statuses[number]=values['Status']
                 if lane=='operations':values.update(Consumer=classification['project_id'],Category=classification['category'],
                                                     Environment=operations_environment(classification,classified))
                 else:values['Area']=classification['area']
@@ -352,7 +355,7 @@ def reconcile(*,with_projects=True):
             # mutation is not by itself proof that the projection converged.
             observed=project_items(project['id'])
             project_report.append({'lane':lane,'id':project['id'],'number':project['number'],'url':project['url'],
-                                   'managed_readback':verify_projection(observed,all_items,all_classified,lane,classified)})
+                                   'managed_readback':verify_projection(observed,all_items,all_classified,lane,classified,expected_statuses)})
     return {'status':'PASS','projects':project_report,'consumer_parents':parents,'issues':sorted(classified),'pull_requests':sorted(pulls),'changes':changes,'mutations':len(changes)}
 
 
