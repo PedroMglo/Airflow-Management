@@ -74,6 +74,7 @@ class IssueOrganizationTests(unittest.TestCase):
         self.assertEqual(status_for(resource|{'state':'closed'},classification,[]),'Closed without verification')
         self.assertEqual(status_for(resource|{'state':'closed','labels':[{'name':'request-lifecycle:superseded'}]},classification,[]),'Superseded')
         self.assertEqual(status_for(resource|{'state':'closed','labels':[{'name':'resource-state:verified'}]},classification,[]),'Done')
+        self.assertEqual(status_for(resource|{'state':'closed','state_reason':'not_planned','labels':[{'name':'resource-state:rejected'}]},classification,[]),'Rejected')
 
     def test_engineering_roots_are_not_nested_or_polluted_by_unassigned_work(self):
         classified={n:{'lane':'engineering'} for n in [1,2,70,73,999]}
