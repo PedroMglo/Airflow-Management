@@ -83,6 +83,7 @@
       "image_audit_matches": 31,
       "audit_date": "2026-12-14",
       "production_allowed": false,
+      "production_security_exception_sha256": "a54a88b6c48f84873da0c59eded8d67c51eeea719a76821ab74f26340bd2fab9",
       "validation": "docs/evidence/CASA-CANDIDATE-READINESS.json",
       "security_follow_up": "https://github.com/PedroMglo/Airflow-Management/issues/163"
     },
