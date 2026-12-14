@@ -298,13 +298,13 @@ def update(target, root, *, dry_run=False, include_harness=False):
     if (
         m["project_id"] != target["id"]
         or m["ownership"]["repository"] != target["repository"]
-        or m["environment"] != target["environment"]
+        or m["environment"] not in (None, target["environment"])
     ):
         raise ValueError("Unexpected consumer identity or environment")
     defaults = render(
         target["id"],
         target["repository"],
-        target["environment"],
+        m["environment"],
         m["components"],
         m.get("description"),
         include_harness=include_harness or harness_installed(root),
