@@ -1,0 +1,10 @@
+{
+  "branch": "air-dev",
+  "bundle_path": "airflow",
+  "commit_sha": "488f83cdb3053683a542543f4a261586bd062943",
+  "contract_version": 1,
+  "enabled": true,
+  "environment": "development",
+  "project_id": "conformance-tabular",
+  "repository": "PedroMglo/de-conformance-tabular"
+}
