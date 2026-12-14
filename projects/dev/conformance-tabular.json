@@ -3,7 +3,7 @@
   "bundle_path": "airflow",
   "commit_sha": "b0e4cbafb120000a8271e24de828bd151cbaca8a",
   "contract_version": 1,
-  "enabled": true,
+  "enabled": false,
   "environment": "development",
   "project_id": "conformance-tabular",
   "repository": "PedroMglo/de-conformance-tabular"
