@@ -145,7 +145,7 @@ def retire_unapproved_history(p):
 def pending_requests(project_id,issue_number=None,decision='approve'):
     repo=authority()['repository'];p=project(project_id);found={}
     for issue in pages(f'repos/{repo}/issues?state=all'):
-        if 'pull_request' in issue or not (issue.get('body') or '').startswith((MARKER,LEGACY_MARKER)):continue
+        if not managed_issue(issue) or not (issue.get('body') or '').startswith((MARKER,LEGACY_MARKER)):continue
         descriptor=normalized(marker_item(issue))
         if descriptor['project_id']!=project_id or descriptor.get('environment','conformance')!=p['environment']:continue
         # Historical exceptions are bound to their own runtime. Revalidating
@@ -229,6 +229,38 @@ def retain_revocations(entries,values):
     return entries
 
 
+def batch_identity(pr,repo,environment,project_id):
+    branch='resource-authorization/'+scope({'environment':environment})+project_id+'/pending'
+    return (pr['user']['login']=='github-actions[bot]' and pr['base']['ref']=='main'
+            and pr['base']['repo']['full_name']==repo
+            and (pr['head'].get('repo') or {}).get('full_name')==repo
+            and pr['head']['ref']==branch and batch_scope(pr.get('body'))==(environment,project_id))
+
+
+def closed_batch_parents(repo,base,branch,old,environment,project_id):
+    """Reuse a canonical branch after squash or verified redundant closure.
+
+    The new tree derives solely from current main and current requests, never
+    from the previous branch. Only a native closed, reviewed, data-only batch
+    at the exact old head can contribute a history parent.
+    """
+    prefix=f'repos/{repo}'
+    ancestor=gh('GET',prefix+'/compare/'+old+'...'+base)
+    if ancestor['merge_base_commit']['sha']==old:return [base]
+    candidates=[pr for pr in pages(prefix+'/pulls?state=closed&base=main')
+                if pr['head']['sha']==old and batch_identity(pr,repo,environment,project_id)]
+    if not candidates:raise ValueError('Unmerged orphan approval branch; refuse overwrite')
+    latest=max(candidates,key=lambda pr:pr['number'])
+    completed=latest.get('merged_at') or any(v['name']=='request-lifecycle:superseded' for v in latest.get('labels',[]))
+    if not completed:raise ValueError('Unresolved prior approval batch; refuse overwrite')
+    files=gh('GET',prefix+'/compare/'+base+'...'+old)['files']
+    if files:
+        records=read_records(repo,files,gh)
+        if not data_only(latest|{'state':'open'},files,records,repo):
+            raise ValueError('Previous branch contains untrusted changes')
+    return [old,base]
+
+
 def open_batch_pr(project_id,*,issue_number=None,dry_run=False,decision='approve'):
     repo=authority()['repository'];prefix=f'repos/{repo}';p=project(project_id)
     entries=pending_requests(project_id,issue_number,decision)
@@ -239,6 +271,7 @@ def open_batch_pr(project_id,*,issue_number=None,dry_run=False,decision='approve
     base=require_current_main(repo)
     previous=[]
     if pr:
+        if not batch_identity(pr,repo,p['environment'],project_id):raise ValueError('Untrusted approval batch identity')
         comparison=gh('GET',prefix+'/compare/'+base+'...'+pr['head']['sha'])
         files=comparison['files']
         if files:
@@ -251,6 +284,22 @@ def open_batch_pr(project_id,*,issue_number=None,dry_run=False,decision='approve
             for e in entries:
                 if e['issue']==issue_number:e['decision']=decision
     if not entries:
+        if pr and not dry_run and os.environ.get('GITHUB_ACTIONS')=='true':
+            # Never close a data-only batch merely because discovery returned no
+            # work. Require exact protected-main registry bytes (or empty diff).
+            root=Path(__file__).resolve().parents[1]
+            def integrated(value):
+                path=root/record_path(value)
+                return path.is_file() and not path.is_symlink() and json.loads(path.read_text())==value
+            all_integrated=all(integrated(v) for v in previous)
+            if all_integrated and require_current_main(repo)==base:
+                fresh=gh('GET',prefix+'/pulls/'+str(pr['number']))
+                if (fresh['state']=='open' and fresh['head']['sha']==pr['head']['sha']
+                    and fresh['body']==pr['body'] and batch_identity(fresh,repo,p['environment'],project_id)):
+                    gh('POST',prefix+f"/issues/{pr['number']}/labels",{'labels':['request-lifecycle:superseded']})
+                    gh('POST',prefix+f"/issues/{pr['number']}/comments",{'body':'Lote redundante: as decisões exatas já constam da main protegida ou não existe diff. Nenhuma nova autorização foi concedida.'})
+                    gh('PATCH',prefix+'/pulls/'+str(pr['number']),{'state':'closed'})
+                    return {'status':'SUPERSEDED_PR','number':pr['number'],'project_id':project_id}
         return {'status':'NO_PENDING_REQUESTS','project_id':project_id}
     records={record_path(e['item']):proposal(e['item'],e['issue'],p['environment'],e['decision']) for e in entries}
     body=batch_body(project_id,entries,p['environment'])
@@ -265,34 +314,42 @@ def open_batch_pr(project_id,*,issue_number=None,dry_run=False,decision='approve
         changes.append({'path':path,'mode':'100644','type':'blob','sha':blob})
     tree=gh('POST',prefix+'/git/trees',{'base_tree':base_tree,'tree':changes})['sha']
     parents=[base]
+    branch='resource-authorization/'+scope({'environment':p['environment']})+project_id+'/pending'
+    old_ref=None
     if pr:
         old=pr['head']['sha'];old_commit=gh('GET',prefix+'/git/commits/'+old)
         if old_commit['tree']['sha']==tree and comparison['merge_base_commit']['sha']==base:
             return {'status':'UNCHANGED_PR','number':pr['number'],'url':pr['html_url']}
         parents=[old] if comparison['merge_base_commit']['sha']==base else [old,base]
+    else:
+        refs=gh('GET',prefix+'/git/matching-refs/heads/'+branch)
+        refs=[r for r in refs if r['ref']=='refs/heads/'+branch]
+        if refs:
+            old_ref=refs[0]['object']['sha']
+            parents=closed_batch_parents(repo,base,branch,old_ref,p['environment'],project_id)
     # Verified App commit; fast-forward preserves the old review/history, no force push.
     commit=gh('POST',prefix+'/git/commits',{'message':'Reconciliar aprovações pendentes: '+project_id,'tree':tree,'parents':parents})
     if not commit.get('verification',{}).get('verified'):raise RuntimeError('Unverified App commit; no branch updated')
     if require_current_main(repo)!=base:raise RuntimeError('Main changed; retry without updating approval branch')
-    branch='resource-authorization/'+scope({'environment':p['environment']})+project_id+'/pending'
     if pr:
         if gh('GET',prefix+'/pulls/'+str(pr['number']))['head']['sha']!=old:raise RuntimeError('Approval head changed; retry')
         gh('PATCH',prefix+'/git/refs/heads/'+branch,{'sha':commit['sha'],'force':False})
         result=gh('PATCH',prefix+'/pulls/'+str(pr['number']),{'body':body,'title':'Aprovações pendentes — '+project_id})
     else:
-        refs=gh('GET',prefix+'/git/matching-refs/heads/'+branch)
-        refs=[r for r in refs if r['ref']=='refs/heads/'+branch]
-        if refs:
-            ancestor=gh('GET',prefix+'/compare/'+refs[0]['object']['sha']+'...'+base)
-            if ancestor['merge_base_commit']['sha']!=refs[0]['object']['sha']:
-                raise ValueError('Unmerged orphan approval branch; refuse overwrite')
+        if old_ref:
+            if gh('GET',prefix+'/git/ref/heads/'+branch)['object']['sha']!=old_ref:
+                raise RuntimeError('Approval branch changed; retry without updating')
             gh('PATCH',prefix+'/git/refs/heads/'+branch,{'sha':commit['sha'],'force':False})
         else:gh('POST',prefix+'/git/refs',{'ref':'refs/heads/'+branch,'sha':commit['sha']})
         result=gh('POST',prefix+'/pulls',{'title':'Aprovações pendentes — '+project_id,'body':body,'head':branch,'base':'main','maintainer_can_modify':False})
     gh('POST',prefix+'/actions/workflows/validate.yml/dispatches',{'ref':branch,'inputs':{'mode':'authorization','base_sha':base}})
     for entry in entries:
         if entry.get('state')=='closed':
-            gh('PATCH',prefix+f"/issues/{entry['issue']}",{'state':'open'})
+            path=prefix+f"/issues/{entry['issue']}"
+            fresh=gh('GET',path)
+            if any(v['name']=='request-lifecycle:superseded' for v in fresh.get('labels',[])):
+                gh('DELETE',path+'/labels/request-lifecycle:superseded')
+            gh('PATCH',path,{'state':'open'})
     migrated=[]
     for legacy in pulls:
         if not (legacy.get('body') or '').startswith('<!-- resource-authorization '):continue

@@ -9,7 +9,9 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 import yaml
@@ -41,9 +43,16 @@ def gh(method, endpoint, payload=None, *, token=None):
                           method=method, headers={'Authorization':'Bearer '+token,
                           'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',
                           'Content-Type':'application/json'})
-        with urlopen(request,timeout=30) as response:
-            raw=response.read()
-        return json.loads(raw) if raw else None
+        # A transient read failure must not be interpreted as missing authority.
+        # Retry only idempotent GETs, never a possibly completed mutation.
+        for attempt in range(3):
+            try:
+                with urlopen(request,timeout=30) as response:
+                    raw=response.read()
+                return json.loads(raw) if raw else None
+            except HTTPError as exc:
+                if method!='GET' or exc.code not in (502,503,504) or attempt==2:raise
+                time.sleep(2**attempt)
     command = ['gh', 'api', '--method', method, endpoint]
     if payload is not None:
         command += ['--input', '-']
@@ -400,6 +409,7 @@ def publish(p,commit):
     # Administrative exceptions originate only from published manager main.
     manager_commit=subprocess.check_output(['git','-C',str(ROOT),'rev-parse','origin/main'],text=True).strip()
     manager_paths=subprocess.check_output(['git','-C',str(ROOT),'ls-tree','-r','--name-only',manager_commit,'--','policies/security-exceptions/'],text=True).splitlines()
+    selected_runtime=None
     for path in manager_paths:
         if path.endswith('/.gitkeep'):continue
         value=load(manager_file(manager_commit,path).decode())
@@ -407,8 +417,9 @@ def publish(p,commit):
         if value['security_exception']['environment']!=p['environment']:continue
         # Keep older exceptions for the installed worker and rollback. Only the
         # selected immutable runtime participates in new request discovery.
-        manifest=load(git_file(p,p['commit'],'airflow/project.yml'))
-        if value['security_exception']['runtime_id']!=manifest['resources']['runtime']:continue
+        if selected_runtime is None:
+            selected_runtime=load(git_file(p,p['commit'],'airflow/project.yml'))['resources']['runtime']
+        if value['security_exception']['runtime_id']!=selected_runtime:continue
         value=fetch_request(p,manager_commit,path)
         item=envelope(p,manager_commit,path,value)
         found[(item['kind'],item['id'])]=item

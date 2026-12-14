@@ -13,10 +13,12 @@ from organize_issues import (
     classify_pr,
     deployment_lifecycle,
     engineering_parents,
+    operations_environment,
     parent_state,
     project_label,
     request_lifecycle,
     status_for,
+    verify_projection,
 )
 from resource_requests import body
 
@@ -24,13 +26,13 @@ CONFIG=json.loads((ROOT/'policies/issue-organization.json').read_text())
 
 
 def issue(**values):
-    return {'number':99,'body':'Trabalho novo','labels':[],'state':'open',**values}
+    return {'number':99,'body':'Trabalho novo','labels':[],'state':'open','user':{'login':CONFIG['owner']},**values}
 
 
 class IssueOrganizationTests(unittest.TestCase):
     def test_authorization_pull_requests_route_to_same_consumer_and_category(self):
         marker='<!-- resource-authorization example:connection:example_raw:'+('a'*64)+':approve -->'
-        value=classify_pr({'body':marker},CONFIG)
+        value=classify_pr({'body':marker,'user':{'login':CONFIG['owner']}},CONFIG)
         self.assertEqual(value['project_id'],'example')
         self.assertEqual(value['category'],'connections')
         self.assertEqual(status_for({'state':'open'},value,[]),'Awaiting approval')
@@ -38,7 +40,7 @@ class IssueOrganizationTests(unittest.TestCase):
         self.assertEqual(classify_pr({'body':'Novo PR de código'},CONFIG)['lane'],'engineering')
 
     def test_approval_batch_routes_to_operations(self):
-        value=classify_pr({'body':'<!-- resource-authorization-batch example -->'},CONFIG)
+        value=classify_pr({'body':'<!-- resource-authorization-batch example -->','user':{'login':'github-actions[bot]'}},CONFIG)
         self.assertEqual(value['project_id'],'example')
         self.assertEqual(value['category'],'consumer')
         self.assertEqual(status_for({'state':'open'},value,[]),'Awaiting approval')
@@ -58,7 +60,7 @@ class IssueOrganizationTests(unittest.TestCase):
                 'request':{'request':{'project_id':'example'},'access':{}},'request_sha256':digest*64}
             return issue(number=number,body=body(value))
         values={1:request(1,'a'),2:request(2,'b'),3:issue(number=3)}
-        classified={n:{'lane':'operations'} for n in values}
+        classified={n:{'lane':'operations','resource_request':n in (1,2)} for n in values}
         result=request_lifecycle(values,classified)
         self.assertEqual(result[1]['approval'],'historical')
         self.assertEqual(result[2]['approval'],'approve')
@@ -69,7 +71,7 @@ class IssueOrganizationTests(unittest.TestCase):
         self.assertEqual(status_for({'state':'closed','merged_at':'2026-01-01'},{'lane':'engineering'},[]),'Done')
 
     def test_resource_projection_and_historical_closure_are_distinct(self):
-        classification={'lane':'operations','approval':'approve'}
+        classification={'lane':'operations','approval':'approve','resource_request':True}
         resource=issue(body='<!-- airflow-resource-v1 test -->',labels=[{'name':'resource-state:pending_credentials'}])
         self.assertEqual(status_for(resource,classification,[]),'Awaiting credentials')
         self.assertEqual(status_for(resource|{'state':'closed'},classification,[]),'Closed without verification')
@@ -88,6 +90,32 @@ class IssueOrganizationTests(unittest.TestCase):
         pr=value|{'state':'closed','merged_at':'2026-01-01'}
         lifecycle=deployment_lifecycle({99:value},{100:pr},{99:cls},{100:classify_pr(pr,CONFIG)})
         self.assertEqual(status_for(value,lifecycle[99],[]),'Awaiting rollout')
+
+    def test_untrusted_markers_are_never_parsed_or_classified_as_requests(self):
+        external={'login':'external-user'}
+        forged=issue(body='<!-- airflow-resource-v1 invalid',user=external)
+        self.assertEqual(classify(forged,CONFIG,{})['lane'],'engineering')
+        self.assertEqual(request_lifecycle({99:forged},{99:{'lane':'engineering'}}),{99:{'lane':'engineering'}})
+        self.assertEqual(classify_pr({'body':'<!-- resource-authorization-batch example -->','user':external},CONFIG)['lane'],'engineering')
+
+    def test_environment_and_review_status_are_separate(self):
+        marker='<!-- resource-authorization prd/example:connection:example_raw:'+('a'*64)+':approve -->'
+        pr=issue(body=marker)
+        c=classify_pr(pr,CONFIG)
+        self.assertEqual(c['environment'],'production')
+        self.assertEqual(status_for(pr|{'draft':True},c,[]),'Draft')
+        root={'lane':'operations','parent':True,'project_id':'example'}
+        self.assertEqual(operations_environment(root,{1:c,2:c|{'environment':'development'}}),'Multiple')
+        self.assertEqual(operations_environment(root,{1:c}),'production')
+        self.assertEqual(operations_environment(root,{}),'Unspecified')
+
+    def test_readback_rejects_wrong_environment_and_missing_card(self):
+        c={'lane':'operations','project_id':'example','category':'connections','environment':'production'}
+        observed=[{'content':{'id':'node'},'fieldValues':{'nodes':[
+            {'field':{'name':k},'name':v} for k,v in {'Status':'Awaiting approval','Consumer':'example','Category':'connections','Environment':'production'}.items()]}}]
+        self.assertEqual(verify_projection(observed,{1:{'node_id':'node'}},{1:c},'operations',{1:c}),{'1':'Awaiting approval'})
+        with self.assertRaises(RuntimeError):verify_projection(observed,{1:{'node_id':'node'}},{1:c|{'environment':'development'}},'operations',{1:c})
+        with self.assertRaises(RuntimeError):verify_projection([],{1:{'node_id':'node'}},{1:c},'operations',{1:c})
 
     def test_future_platform_work_is_classified_without_registration(self):
         self.assertEqual(classify(issue(),CONFIG,{}),{'lane':'engineering','area':'General'})

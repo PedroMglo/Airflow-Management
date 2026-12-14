@@ -50,7 +50,14 @@
       "access": "access",
       "security_exception": "security",
       "deployment": "deployments"
-    }
+    },
+    "environments": [
+      "conformance",
+      "development",
+      "production",
+      "Multiple",
+      "Unspecified"
+    ]
   },
   "statuses": [
     "Todo",
@@ -71,6 +78,8 @@
     "Revoked",
     "Cancelled",
     "Closed without verification",
-    "Ready"
+    "Ready",
+    "Awaiting review",
+    "Draft"
   ]
 }

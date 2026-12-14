@@ -167,6 +167,143 @@ def request_body(manifest, previous, failures):
     return marker, digest, body
 
 
+def decode_deployment_request(issue):
+    """Read the exact immutable bot request; never accept arbitrary issue JSON."""
+    if (issue.get("user") or {}).get("login") != BOT:
+        raise ValueError("Untrusted deployment request")
+    body = issue.get("body") or ""
+    match = re.match(r"^<!-- platform-deployment ([a-z][a-z0-9-]{2,47}) (development|production) ([0-9a-f]{64}) -->", body)
+    previous = re.search(r"\nVersão administrativa anterior `(initial|[0-9a-f]{40})`\n", body)
+    if not match or not previous:
+        raise ValueError("Invalid deployment request identity")
+    manifest = json.loads(body.split("```json\n", 1)[1].split("\n```", 1)[0])
+    from deployments import validate_manifest
+    validate_manifest(manifest)
+    marker, digest, expected = request_body(manifest, previous[1], [])
+    if (manifest["project_id"], manifest["environment"], digest) != match.groups() or body != expected:
+        raise ValueError("Deployment request differs from the validated immutable proposal")
+    return manifest, previous[1], marker, digest
+
+
+def mark_superseded(repo, issue, successor, reason):
+    """Native issue bookkeeping only, preserving immutable body and approval history."""
+    prefix = f"repos/{repo}/issues/{issue['number']}"
+    fresh = gh("GET", prefix)
+    if fresh["state"] != "open" or fresh.get("body") != issue.get("body"):
+        return False
+    label = "request-lifecycle:superseded"
+    gh("POST", prefix + "/labels", {"labels": [label]})
+    gh("POST", prefix + "/comments", {"body":
+        f"Pedido de deployment substituído por #{successor}. {reason} "
+        "Não revoga aprovações, não altera manifestos nem declara esta versão aplicada."})
+    gh("PATCH", prefix, {"state": "closed", "state_reason": "not_planned"})
+    return True
+
+
+def retire_unapproved_deployments(repo, target, manifest, current_issue):
+    """Retire only older never-approved requests on normal forward discovery."""
+    if target.get("revision") or os.environ.get("GITHUB_EVENT_NAME") == "issue_comment":
+        return []
+    prefix = f"repos/{repo}"
+    base = require_current_main(repo)
+    checkout = {"repository_slug": target["repository"]}
+    head = source(checkout, ["rev-parse", "origin/" + target["branch"]]).strip()
+    if head != manifest["commit_sha"]:
+        return []
+    pulls = list(pages(prefix + "/pulls?state=all&base=main"))
+    closed = []
+    for issue in pages(prefix + "/issues?state=open&creator=github-actions%5Bbot%5D"):
+        if "pull_request" in issue or issue["number"] == current_issue:
+            continue
+        try:
+            old, _, marker, digest = decode_deployment_request(issue)
+        except (ValueError, KeyError, IndexError, TypeError):
+            continue
+        if any(old[k] != manifest[k] for k in ("project_id", "environment", "repository", "branch")):
+            continue
+        if old["commit_sha"] == head or not old["enabled"]:
+            continue
+        # A previous promotion, even a closed PR, stays outside this path.
+        if any((pr.get("body") or "").startswith(marker) for pr in pulls):
+            continue
+        if approval(prefix, issue, digest) is not None:
+            continue
+        try:
+            source(checkout, ["merge-base", "--is-ancestor", old["commit_sha"], head])
+        except (ValueError, OSError, subprocess.SubprocessError):
+            continue
+        if require_current_main(repo) != base:
+            raise RuntimeError("Administrative snapshot changed during deployment reconciliation")
+        if approval(prefix, issue, digest) is not None:
+            continue
+        if any((pr.get("body") or "").startswith(marker) for pr in pages(prefix + "/pulls?state=all&base=main")):
+            continue
+        if mark_superseded(repo, issue, current_issue, "Nova revisão validada na mesma branch; não havia decisão administrativa nem PR."):
+            closed.append(issue["number"])
+    return closed
+
+
+def retire_applied_predecessors(repo, manifest, current_issue):
+    """Only invoked after a native PASS receipt for the selected manifest.
+
+    Historical merged promotions can never become current by replaying the old
+    issue; rollback uses a new request bound to the new administrative parent.
+    """
+    prefix = f"repos/{repo}"
+    folder = TARGETS[manifest["environment"]][1]
+    path = f"projects/{folder}/{manifest['project_id']}.json"
+    command = ["git", "-C", str(ROOT)]
+    base = require_current_main(repo)
+    history = subprocess.check_output(
+        command + ["log", "--first-parent", "--format=%H", base, "--", path], text=True
+    ).splitlines()
+    if not history or json.loads(subprocess.check_output(
+        command + ["show", base + ":" + path], text=True
+    )) != manifest:
+        return []
+    if verify_promotion(manifest) != current_issue:
+        raise ValueError("Verified deployment receipt differs from current administrative promotion")
+    older = set(history[1:])
+    if not older:
+        return []
+    candidates = {}
+    for pr in pages(prefix + "/pulls?state=closed&base=main"):
+        if pr.get("merged_at") and pr.get("merge_commit_sha") in older:
+            match = re.match(r"^<!-- platform-deployment [^\n]+ -->\n\nRefs #([1-9][0-9]*) ", pr.get("body") or "")
+            if match:
+                candidates[int(match[1])] = pr
+    closed = []
+    for number, brief in candidates.items():
+        if number == current_issue:
+            continue
+        issue = gh("GET", f"{prefix}/issues/{number}")
+        if issue.get("state") != "open":
+            continue
+        try:
+            old, previous, marker, _ = decode_deployment_request(issue)
+        except (ValueError, KeyError, IndexError, TypeError):
+            continue
+        if any(old[k] != manifest[k] for k in ("project_id", "environment", "repository", "branch")):
+            continue
+        pr = gh("GET", f"{prefix}/pulls/{brief['number']}")
+        merge = pr.get("merge_commit_sha")
+        if (merge not in older or not pr.get("merged") or pr["user"]["login"] != BOT
+            or pr["base"]["ref"] != "main" or (pr["head"].get("repo") or {}).get("full_name") != repo
+            or pr.get("changed_files") != 1 or (pr.get("merged_by") or {}).get("login") not in authority()["administrators"]
+            or not (pr.get("body") or "").startswith(marker + f"\n\nRefs #{number} ")):
+            continue
+        index = history.index(merge)
+        if previous != (history[index + 1] if index + 1 < len(history) else "initial"):
+            continue
+        if json.loads(subprocess.check_output(command + ["show", merge + ":" + path], text=True)) != old:
+            continue
+        if require_current_main(repo) != base:
+            raise RuntimeError("Administrative snapshot changed during deployment publication")
+        if mark_superseded(repo, issue, current_issue, "O manifesto sucessor foi aplicado e passou a verificação nativa; o manifesto anterior permanece no histórico Git."):
+            closed.append(number)
+    return closed
+
+
 def approval(prefix, issue, digest):
     number = issue["number"]
     comments = list(pages(f"{prefix}/issues/{number}/comments"))
@@ -258,6 +395,13 @@ def reconcile_request(repo, target, manifest, previous, failures):
         )
     issue = matches[0]
     number = issue["number"]
+    if (not failures and issue["state"] == "closed"
+        and any(v["name"] == "request-lifecycle:superseded" for v in issue.get("labels", []))
+        and os.environ.get("GITHUB_EVENT_NAME") != "issue_comment"):
+        # A reverted source head can become current again. Restore the original
+        # immutable request rather than creating duplicate approval identities.
+        gh("DELETE", prefix + f"/issues/{number}/labels/request-lifecycle:superseded")
+        issue = gh("PATCH", prefix + f"/issues/{number}", {"state": "open"})
     if failures or issue["state"] != "open":
         return {"status": "BLOCKED", "issue": number}
     decision = approval(prefix, issue, digest)
@@ -365,6 +509,11 @@ def process(target):
     )
     summary(matrix)
     result = reconcile_request(repo, target, manifest, previous, failures)
+    if not failures and result.get("issue") and result["status"] in {"REQUESTED", "NOT_APPROVED"}:
+        retired = retire_unapproved_deployments(repo, target, manifest, result["issue"])
+        if retired:
+            result["historical_deployments_closed"] = retired
+            gh("POST", f"repos/{repo}/dispatches", {"event_type": "issue-organization"})
     if result.get("issue") and result["status"] in {
         "REQUESTED",
         "INVALID",

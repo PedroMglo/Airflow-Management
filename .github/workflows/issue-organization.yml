@@ -25,7 +25,14 @@ jobs:
   organize:
     # CI completion also covers PRs whose pull_request_target delivery fails.
     # Only protected-main administrative code runs; no PR checkout or execution.
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'issue_comment' ||
+       startsWith(github.event.comment.body, '/approve') || startsWith(github.event.comment.body, '/reject')) &&
+      (github.event_name != 'workflow_run' ||
+       (github.event.workflow_run.conclusion != 'cancelled' &&
+        (github.event.workflow_run.event == 'pull_request' ||
+         (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main'))))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

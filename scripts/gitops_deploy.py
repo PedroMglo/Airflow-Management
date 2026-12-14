@@ -655,7 +655,7 @@ def finish_publication(current, receipt, plan):
     """Retry reporting separately from the already committed release."""
     if not receipt.get('publication_pending'):
         return
-    from deployment_requests import publish_report
+    from deployment_requests import publish_report, retire_applied_predecessors
     repo=authority()['repository']
     checks=receipt['deployment_checks']
     requests=plan.get('requests',{})
@@ -675,6 +675,7 @@ def finish_publication(current, receipt, plan):
         publish_report(repo,issue,matrix)
         if gh('GET',path)['state']!='closed':
             gh('PATCH',path,{'state':'closed','state_reason':'completed'})
+        retire_applied_predecessors(repo,requests[name]['manifest'],issue)
     gh('POST',f"repos/{repo}/actions/workflows/issue-organization.yml/dispatches",{'ref':'main'})
     completed=receipt.copy()
     del completed['publication_pending']
