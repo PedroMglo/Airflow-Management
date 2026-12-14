@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 import re
+import time
 from pathlib import Path
 
 from approval_registry import record_path
@@ -226,6 +227,17 @@ def verify_projection(observed,items,classification,lane,issue_classification,ex
     return states
 
 
+def await_projection(project_id,items,classification,lane,issue_classification,expected_statuses):
+    """Retry readback only: GitHub's Project index can lag successful mutations."""
+    for attempt in range(5):
+        observed=project_items(project_id)
+        try:
+            return verify_projection(observed,items,classification,lane,issue_classification,expected_statuses)
+        except RuntimeError:
+            if attempt==4:raise
+            time.sleep(2**attempt)
+
+
 def reconcile(*,with_projects=True):
     config=json.loads(CONFIG.read_text());repo=config['repository'];changes=[]
     manifests={v['project_id']:v for env in ('dev','prd') for v in load_manifests(target_environment=env)}
@@ -354,9 +366,9 @@ def reconcile(*,with_projects=True):
                 set_issue_fields(project,item,values,items,changes)
             # Native readback: verify each managed item after writes. A successful
             # mutation is not by itself proof that the projection converged.
-            observed=project_items(project['id'])
+            readback=await_projection(project['id'],all_items,all_classified,lane,classified,expected_statuses)
             project_report.append({'lane':lane,'id':project['id'],'number':project['number'],'url':project['url'],
-                                   'managed_readback':verify_projection(observed,all_items,all_classified,lane,classified,expected_statuses)})
+                                   'managed_readback':readback})
     return {'status':'PASS','projects':project_report,'consumer_parents':parents,'issues':sorted(classified),'pull_requests':sorted(pulls),'changes':changes,'mutations':len(changes)}
 
 
