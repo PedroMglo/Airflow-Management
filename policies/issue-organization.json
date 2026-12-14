@@ -35,6 +35,10 @@
         78,
         104
       ]
+    },
+    "milestone_roots": {
+      "1": 1,
+      "2": 70
     }
   },
   "operations": {
