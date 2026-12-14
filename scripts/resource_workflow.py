@@ -54,17 +54,18 @@ def comment_dispatch(event):
 
 
 def process(project_id,issue_number=None,decision='approve'):
-    from open_authorization_pr import open_pr
+    from open_authorization_pr import open_batch_pr
     if issue_number:
         issue=gh('GET',f"repos/{authority()['repository']}/issues/{issue_number}")
         if marker_item(issue)['project_id']!=project_id:raise ValueError('Wrong project for resource PR')
-        items=[{'issue':issue_number}]
     else:
         p=project(project_id)
-        items=publish(p,p['commit'])
-    result=[open_pr(item['issue'],decision=decision) for item in items]
-    gh('POST',f"repos/{authority()['repository']}/dispatches",{'event_type':'issue-organization'})
+        publish(p,p['commit'])
+    result=open_batch_pr(project_id,issue_number=issue_number,decision=decision)
+    if result['status'] in ['OPENED_PR','UPDATED_PR']:
+        gh('POST',f"repos/{authority()['repository']}/dispatches",{'event_type':'issue-organization'})
     return result
+
 
 
 if __name__=='__main__':
@@ -75,7 +76,7 @@ if __name__=='__main__':
         result=plan(args.issue)
         output('matrix',json.dumps(result,separators=(',',':')))
     elif args.action=='source':
-        # Authorization PRs contain one immutable record per resource/project.
+        # Authorization batches contain immutable records for a single project.
         paths=[p for p in (ROOT/'policies/approvals').rglob('*.json') if p.is_file()]
         changed=subprocess.check_output(['git','-C',str(ROOT),'diff','--name-only',os.environ['BASE'],os.environ['HEAD']],text=True).splitlines()
         selected=[p for p in paths if str(p.relative_to(ROOT)) in changed]

@@ -33,6 +33,12 @@ class IssueOrganizationTests(unittest.TestCase):
         self.assertEqual(status_for({'state':'closed'},value,[]),'Done')
         self.assertEqual(classify_pr({'body':'Novo PR de código'},CONFIG)['lane'],'engineering')
 
+    def test_approval_batch_routes_to_operations(self):
+        value=classify_pr({'body':'<!-- resource-authorization-batch example -->'},CONFIG)
+        self.assertEqual(value['project_id'],'example')
+        self.assertEqual(value['category'],'consumer')
+        self.assertEqual(status_for({'state':'open'},value,[]),'Awaiting approval')
+
     def test_future_platform_work_is_classified_without_registration(self):
         self.assertEqual(classify(issue(),CONFIG,{}),{'lane':'engineering','area':'General'})
 

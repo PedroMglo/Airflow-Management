@@ -10,7 +10,7 @@ from authorization_ci import eligible
 
 
 class AuthorizationCITests(unittest.TestCase):
-    @patch('authorization_ci.validate_record',return_value=[])
+    @patch('validation.approval.validate_record',return_value=[])
     def test_only_own_bot_data_only_pr_is_eligible(self,validate):
         repo='owner/manager'
         value={'project_id':'example','kind':'connection','id':'example_postgres',

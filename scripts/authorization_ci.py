@@ -3,26 +3,15 @@
 Approving a workflow run is not approving its resource or merging its PR.
 Only reviewed-main code runs here; consumer code is never downloaded/executed.
 """
-import base64
 import json
 
+from authorization_batch import data_only, read_records
 from resource_requests import authority, gh, pages
-
-from validation.approval import validate_record
 
 
 def eligible(pr,files,value,repo):
-    if (pr['state']!='open' or pr['user']['login']!='github-actions[bot]'
-        or pr['base']['ref']!='main' or pr['base']['repo']['full_name']!=repo
-        or pr['head']['repo']['full_name']!=repo
-        or not pr['head']['ref'].startswith('resource-authorization/')):
-        return False
-    if len(files)!=1 or files[0]['status'] not in ['added','modified']:
-        return False
-    if validate_record(value,files[0]['filename']):return False
-    marker='<!-- resource-authorization '+':'.join(value[k] for k in
-        ['project_id','kind','id','request_sha256','decision'])+' -->'
-    return (pr.get('body') or '').startswith(marker)
+    # Keep the legacy single-record interface for existing callers.
+    return data_only(pr,files,[value],repo)
 
 
 def reconcile():
@@ -37,13 +26,9 @@ def reconcile():
         # Compare immutable Git objects, never a mutable PR files response.
         comparison=gh('GET',prefix+'/compare/'+main+'...'+head)
         files=comparison['files']
-        if (len(files)!=1 or files[0]['status'] not in ['added','modified']
-            or not files[0]['filename'].startswith('policies/approvals/') or files[0].get('changes',0)>100):
-            continue
-        blob=gh('GET',prefix+'/git/blobs/'+files[0]['sha'])
-        if blob['size']>32768:continue
-        value=json.loads(base64.b64decode(blob['content']))
-        if not eligible(pr,files,value,repo):continue
+        try:values=read_records(repo,files,gh)
+        except (ValueError,KeyError):continue
+        if not data_only(pr,files,values,repo):continue
         if comparison['merge_base_commit']['sha']!=main:
             gh('PUT',prefix+f"/pulls/{pr['number']}/update-branch",{'expected_head_sha':head})
             results.append({'pull_request':pr['number'],'status':'BRANCH_UPDATE_REQUESTED'})
@@ -53,7 +38,7 @@ def reconcile():
             if (run['head_sha']==head and run['conclusion']=='action_required'
                 and run['actor']['login']=='github-actions[bot]'
                 and run['path']=='.github/workflows/validate.yml'):
-                # The sole diff is a bounded, schema-checked JSON record. The
+                # The diff contains bounded, schema-checked JSON records. The
                 # immutable workflow/code is inherited from protected main.
                 gh('POST',prefix+f"/actions/runs/{run['id']}/approve")
                 results.append({'pull_request':pr['number'],'run_id':run['id'],'status':'DATA_ONLY_CI_APPROVED'})
