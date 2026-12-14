@@ -30,7 +30,11 @@ O repositório só tem o proprietário como colaborador administrativo. A polít
 nativa exige aprovação para Actions de todos os contribuidores externos. Não
 aprovar workflows não confiáveis para o runner administrativo. O job que aprova
 CI de PRs do bot só admite alterações data-only limitadas, verificadas contra a
-main protegida. Os jobs locais de deployment/reconciliação usam exclusivamente a
+main protegida. A manutenção inclui os registos de autorização e os manifestos
+de deployment: um único JSON de oito campos, origem e ambiente registados,
+branch e marcador do pedido coerentes. Atualizar a branch ou admitir o CI não
+aprova o pedido, não faz merge e não concede recursos. Os jobs locais de
+deployment/reconciliação usam exclusivamente a
 main revista e rejeitam snapshots desatualizados ou sem o CI nativo correspondente.
 
 Este é um modelo de autores administrativos e de DAGs de confiança. Labels de
