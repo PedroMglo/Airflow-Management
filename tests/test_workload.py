@@ -105,6 +105,32 @@ class WorkloadTests(unittest.TestCase):
         self.assertIn('mkdir -p /opt/airflow/project-state/alpha/development',command)
         self.assertNotIn('chown -R',command)
 
+    def test_https_proxy_network_is_scoped_to_its_worker_and_environment(self):
+        self.policy['project_profiles'] = {pid: pid for pid in ('alpha', 'beta')}
+        self.policy['execution_profiles'] = {
+            pid: {'service': 'worker-' + pid, 'queue': pid, 'scope': 'project', 'trusted_projects': [pid],
+                  'max_cpu': 1, 'max_memory_mb': 512, 'max_concurrent_tasks': 1}
+            for pid in ('alpha', 'beta')
+        }
+        route = {'worker_network': 'airflow-management_alpha-https-proxy'}
+        self.alpha['resource_envelopes'].append({
+            'project_id': 'alpha', 'environment': 'development', 'kind': 'access',
+            'request': {'access': {'type': 'network'}}, 'bindings': {'https_proxy': route},
+        })
+        model = overlay([self.alpha, self.beta], self.policy)
+        self.assertEqual(model['networks'], {'alpha-https-proxy': {
+            'name': 'airflow-management_alpha-https-proxy', 'external': True,
+        }})
+        self.assertEqual(model['services']['worker-alpha']['networks'], ['alpha-https-proxy'])
+        self.assertNotIn('networks', model['services']['worker-beta'])
+        route['worker_network'] = 'airflow-management-production_alpha-https-proxy'
+        with self.assertRaisesRegex(ValueError, 'another project or environment'):
+            overlay([self.alpha, self.beta], self.policy)
+        route['worker_network'] = 'airflow-management_alpha-https-proxy'
+        self.policy['execution_profiles']['alpha']['scope'] = 'shared'
+        with self.assertRaisesRegex(ValueError, 'dedicated project worker'):
+            overlay([self.alpha, self.beta], self.policy)
+
     def test_cross_project_paths_and_scope_are_rejected(self):
         for label in (
             "scope",
