@@ -76,6 +76,8 @@ def requirements(environment, components):
     for key, component in [("PRE-08", "dlt"), ("PRE-09", "dbt")]:
         if components is not None and component not in components:
             profile[key] = ()
+    if environment == "development" and profile["PRE-08"]:
+        profile["PRE-08"] = ("dlt_config",)
     if environment == "production":
         profile["PRE-10"] += ("integration", "regression", "quality")
         if profile["PRE-09"]:
