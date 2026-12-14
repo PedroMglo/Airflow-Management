@@ -69,7 +69,15 @@ def plan():
     revision = os.environ.get("COMMIT_SHA", "")
     selected = os.environ.get("PROJECT_ID", "")
     environment = os.environ.get("TARGET_ENVIRONMENT", "")
-    if os.environ.get("GITHUB_EVENT_NAME") == "issue_comment":
+    event_name = os.environ.get("GITHUB_EVENT_NAME")
+    reactivation = os.environ.get("REACTIVATE_PROJECT") == "true"
+    if reactivation and (
+        event_name != "workflow_dispatch" or not all((selected, environment, revision))
+    ):
+        raise ValueError(
+            "Reactivation requires a manual request with project, environment and full SHA"
+        )
+    if event_name == "issue_comment":
         event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
         issue = event["issue"]
         if "pull_request" in issue or issue["user"]["login"] != BOT:
@@ -93,9 +101,11 @@ def plan():
     if revision:
         if len(entries) != 1 or not re.fullmatch("[0-9a-f]{40}", revision):
             raise ValueError(
-                "A rollback requires one registration and an immutable SHA"
+                "A pinned request requires one registration and an immutable SHA"
             )
         entries[0]["revision"] = revision
+    if reactivation:
+        entries[0]["reactivate"] = True
     return entries
 
 
@@ -430,6 +440,26 @@ def reconcile_request(repo, target, manifest, previous, failures):
     )
 
 
+def can_request_reactivation(repo, target, manifest, current, previous):
+    if current | {"enabled": True} != manifest or not previous or previous == "initial":
+        return False
+    event_name = os.environ.get("GITHUB_EVENT_NAME")
+    if event_name == "workflow_dispatch" and target.get("reactivate"):
+        actor = os.environ.get("GITHUB_ACTOR")
+        return actor in authority()["administrators"] and (
+            gh("GET", f"repos/{repo}/collaborators/{actor}/permission")["permission"] == "admin"
+        )
+    if event_name == "issue_comment":
+        event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+        try:
+            requested, reviewed, _, _ = decode_deployment_request(event["issue"])
+        except (ValueError, KeyError, TypeError, IndexError):
+            return False
+        # A request issued before the disabling merge cannot enable it again.
+        return requested == manifest and reviewed == previous
+    return False
+
+
 def process(target):
     repo = authority()["repository"]
     if (
@@ -461,10 +491,16 @@ def process(target):
     if (ROOT / "projects" / (target["id"] + ".json")).exists():
         return {"status": "LEGACY_MIGRATION_REQUIRED"}
     path = ROOT / target["path"]
-    if path.exists():
-        current = json.loads(path.read_text())
-        if not current["enabled"] or current == manifest:
-            return {"status": "DISABLED" if not current["enabled"] else "UNCHANGED"}
+    current = json.loads(path.read_text()) if path.exists() else None
+    disabled = current is not None and not current["enabled"]
+    if target.get("reactivate") and not disabled:
+        raise ValueError("Reactivation requires a disabled manifest")
+    if current == manifest:
+        return {"status": "UNCHANGED"}
+    if disabled and not (
+        target.get("reactivate") or os.environ.get("GITHUB_EVENT_NAME") == "issue_comment"
+    ):
+        return {"status": "DISABLED"}
     previous = (
         subprocess.check_output(
             [
@@ -483,6 +519,10 @@ def process(target):
         ).strip()
         or "initial"
     )
+    if disabled and not can_request_reactivation(repo, target, manifest, current, previous):
+        if target.get("reactivate"):
+            raise ValueError("Reactivation requires an administrator and the exact disabled manifest")
+        return {"status": "DISABLED"}
     evidence = {}
     try:
         failures = validate_candidate(target, checkout, manifest, evidence)
