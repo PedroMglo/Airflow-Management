@@ -165,3 +165,9 @@ ou `data-platform-production`), igual no scheduler, processor e respetivos worke
 incluindo quando o catálogo DEV contém a referência legada de conformidade.
 O histórico `data-platform-conformance` é preservado. Identidades físicas dos
 mesmos datasets PostgreSQL continuam canónicas; não são renomeadas por este passo.
+
+A pós-verificação não repete o provisionamento que acabou de passar no staging:
+lê o estado efetivo e a identidade do worker. Só reaprovisiona se o worker ou a
+concessão tiverem mudado. Remover um manifesto ativo é rejeitado; desativação
+exige manifesto permanente com `enabled: false` e drain. Workers retirados são
+parados apenas após verificar dependências; os volumes e recursos permanecem.
