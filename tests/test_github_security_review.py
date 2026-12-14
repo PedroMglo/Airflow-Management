@@ -1,0 +1,74 @@
+"""Security audit is read-only and refuses to certify unavailable evidence."""
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from urllib.error import HTTPError
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import github_security_review as review
+
+
+class SecurityReviewTests(unittest.TestCase):
+    def setUp(self):
+        self.policy = json.loads((ROOT / "policies/github-security.json").read_text())
+        self.config = {"repository": "owner/manager", "administrators": ["owner"]}
+        self.responses = {
+            "branches/main": {"protected": True},
+            "branches/main/protection": {
+                "required_status_checks": self.policy["required_status_checks"],
+                "required_pull_request_reviews": self.policy["required_pull_request_reviews"],
+                "enforce_admins": {"enabled": True},
+                "allow_force_pushes": {"enabled": False},
+                "allow_deletions": {"enabled": False},
+            },
+            "branches/main/protection/required_signatures": {"enabled": True},
+            "actions/permissions": self.policy["actions_permissions"],
+            "actions/permissions/fork-pr-contributor-approval": {
+                "approval_policy": self.policy["fork_pr_approval_policy"]},
+            "actions/permissions/workflow": self.policy["workflow_permissions"].copy(),
+            "collaborators": [{"login": "owner", "permissions": {
+                "admin": True, "push": True, "maintain": True}}],
+            "environments": {"environments": [{"name": name, "deployment_branch_policy": {
+                "protected_branches": True, "custom_branch_policies": False}}
+                for name in self.policy["administrative_environments"]]},
+        }
+
+    def api(self, method, endpoint):
+        self.assertEqual(method, "GET")
+        key = endpoint.removeprefix("repos/owner/manager/").split("?")[0]
+        if key not in self.responses:
+            raise HTTPError(endpoint, 403, "private fixture", None, None)
+        return self.responses[key]
+
+    def test_exact_native_controls_and_independent_identity_remain_distinct(self):
+        result = review.audit(self.policy, self.config, self.api)
+        self.assertEqual(set(result), set(review.CHECKS))
+        self.assertEqual({k for k, v in result.items() if v != review.PASS}, {"GH-13"})
+        self.responses["actions/permissions/workflow"]["can_approve_pull_request_reviews"] = True
+        self.responses["branches/main/protection"]["allow_force_pushes"]["enabled"] = True
+        self.responses["collaborators"].append({"login": "private outsider", "permissions": {
+            "admin": False, "push": True, "maintain": False}})
+        result = review.audit(self.policy, self.config, self.api)
+        self.assertEqual({k for k, v in result.items() if v == review.FAIL}, {"GH-06", "GH-10", "GH-11"})
+
+    def test_forbidden_api_is_unknown_never_pass_and_reports_no_private_names(self):
+        del self.responses["branches/main/protection"]
+        del self.responses["environments"]
+        with tempfile.TemporaryDirectory() as tmp, patch.object(review, "authority", return_value=self.config):
+            summary = Path(tmp) / "summary"
+            result = review.security_review(summary, api=self.api)
+            self.assertEqual(result["GH-01"], review.PASS)
+            self.assertEqual(result["GH-02"], review.UNKNOWN)
+            self.assertEqual(result["GH-12"], review.UNKNOWN)
+            self.assertNotIn("private fixture", summary.read_text())
+            self.assertNotIn("owner/manager", summary.read_text())
+
+    def test_missing_fields_and_truncated_inventory_never_certify(self):
+        self.responses["actions/permissions"] = {"enabled": True}
+        result = review.audit(self.policy, self.config, self.api)
+        self.assertEqual(result["GH-08"], review.UNKNOWN)
+        self.assertIsNone(review.paginated(lambda *_: [{}] * 100, "test"))
