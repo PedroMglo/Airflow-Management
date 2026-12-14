@@ -11,6 +11,8 @@ from organize_issues import (
     PARENT_MARKER,
     classify,
     classify_pr,
+    deployment_lifecycle,
+    engineering_parents,
     parent_state,
     project_label,
     request_lifecycle,
@@ -43,9 +45,9 @@ class IssueOrganizationTests(unittest.TestCase):
 
     def test_approval_is_distinct_from_provisioning_and_historical_review(self):
         current={'lane':'operations','request':True,'parent':False}
-        self.assertEqual(status_for(issue(),current|{'approval':'approve'},[]),'In Progress')
-        self.assertEqual(status_for(issue(),current|{'approval':'reject'},[]),'Blocked')
-        self.assertEqual(status_for(issue(),current|{'approval':'historical'},[]),'Blocked')
+        self.assertEqual(status_for(issue(),current|{'approval':'approve'},[]),'Awaiting provisioning')
+        self.assertEqual(status_for(issue(),current|{'approval':'reject'},[]),'Rejected')
+        self.assertEqual(status_for(issue(),current|{'approval':'historical'},[]),'Historical review')
         self.assertEqual(status_for(issue(state='closed'),current|{'approval':'approve'},[]),'Done')
         self.assertEqual(status_for(issue(),current,[]),'Awaiting approval')
 
@@ -61,6 +63,31 @@ class IssueOrganizationTests(unittest.TestCase):
         self.assertEqual(result[1]['approval'],'historical')
         self.assertEqual(result[2]['approval'],'approve')
         self.assertNotIn('approval',result[3])
+
+    def test_pr_closed_without_merge_is_not_done(self):
+        self.assertEqual(status_for({'state':'closed','merged_at':None},{'lane':'engineering'},[]),'Cancelled')
+        self.assertEqual(status_for({'state':'closed','merged_at':'2026-01-01'},{'lane':'engineering'},[]),'Done')
+
+    def test_resource_projection_and_historical_closure_are_distinct(self):
+        classification={'lane':'operations','approval':'approve'}
+        resource=issue(body='<!-- airflow-resource-v1 test -->',labels=[{'name':'resource-state:pending_credentials'}])
+        self.assertEqual(status_for(resource,classification,[]),'Awaiting credentials')
+        self.assertEqual(status_for(resource|{'state':'closed'},classification,[]),'Closed without verification')
+        self.assertEqual(status_for(resource|{'state':'closed','labels':[{'name':'request-lifecycle:superseded'}]},classification,[]),'Superseded')
+        self.assertEqual(status_for(resource|{'state':'closed','labels':[{'name':'resource-state:verified'}]},classification,[]),'Done')
+        self.assertEqual(status_for(resource|{'state':'closed','state_reason':'not_planned','labels':[{'name':'resource-state:rejected'}]},classification,[]),'Rejected')
+
+    def test_engineering_roots_are_not_nested_or_polluted_by_unassigned_work(self):
+        classified={n:{'lane':'engineering'} for n in [1,2,70,73,999]}
+        self.assertEqual(engineering_parents(classified,CONFIG),{2:1,73:70})
+
+    def test_deployment_approval_merge_is_not_a_completed_rollout(self):
+        value=issue(body='<!-- platform-deployment example development '+('a'*64)+' -->',
+                    user={'login':'github-actions[bot]'})
+        cls=classify(value,CONFIG,{})
+        pr=value|{'state':'closed','merged_at':'2026-01-01'}
+        lifecycle=deployment_lifecycle({99:value},{100:pr},{99:cls},{100:classify_pr(pr,CONFIG)})
+        self.assertEqual(status_for(value,lifecycle[99],[]),'Awaiting rollout')
 
     def test_future_platform_work_is_classified_without_registration(self):
         self.assertEqual(classify(issue(),CONFIG,{}),{'lane':'engineering','area':'General'})

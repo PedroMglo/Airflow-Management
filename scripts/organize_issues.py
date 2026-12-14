@@ -17,9 +17,18 @@ from github_projects import (
     ensure_select,
     ensure_view,
     project_items,
+    reconcile_item_membership,
     set_issue_fields,
 )
-from resource_requests import LEGACY_MARKER, MARKER, gh, marker_item, normalized, pages
+from resource_requests import (
+    LEGACY_MARKER,
+    MARKER,
+    RESOURCE_STATES,
+    gh,
+    marker_item,
+    normalized,
+    pages,
+)
 
 ROOT=Path(__file__).resolve().parents[1]
 CONFIG=ROOT/'policies/issue-organization.json'
@@ -71,37 +80,60 @@ def approval_display(item):
 
 
 def request_lifecycle(issues,classified):
-    # Compare request identities, not arbitrary title/label text. Historical
-    # issues remain open for review; this projection closes/deletes no resources.
+    # A later issue is only a presentation hint, not proof of supersession.
+    # The effective provisioner alone records verified supersession.
     requests={n:normalized(marker_item(i)) for n,i in issues.items()
         if (i.get('body') or '').startswith((MARKER,LEGACY_MARKER))}
+    def identity(item):
+        return (item.get('environment','conformance'),item['project_id'],item['kind'],item['id'],
+                item.get('repository'),item.get('branch'))
     latest={}
     for number,item in requests.items():
-        key=(item.get('environment','conformance'),item['project_id'],item['kind'],item['id'])
+        key=identity(item)
         latest[key]=max(number,latest.get(key,0))
     for number,item in requests.items():
         value=classified.get(number)
         if not value:continue
         decision=approval_display(item)
         if decision:value['approval']=decision
-        elif latest[(item.get('environment','conformance'),item['project_id'],item['kind'],item['id'])]>number:
+        elif latest[identity(item)]>number:
             value['approval']='historical'
     return classified
 
 
 def deployment_classification(item):
     if (item.get('user') or {}).get('login')!='github-actions[bot]':return None
-    match=re.match(r'^<!-- platform-deployment ([a-z][a-z0-9-]{2,47}) (development|production) [0-9a-f]{64} -->',item.get('body') or '')
+    match=re.match(r'^<!-- platform-deployment ([a-z][a-z0-9-]{2,47}) (development|production) ([0-9a-f]{64}) -->',item.get('body') or '')
     if match:
         return {'lane':'operations','project_id':match[1],'parent':False,'request':True,
-                'environment':match[2],'category':'deployments'}
+                'environment':match[2],'category':'deployments','digest':match[3]}
 
 
-def engineering_parents(classified,config):
+def deployment_lifecycle(issues,pulls,classified,pull_classified):
+    merged={(c['project_id'],c['environment'],c['digest']) for n,c in pull_classified.items()
+            if c.get('category')=='deployments' and pulls[n].get('merged_at')}
+    for number,c in classified.items():
+        if 'digest' not in c:continue
+        if (c['project_id'],c['environment'],c['digest']) in merged:
+            c['deployment_status']='Awaiting rollout'
+        elif '· **FAIL (' in (issues[number].get('body') or ''):
+            c['deployment_status']='Blocked'
+    return classified
+
+
+def engineering_parents(classified,config,issues=None):
     root=config['engineering']['parent_issue']
     groups=config['engineering'].get('groups',{})
-    return {n:next((int(parent) for parent,children in groups.items() if n in children),root)
-            for n,c in classified.items() if c['lane']=='engineering' and n!=root}
+    roots={root,*(int(n) for n in groups)}
+    result={}
+    for n,c in classified.items():
+        if c['lane']!='engineering' or n in roots:continue
+        explicit=next((int(parent) for parent,children in groups.items() if n in children),None)
+        milestone=(issues or {}).get(n,{}).get('milestone') or {}
+        if explicit is not None:result[n]=explicit
+        elif str(n) in config['engineering']['issues']:result[n]=root
+        elif (target:=config['engineering'].get('milestone_roots',{}).get(str(milestone.get('number')))) in roots:result[n]=target
+    return result
 
 
 def parent_state(children):
@@ -121,17 +153,36 @@ def classify_pr(pr,config):
 
 
 def status_for(issue,classification,dependencies):
-    if issue['state']=='closed':return 'Done'
+    labels={v['name'] for v in issue.get('labels',[])}
+    resource=(issue.get('body') or '').startswith((MARKER,LEGACY_MARKER))
+    native={v.removeprefix('resource-state:').upper() for v in labels if v.startswith('resource-state:')}
+    if issue['state']=='closed':
+        if 'request-lifecycle:superseded' in labels:return 'Superseded'
+        if 'merged_at' in issue:return 'Done' if issue['merged_at'] else 'Cancelled'
+        if resource:
+            if native in ({'REJECTED'},{'REVOKED'}):return 'Rejected'
+            if issue.get('state_reason') in ('not_planned','duplicate'):return 'Cancelled'
+            if native=={'VERIFIED'}:return 'Done'
+            return 'Closed without verification'
+        if issue.get('state_reason') in ('not_planned','duplicate'):return 'Cancelled'
+        return 'Done'
     if dependencies:return 'Blocked'
-    if classification.get('approval') in ['reject','historical']:return 'Blocked'
-    if classification.get('approval')=='approve':return 'In Progress'
+    if classification.get('deployment_status'):return classification['deployment_status']
+    if classification.get('approval')=='historical':return 'Historical review'
+    if classification.get('approval')=='reject' and not native:return 'Rejected'
+    if resource and len(native)==1:
+        state=next(iter(native))
+        if state=='VERIFIED':return 'Verifying'  # Issue closure is the completion receipt.
+        if state=='PENDING_APPROVAL' and classification.get('approval')=='approve':return 'Awaiting provisioning'
+        if state in RESOURCE_STATES:return RESOURCE_STATES[state]
+    if classification.get('approval')=='approve':return 'Awaiting provisioning'
     if classification['lane']=='operations':return 'Awaiting approval' if classification.get('request',True) and not classification.get('parent') else 'Todo'
     return 'In Progress'
 
 
 def reconcile(*,with_projects=True):
     config=json.loads(CONFIG.read_text());repo=config['repository'];changes=[]
-    manifests={v['project_id']:v for v in load_manifests()}
+    manifests={v['project_id']:v for env in ('dev','prd') for v in load_manifests(target_environment=env)}
     issues={v['number']:v for v in pages(f'repos/{repo}/issues?state=all') if 'pull_request' not in v}
     pulls={v['number']:v for v in pages(f'repos/{repo}/pulls?state=all')}
     pull_classified={n:classify_pr(pr,config) for n,pr in pulls.items()}
@@ -141,6 +192,7 @@ def reconcile(*,with_projects=True):
     classified={number:classify(issue,config,manifests) for number,issue in issues.items()}
     classified={number:value for number,value in classified.items() if value}
     classified=request_lifecycle(issues,classified)
+    classified=deployment_lifecycle(issues,pulls,classified,pull_classified)
     consumers=sorted({c['project_id'] for c in [*classified.values(),*pull_classified.values()] if c['lane']=='operations'})
     if any(not re.fullmatch(r'[a-z][a-z0-9_-]{2,47}',v) for v in consumers):
         raise ValueError('Invalid consumer identity in issue metadata')
@@ -159,14 +211,19 @@ def reconcile(*,with_projects=True):
         marker=PARENT_MARKER+json.dumps({'project_id':project_id},sort_keys=True)+' -->'
         repository=manifests.get(project_id,{}).get('repository','registo administrativo pendente')
         body=marker+'\n\nPedidos operacionais do projeto `'+project_id+'`, repositório `'+repository+'`.\n\nHierarquia, classificação e acompanhamento mantidos automaticamente. Este issue não aprova recursos nem código. Fecha quando os sub-issues terminarem e reabre perante novos pedidos.'
-        milestone=next((issues[n]['milestone']['number'] for n in candidates if issues[n].get('milestone')),None)
         payload={'title':project_id+' — Operations','body':body,'labels':['operations',project_label(project_id)]}
-        if milestone:payload['milestone']=milestone
         issue=gh('POST',f'repos/{repo}/issues',payload)
         issues[issue['number']]=issue;classified[issue['number']]=classify(issue,config,manifests)
         parents[project_id]=issue['number'];changes.append('create consumer parent #'+str(issue['number']))
-    desired_parents=engineering_parents(classified,config)
+    desired_parents=engineering_parents(classified,config,issues)
     desired_parents.update({n:parents[c['project_id']] for n,c in classified.items() if c['lane']=='operations' and not c.get('parent')})
+    managed_engineering_parents={config['engineering']['parent_issue'],*(int(n) for n in config['engineering'].get('groups',{}))}
+    for parent in managed_engineering_parents:
+        for child in pages(f'repos/{repo}/issues/{parent}/sub_issues'):
+            number=child['number']
+            if number in classified and desired_parents.get(number) is None:
+                gh('DELETE',f'repos/{repo}/issues/{parent}/sub_issue',{'sub_issue_id':child['id']})
+                changes.append('detach obsolete parent #'+str(number)+' from #'+str(parent))
     for parent in set(desired_parents.values()):
         children={v['number'] for v in pages(f'repos/{repo}/issues/{parent}/sub_issues')}
         for number,expected in desired_parents.items():
@@ -188,9 +245,16 @@ def reconcile(*,with_projects=True):
         if not desired<=existing:
             gh('POST',f'repos/{repo}/issues/{number}/labels',{'labels':sorted(desired-existing)})
             changes.append('classify #'+str(number))
+        managed={v for v in existing if v in ('engineering','operations') or v.startswith(('category:','project:'))}
+        for obsolete in sorted(managed-desired):
+            gh('DELETE',f'repos/{repo}/issues/{number}/labels/'+obsolete)
+            changes.append('remove obsolete classification #'+str(number)+' '+obsolete)
+        if classification['lane']=='operations' and issues[number].get('milestone'):
+            issues[number]=gh('PATCH',f'repos/{repo}/issues/{number}',{'milestone':None})
+            changes.append('remove engineering milestone from operations #'+str(number))
     # Lifecycle is native issue state; resource closure remains the provisioner's
     # responsibility. Only managed parent issues are closed/reopened here.
-    for parent in [*set(desired_parents.values()),*parents.values()]:
+    for parent in sorted(set(desired_parents.values())|set(parents.values())):
         children=[n for n,p in desired_parents.items() if p==parent]
         if not children:continue
         # Include existing native sub-issues, so a new organizational rule cannot
@@ -215,13 +279,20 @@ def reconcile(*,with_projects=True):
                 project=ensure_view(owner['login'],project,'Por consumidor','BOARD_LAYOUT','',visible,['Consumer'],['Status'],changes)
                 project=ensure_view(owner['login'],project,'Aprovações','TABLE_LAYOUT','Status:"Awaiting approval"',visible,['Consumer'],[],changes)
                 project=ensure_view(owner['login'],project,'Por categoria','TABLE_LAYOUT','is:open',visible,['Category'],[],changes)
+                project=ensure_view(owner['login'],project,'Provisioning','TABLE_LAYOUT','is:open Status:"Awaiting provisioning",Provisioning,"Awaiting rollout",Verifying',visible,['Consumer'],[],changes)
+                project=ensure_view(owner['login'],project,'Action Required','TABLE_LAYOUT','is:open Status:"Awaiting credentials",Blocked,Failed,Expired,Revoked,Rejected,"Historical review"',visible,['Consumer'],[],changes)
+                project=ensure_view(owner['login'],project,'Deployments','TABLE_LAYOUT','Category:deployments',visible,['Consumer'],[],changes)
+                project=ensure_view(owner['login'],project,'History','TABLE_LAYOUT','is:closed',visible,['Consumer'],[],changes)
             else:
                 project=ensure_select(project,'Area',sorted({'General',*config[lane]['issues'].values()}),changes)
                 visible=['Title','Area','Status','Milestone']
                 project=ensure_view(owner['login'],project,'Engineering','BOARD_LAYOUT','',visible,['Area'],['Status'],changes)
                 project=ensure_view(owner['login'],project,'Bloqueios','TABLE_LAYOUT','Status:Blocked',visible,[],[],changes)
             items=project_items(project['id'])
-            for number,classification in {**classified,**pull_classified}.items():
+            all_classified={**classified,**pull_classified}
+            all_items={**issues,**pulls}
+            reconcile_item_membership(project,items,{all_items[n]['node_id']:c['lane']==lane for n,c in all_classified.items()},changes)
+            for number,classification in all_classified.items():
                 if classification['lane']!=lane:continue
                 blockers=[v['number'] for v in pages(f'repos/{repo}/issues/{number}/dependencies/blocked_by') if v['state']!='closed'] if number in issues else []
                 item=issues.get(number,pulls.get(number))

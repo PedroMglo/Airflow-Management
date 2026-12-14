@@ -3,7 +3,7 @@
   "owner": "PedroMglo",
   "repository": "PedroMglo/Airflow-Management",
   "engineering": {
-    "project_title": "Airflow-Management \u2014 Engineering",
+    "project_title": "Airflow-Management — Engineering",
     "parent_issue": 1,
     "issues": {
       "1": "Governance",
@@ -35,10 +35,14 @@
         78,
         104
       ]
+    },
+    "milestone_roots": {
+      "1": 1,
+      "2": 70
     }
   },
   "operations": {
-    "project_title": "Airflow-Management \u2014 Operations",
+    "project_title": "Airflow-Management — Operations",
     "categories": {
       "connection": "connections",
       "runtime": "runtimes",
@@ -53,6 +57,20 @@
     "In Progress",
     "Awaiting approval",
     "Blocked",
-    "Done"
+    "Done",
+    "Awaiting provisioning",
+    "Awaiting credentials",
+    "Awaiting rollout",
+    "Provisioning",
+    "Verifying",
+    "Historical review",
+    "Superseded",
+    "Rejected",
+    "Failed",
+    "Expired",
+    "Revoked",
+    "Cancelled",
+    "Closed without verification",
+    "Ready"
   ]
 }

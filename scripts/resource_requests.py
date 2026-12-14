@@ -415,10 +415,10 @@ def publish(p,commit):
         title=f"[{item['kind']}] {p['id']} / {item['id']} / {item['request_sha256'][:12]}"
         if item.get('environment'):title+=' / '+item['environment']
         if issue is None:
-            issue=gh('POST',f"repos/{authority()['repository']}/issues",{'title':title,'body':body(item),'milestone':1})
+            issue=gh('POST',f"repos/{authority()['repository']}/issues",{'title':title,'body':body(item)})
         elif marker_item(issue)['request_sha256']!=item['request_sha256']:
             # Path-only migration preserves original hash, issue and prior decisions.
-            issue=gh('PATCH',f"repos/{authority()['repository']}/issues/{issue['number']}",{'title':title,'body':body(item),'milestone':1})
+            issue=gh('PATCH',f"repos/{authority()['repository']}/issues/{issue['number']}",{'title':title,'body':body(item)})
         elif issue.get('state')=='open' and marker_item(issue).get('display_version')!=DISPLAY_VERSION:
             # Presentation-only migration retains the original commit/path and
             # every authorized value; never substitute the latest source here.

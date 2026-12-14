@@ -21,6 +21,8 @@ from resource_provisioning import (
     reconcile_network,
 )
 from resource_requests import (
+    LEGACY_MARKER,
+    MARKER,
     RESOURCE_STATES,
     ROOT,
     authority,
@@ -32,8 +34,10 @@ from resource_requests import (
     issue_inventory,
     managed_issue,
     marker_item,
+    normalized,
     pages,
     project,
+    source,
 )
 
 from validation.governance import discover
@@ -85,14 +89,21 @@ def reconcile_issue(item,state,known=None):
     label="resource-state:"+status.lower()
     def labels(issue):
         return {v['name'] for v in issue.get('labels',[]) if v['name'].startswith("resource-state:")}
-    if known and labels(known)=={label} and (known['state']=='closed')==(status=='VERIFIED'):
+    terminal=status=='VERIFIED'  # Rejection/revocation can still require operational remediation.
+    superseded='request-lifecycle:superseded'
+    if (known and labels(known)=={label} and (known['state']=='closed')==terminal
+        and not any(v['name']==superseded for v in known.get('labels',[]))
+        and not (terminal and known.get('state_reason') in ('not_planned','duplicate'))):
         return
     issue=gh('GET',path)
+    reactivated=any(v['name']==superseded for v in issue.get('labels',[])) or issue.get('state_reason') in ('not_planned','duplicate')
     if known is not None:
         if (not managed_issue(issue) or issue['body']!=known['body']
             or marker_item(issue)['request_sha256']!=item['request_sha256']):
             raise ValueError('Issue changed during reconciliation')
         existing=labels(issue)
+        if any(v['name']==superseded for v in issue.get('labels',[])):
+            gh('DELETE',path+'/labels/'+superseded)
         if label not in existing:
             registry=f"repos/{authority()['repository']}/labels"
             if not any(v['name']==label for v in pages(registry)):
@@ -101,16 +112,49 @@ def reconcile_issue(item,state,known=None):
         for obsolete in sorted(existing-{label}):
             if obsolete.removeprefix('resource-state:').upper() in RESOURCE_STATES:
                 gh('DELETE',path+'/labels/'+obsolete)
-    if status=='VERIFIED' and issue['state']!='closed':
+    if status=='VERIFIED' and (issue['state']!='closed' or reactivated):
         receipt={'status':'VERIFIED','request_sha256':item['request_sha256'],
             'authorization_pr':state['approval'].get('pull_request'),'verified_at':state['verified_at']}
         gh('POST',path+'/comments',{'body':'Verificação nativa do recurso: PASS\n```json\n'+json.dumps(receipt,sort_keys=True,indent=2)+'\n```'})
         gh('PATCH',path,{'state':'closed','state_reason':'completed'})
-    elif status!='VERIFIED' and issue['state']=='closed':
+    elif not terminal and issue['state']=='closed':
         gh('PATCH',path,{'state':'open'})
         gh('POST',path+'/comments',{'body':
             'Reconciliação: recurso indisponível (`'+status+'`). O pedido foi reaberto. '
             'A execução requer autorização e validação efetivas. Não foram publicadas credenciais.'})
+
+
+def supersede_verified_requests(item,state,inventory,p,commit):
+    """Close old hashes only when a different hash is actually verified on this worker.
+
+    This is issue housekeeping, not authorization revocation or resource deletion.
+    Never use issue creation order as a substitute for effective verification.
+    """
+    if state['status']!='VERIFIED' or not state.get('issue'):return
+    repo=authority()['repository'];label='request-lifecycle:superseded'
+    scope=('project_id','kind','id','repository','branch')
+    for old in inventory:
+        if not managed_issue(old) or old['state']!='open' or old['number']>=state['issue']:continue
+        if not (old.get('body') or '').startswith((MARKER,LEGACY_MARKER)):continue
+        previous=normalized(marker_item(old))
+        if any(previous.get(k)!=item.get(k) for k in scope):continue
+        if previous.get('environment','conformance')!=item.get('environment','conformance'):continue
+        if previous['request_sha256']==item['request_sha256']:continue
+        # A future candidate, a rollback, or missing Git objects must not be
+        # interpreted as obsolete. Require strict ancestry on the same source.
+        if previous['commit']==commit or previous['kind']=='security_exception':continue
+        try:source(p,['merge-base','--is-ancestor',previous['commit'],commit])
+        except (ValueError,OSError,subprocess.CalledProcessError):continue
+        path=f"repos/{repo}/issues/{old['number']}"
+        fresh=gh('GET',path)
+        if fresh['state']!='open' or fresh['body']!=old['body'] or not managed_issue(fresh):continue
+        # Re-read native metadata before mutation, leave the original contract and grant intact.
+        registry=f'repos/{repo}/labels'
+        if not any(v['name']==label for v in pages(registry)):
+            gh('POST',registry,{'name':label,'color':'8250df','description':'Substituído por hash efetivamente verificado'})
+        gh('POST',path+'/labels',{'labels':[label]})
+        gh('POST',path+'/comments',{'body':f"Pedido histórico substituído pelo recurso efetivamente verificado em #{state['issue']}. Hash anterior preservado; não foi concedida nem revogada autorização."})
+        gh('PATCH',path,{'state':'closed','state_reason':'not_planned'})
 
 
 def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None):
@@ -243,6 +287,8 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
         atomic_json(folder/(kind+'.json'),snapshot)
     for item,key in requested:
         reconcile_issue(item,states['resources'][key],known.get(key))
+        if effective_project is None:
+            supersede_verified_requests(item,states['resources'][key],inventory,p,commit)
     return states
 
 
