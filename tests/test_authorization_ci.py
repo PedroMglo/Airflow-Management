@@ -8,7 +8,12 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path[:0]=[str(Path(__file__).resolve().parents[1]/'scripts')]
-from authorization_ci import deployment_data_only, eligible, pending_deployment_provenance, reconcile
+from authorization_ci import (
+    deployment_data_only,
+    eligible,
+    pending_deployment_provenance,
+    reconcile,
+)
 
 
 class AuthorizationCITests(unittest.TestCase):
