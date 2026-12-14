@@ -228,3 +228,29 @@ separadas. Os namespaces de jobs distinguem o ambiente e os datasets distinguem
 a base física. Não se pressupõe multi-tenancy/RBAC no Marquez. A rede PRD antiga
 é preservada; não são eliminados recursos por esta alteração. Usar dois aliases
 homónimos em interfaces distintas não garante que Jetty escute ambos os IPs.
+
+### Evidência observada antes de promover
+
+Os gates PRD de integração/qualidade/regressão leem os runs DEV pela API pública,
+comparam o SHA e todas as versões do DagRun, os estados reais das tasks e a
+identidade do worker. O runtime é comprovado pelas layers da imagem atual ou
+pelos snapshots administrativos Docker preservados. Mudanças em validadores,
+contratos, policies nativas ou locks invalidam evidência incompatível.
+
+Os artefactos nativos `run_results.json`/`manifest.json` têm de corresponder,
+com testes dbt executados e todos os resultados aprovados. Para dlt, o LoadInfo
+nativo não pode ter jobs falhados/incompletos nem transições pendentes; é exigido
+estado incremental com progresso e pelo menos duas versões de estado. Estas
+leituras não repetem ingestões nem testes SQL. As assertions dbt e a validação
+unitária DEV existente são reutilizadas como regressão, em vez de as duplicar.
+
+O template de referência preserva artefactos por UUIDv5 de um run ID único no
+projeto. O gate recusa ausência de artefactos, de runtime histórico comprovável
+ou de evidência nativa; um documento enviado pelo consumidor não preenche gates.
+Aprovações e controlos PRD continuam independentes e são reconciliados de novo.
+
+Rollouts apenas de código reconciliam o projeto alterado; os restantes mantêm
+os grants vigentes e a sua identidade efetiva é confirmada sem repetir testes
+de Connections ou provisionamento. Uma mudança do control plane continua a
+reconciliar todos os endpoints afetados. Configurações e profiles gerados são
+publicados com rename atómico, evitando leituras parciais por tasks em curso.
