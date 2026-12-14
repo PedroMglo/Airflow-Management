@@ -1,0 +1,52 @@
+{
+  "status": "PASS",
+  "scope": "Python dependency audit only; no OS image audit attested",
+  "image": "sha256:2d2f3e7b37af7eaf7a5c2e024b01c012a2f058de88afa597fe2e51c2d256f579",
+  "auditor": "pip-audit==2.10.1",
+  "mode": "strict; exact installed inventories; no ignored advisories; no skipped packages",
+  "reports": [
+    {
+      "scope": "airflow",
+      "packages": 437,
+      "vulnerabilities": 0,
+      "report_sha256": "f2d3cc5f00c57cf1c7f4019f60554655a252407110ca2f56306762bb6151633a"
+    },
+    {
+      "scope": "dbt",
+      "packages": 71,
+      "vulnerabilities": 0,
+      "report_sha256": "6459cb0cc79544746a65fcedc21a949f88ec2e63c985c076844337c0b7e4200c"
+    },
+    {
+      "scope": "dlt",
+      "packages": 45,
+      "vulnerabilities": 0,
+      "report_sha256": "6952aebd219f06fbdd620b061d7c3c5a41470d6db39315f1c52ab44c767819c6"
+    }
+  ],
+  "dlt_packaging": {
+    "upstream_name": "dlt",
+    "upstream_version": "1.33.0",
+    "packaging_version": "1.33.0+platform.simplejson.1",
+    "source_sha256": "9eaca253a17af574e108abfc64cb2a5f1eccae765723f2e13c9a7e0c0a77dc7a",
+    "filename": "dlt-1.33.0+platform.simplejson.1-py3-none-any.whl",
+    "sha256": "8bcc68fba803641860b677b35923e2a539a18f4d0462d03ac407f8756507f1ac",
+    "library_payload_sha256": "13eef22ccf6a8fb6f194ce0223c5638bea61fbfe2ba6e4b0de55836083024a86",
+    "library_payload_files": 621,
+    "library_payload_identical": true,
+    "removed_requires_dist": [
+      "Requires-Dist: orjson!=3.10.1,!=3.9.11,!=3.9.12,!=3.9.13,!=3.9.14,<4,>=3.6.7; platform_python_implementation != 'PyPy' and sys_platform != 'emscripten'",
+      "Requires-Dist: orjson>=3.10.1; platform_python_implementation != 'PyPy' and sys_platform != 'emscripten'",
+      "Requires-Dist: orjson>=3.11.0; python_version > '3.13' and platform_python_implementation != 'PyPy' and sys_platform != 'emscripten'"
+    ],
+    "wheel_tool": "0.48.0",
+    "source_date_epoch": 1735689600,
+    "production_approved": false,
+    "required_runtime_environment": {
+      "DLT_USE_JSON": "simplejson"
+    },
+    "audit_mapping": "Audit dlt code as the verified upstream version; never silently skip the local packaging version"
+  },
+  "audit_version_mapping": "dlt local packaging version normalized to verified upstream 1.33.0 only after all 621 library payload files matched; no library code changes",
+  "production_functional_validation": "NOT_VERIFIED"
+}

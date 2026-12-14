@@ -40,7 +40,7 @@ def provision_runtime(item):
     if value['type']!='docker':return 'PENDING_CONTROL',{'reason':'Python runtime requires a centrally reviewed immutable environment binding'}
     approved=ROOT/'policies/runtime-images.json'
     attestation=json.loads(approved.read_text()).get('images',{}).get(value['image']) if approved.exists() else None
-    if not attestation or attestation['dependencies_sha256']!=item['bindings'].get('dependencies_sha256'):
+    if not attestation or item['bindings'].get('dependencies_sha256') not in attestation.get('dependency_locks_sha256',[attestation['dependencies_sha256']]):
         return 'PENDING_AUDIT',{'reason':'Immutable image/lock audit attestation required'}
     if item['request'].get('request',{}).get('project_id') and item.get('environment')=='production' and not attestation.get('production_allowed'):
         return 'PENDING_SECURITY',{'reason':'Runtime audit findings are not approved for production'}

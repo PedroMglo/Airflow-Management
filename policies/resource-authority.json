@@ -44,6 +44,66 @@
       "runtime_image": "sha256:584a16df1f39f334e99e58db7b2924f79ba09f71ad87fe3ad00bc3a63dbe2fd0",
       "network_mode": "internal-only-preview",
       "production_enabled": false
+    },
+    "dev-conformance-tabular": {
+      "service": "worker-conformance-tabular",
+      "scope": "project",
+      "trusted_projects": [
+        "conformance-tabular"
+      ],
+      "queue": "conformance_tabular",
+      "max_cpu": 1,
+      "max_memory_mb": 1024,
+      "max_gpu_count": 0,
+      "max_concurrent_tasks": 1,
+      "runtime_image": "sha256:2d2f3e7b37af7eaf7a5c2e024b01c012a2f058de88afa597fe2e51c2d256f579",
+      "network_mode": "restricted-private",
+      "production_enabled": false
+    },
+    "prd-conformance-tabular": {
+      "service": "worker-conformance-tabular",
+      "scope": "project",
+      "trusted_projects": [
+        "conformance-tabular"
+      ],
+      "queue": "conformance_tabular",
+      "max_cpu": 2,
+      "max_memory_mb": 2048,
+      "max_gpu_count": 0,
+      "max_concurrent_tasks": 1,
+      "runtime_image": "sha256:2d2f3e7b37af7eaf7a5c2e024b01c012a2f058de88afa597fe2e51c2d256f579",
+      "network_mode": "restricted-private",
+      "production_enabled": false
+    },
+    "dev-conformance-files": {
+      "service": "worker-conformance-files",
+      "scope": "project",
+      "trusted_projects": [
+        "conformance-files"
+      ],
+      "queue": "conformance_files",
+      "max_cpu": 1,
+      "max_memory_mb": 1024,
+      "max_gpu_count": 0,
+      "max_concurrent_tasks": 1,
+      "runtime_image": "sha256:2d2f3e7b37af7eaf7a5c2e024b01c012a2f058de88afa597fe2e51c2d256f579",
+      "network_mode": "restricted-private",
+      "production_enabled": false
+    },
+    "prd-conformance-files": {
+      "service": "worker-conformance-files",
+      "scope": "project",
+      "trusted_projects": [
+        "conformance-files"
+      ],
+      "queue": "conformance_files",
+      "max_cpu": 2,
+      "max_memory_mb": 2048,
+      "max_gpu_count": 0,
+      "max_concurrent_tasks": 1,
+      "runtime_image": "sha256:2d2f3e7b37af7eaf7a5c2e024b01c012a2f058de88afa597fe2e51c2d256f579",
+      "network_mode": "restricted-private",
+      "production_enabled": false
     }
   },
   "project_profiles": {
@@ -74,5 +134,122 @@
     "marquez": "airflow-management",
     "marquez-web": "airflow-management"
   },
-  "control_plane_runtime_image": "sha256:584a16df1f39f334e99e58db7b2924f79ba09f71ad87fe3ad00bc3a63dbe2fd0"
+  "control_plane_runtime_image": "sha256:584a16df1f39f334e99e58db7b2924f79ba09f71ad87fe3ad00bc3a63dbe2fd0",
+  "environment_overrides": {
+    "dev": {
+      "credential_refs": {
+        "conformance_tabular_dbt": {
+          "project_id": "conformance-tabular",
+          "conn_id": "conformance_tabular_dbt",
+          "host": "postgres",
+          "port": 5432,
+          "schema": "conformance_tabular_dev",
+          "login": "conformance_tabular_dev_dbt"
+        },
+        "conformance_tabular_raw": {
+          "project_id": "conformance-tabular",
+          "conn_id": "conformance_tabular_raw",
+          "host": "postgres",
+          "port": 5432,
+          "schema": "conformance_tabular_dev",
+          "login": "conformance_tabular_dev_raw"
+        },
+        "conformance_files_dbt": {
+          "project_id": "conformance-files",
+          "conn_id": "conformance_files_dbt",
+          "host": "postgres",
+          "port": 5432,
+          "schema": "conformance_files_dev",
+          "login": "conformance_files_dev_dbt"
+        }
+      },
+      "project_profiles": {
+        "conformance-tabular": "dev-conformance-tabular",
+        "conformance-files": "dev-conformance-files"
+      },
+      "volumes": {
+        "conformance-tabular": {
+          "conformance_tabular_artifacts": {
+            "name": "airflow-management_conformance-tabular-artifacts",
+            "mount_path": "/opt/airflow/artifacts/conformance-tabular",
+            "mode": "rw"
+          },
+          "conformance_tabular_state": {
+            "name": "airflow-management_conformance-tabular-state",
+            "mount_path": "/opt/airflow/project-state/conformance-tabular",
+            "mode": "rw"
+          }
+        },
+        "conformance-files": {
+          "conformance_files_artifacts": {
+            "name": "airflow-management_conformance-files-artifacts",
+            "mount_path": "/opt/airflow/artifacts/conformance-files",
+            "mode": "rw"
+          }
+        }
+      },
+      "network_destinations": {}
+    },
+    "prd": {
+      "credential_refs": {
+        "conformance_tabular_dbt": {
+          "project_id": "conformance-tabular",
+          "conn_id": "conformance_tabular_dbt",
+          "host": "postgres",
+          "port": 5432,
+          "schema": "conformance_tabular_prd",
+          "login": "conformance_tabular_prd_dbt"
+        },
+        "conformance_tabular_raw": {
+          "project_id": "conformance-tabular",
+          "conn_id": "conformance_tabular_raw",
+          "host": "postgres",
+          "port": 5432,
+          "schema": "conformance_tabular_prd",
+          "login": "conformance_tabular_prd_raw"
+        },
+        "conformance_files_dbt": {
+          "project_id": "conformance-files",
+          "conn_id": "conformance_files_dbt",
+          "host": "postgres",
+          "port": 5432,
+          "schema": "conformance_files_prd",
+          "login": "conformance_files_prd_dbt"
+        }
+      },
+      "project_profiles": {
+        "conformance-tabular": "prd-conformance-tabular",
+        "conformance-files": "prd-conformance-files"
+      },
+      "volumes": {
+        "conformance-tabular": {
+          "conformance_tabular_artifacts": {
+            "name": "airflow-management-production_conformance-tabular-artifacts",
+            "mount_path": "/opt/airflow/artifacts/conformance-tabular",
+            "mode": "rw"
+          },
+          "conformance_tabular_state": {
+            "name": "airflow-management-production_conformance-tabular-state",
+            "mount_path": "/opt/airflow/project-state/conformance-tabular",
+            "mode": "rw"
+          }
+        },
+        "conformance-files": {
+          "conformance_files_artifacts": {
+            "name": "airflow-management-production_conformance-files-artifacts",
+            "mount_path": "/opt/airflow/artifacts/conformance-files",
+            "mode": "rw"
+          }
+        }
+      },
+      "network_destinations": {
+        "postgres": {
+          "container": "pmglo-postgresql",
+          "ports": [
+            5432
+          ]
+        }
+      }
+    }
+  }
 }

@@ -381,7 +381,8 @@ def restore_generated_configuration(previous):
 
 
 def compose(env,*args,model=None):
-    options=['-f',str(model)] if model else ['-f',str(ROOT/environment()['compose_file']),'-f',str(env.parent/'workloads.json')]
+    base='compose.production.base.yaml' if environment()['id']=='prd' else 'compose.airflow.yaml'
+    options=['-f',str(model)] if model else ['-f',str(ROOT/base),'-f',str(env.parent/'workloads.json')]
     subprocess.run(['docker','compose','--project-directory',str(ROOT),'--env-file',str(env),
         *options,*args],check=True,env={**os.environ,'AIRFLOW_STATE_DIR':str(state_root(root=ROOT).resolve())})
 
