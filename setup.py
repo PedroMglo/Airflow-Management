@@ -41,8 +41,10 @@ class ConsumerBuild(build_py):
         ]
         files.extend((schemas / "providers").glob("*.schema.json"))
         files.extend(Path("templates/project").rglob("*"))
-        skills = runpy.run_path("validation/__init__.py")["SHARED_SKILLS"]
-        files.extend(Path(".agents/skills") / name / "SKILL.md" for name in skills)
+        config = runpy.run_path("validation/__init__.py")
+        skills = set(config["SHARED_SKILLS"]) | set(config["CONSUMER_SHARED_SKILLS"])
+        files.extend(Path(".agents/skills") / name / "SKILL.md" for name in sorted(skills))
+        files.extend(Path("templates/consumer-harness") / name for name in config["CONSUMER_HARNESS_FILES"])
         files.extend([Path("runtime/dlt.in"), Path("runtime/dlt.lock")])
         for path in files:
             if path.is_symlink():

@@ -89,13 +89,13 @@ class DeveloperTests(unittest.TestCase):
                 )
                 repo = "team/coral" if name == "coral" else "group/meteor"
                 self.assertEqual(
-                    self.snapshot(), render(name, repo, environment, components)
+                    self.snapshot(), render(name, repo, environment, components, include_harness=True)
                 )
                 self.assertEqual(self.git("symbolic-ref", "--short", "HEAD"), branch)
                 self.assertEqual(self.git("ls-files"), "")
                 self.assertEqual(self.invoke("validate")["remote"], "NOT_RUN")
                 self.assertFalse((self.root / ".codex/hooks.json").exists())
-                self.assertFalse((self.root / ".codex/agents").exists())
+                self.assertTrue((self.root / ".codex/agents/compliance-reviewer.toml").exists())
                 self.root = self.root.parent
 
     def test_preservation_and_conflict(self):

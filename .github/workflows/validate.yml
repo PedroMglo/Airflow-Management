@@ -84,8 +84,18 @@ jobs:
               "$cli" init --project-id "sample-$mode" --components "$components" --json
               "$cli" validate --json
               "$cli" update --dry-run --json
-              test ! -e .codex
-              test ! -e .agents
+              test -f .codex/agents/compliance-reviewer.toml
+              test -f .agents/skills/consumer-compliance/SKILL.md
+              test ! -e .codex/hooks.json
+              test ! -e .codex/agents/security-governance.toml
+              test ! -e .agents/skills/security-audit
+              if [ "$mode" = full ]; then
+                test -f .codex/agents/ingestion-engineer.toml
+                test -f .codex/agents/transformation-engineer.toml
+              else
+                test ! -e .codex/agents/ingestion-engineer.toml
+                test ! -e .codex/agents/transformation-engineer.toml
+              fi
             )
           done
       - uses: gitleaks/gitleaks-action@dcedce43c6f43de0b836d1fe38946645c9c638dc
