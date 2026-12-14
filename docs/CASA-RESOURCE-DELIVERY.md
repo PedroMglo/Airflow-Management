@@ -4,6 +4,22 @@ Recibo: [CASA-RESOURCE-DELIVERY.json](evidence/CASA-RESOURCE-DELIVERY.json).
 Coordenar em [Casa #11](https://github.com/PedroMglo/home-infrastructure/issues/11)
 e [manager #20](https://github.com/PedroMglo/Airflow-Management/issues/20).
 
+A revalidação posterior ao novo arranque confirmou os 17 grants existentes e os
+seis checks de provisioners disponíveis no worker atual. Os marcadores sintéticos
+anteriores sobreviveram ao reinício; os testes de permissões e egress negativo
+passaram. Ver `current_revalidation` no recibo. Não equivale à entrega do v2.
+
+O proprietário aprovou expressamente a exceção v2 nesta tarefa, registada no
+[P0 #163](https://github.com/PedroMglo/Airflow-Management/issues/163#issuecomment-7701113353).
+A formalização segue o issue e PR nativos, vinculada à imagem/lock/conformance e
+20-12-2026; os 17 grants anteriores não são reaprovados.
+
+Antes de trocar o worker, o GitOps verifica a presença dos inputs privados das
+Connections aprovadas. Uma referência/password ou ficheiro TLS ausente mantém
+`PENDING_CREDENTIALS` e retém a versão operacional. Isto só verifica disponibilidade;
+a resolução e os testes continuam a pertencer ao backend/provider nativos. Evita
+um staging falhado ou reinício do worker por credenciais que ainda não chegaram.
+
 A ponta de `airflow` é `5debf05…`, uma atualização documental. A proposta vigente
 seleciona `498a5674101be5ee9af09cc14612de24ca6ac9c5`. As 17 aprovações foram
 revalidadas pelo `approved_decision` nativo contra a main protegida, os objetos
