@@ -81,7 +81,7 @@ def comment_dispatch(event):
 
 
 def process(project_id,issue_number=None,decision='approve'):
-    from open_authorization_pr import open_batch_pr
+    from open_authorization_pr import open_batch_pr, retire_unapproved_history
     if issue_number:
         issue=gh('GET',f"repos/{authority()['repository']}/issues/{issue_number}")
         if marker_item(issue)['project_id']!=project_id:raise ValueError('Wrong project for resource PR')
@@ -89,7 +89,9 @@ def process(project_id,issue_number=None,decision='approve'):
         p=project(project_id)
         publish(p,p['commit'])
     result=open_batch_pr(project_id,issue_number=issue_number,decision=decision)
-    if result['status'] in ['OPENED_PR','UPDATED_PR']:
+    retired=retire_unapproved_history(p) if not issue_number else []
+    if retired:result['historical_issues_closed']=retired
+    if retired or result['status'] in ['OPENED_PR','UPDATED_PR']:
         gh('POST',f"repos/{authority()['repository']}/dispatches",{'event_type':'issue-organization'})
     return result
 
