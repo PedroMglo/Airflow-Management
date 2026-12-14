@@ -145,7 +145,7 @@ def retire_unapproved_history(p):
 def pending_requests(project_id,issue_number=None,decision='approve'):
     repo=authority()['repository'];p=project(project_id);found={}
     for issue in pages(f'repos/{repo}/issues?state=all'):
-        if 'pull_request' in issue or not (issue.get('body') or '').startswith((MARKER,LEGACY_MARKER)):continue
+        if not managed_issue(issue) or not (issue.get('body') or '').startswith((MARKER,LEGACY_MARKER)):continue
         descriptor=normalized(marker_item(issue))
         if descriptor['project_id']!=project_id or descriptor.get('environment','conformance')!=p['environment']:continue
         # Historical exceptions are bound to their own runtime. Revalidating
@@ -251,6 +251,18 @@ def open_batch_pr(project_id,*,issue_number=None,dry_run=False,decision='approve
             for e in entries:
                 if e['issue']==issue_number:e['decision']=decision
     if not entries:
+        if pr and not dry_run and os.environ.get('GITHUB_ACTIONS')=='true':
+            # Never close a data-only batch merely because discovery returned no
+            # work. Require exact protected-main registry bytes (or empty diff).
+            all_integrated=all((Path(__file__).resolve().parents[1]/record_path(v)).is_file()
+                and json.loads((Path(__file__).resolve().parents[1]/record_path(v)).read_text())==v for v in previous)
+            if all_integrated and require_current_main(repo)==base:
+                fresh=gh('GET',prefix+'/pulls/'+str(pr['number']))
+                if fresh['state']=='open' and fresh['head']['sha']==pr['head']['sha']:
+                    gh('POST',prefix+f"/issues/{pr['number']}/labels",{'labels':['request-lifecycle:superseded']})
+                    gh('POST',prefix+f"/issues/{pr['number']}/comments",{'body':'Lote redundante: as decisões exatas já constam da main protegida ou não existe diff. Nenhuma nova autorização foi concedida.'})
+                    gh('PATCH',prefix+'/pulls/'+str(pr['number']),{'state':'closed'})
+                    return {'status':'SUPERSEDED_PR','number':pr['number'],'project_id':project_id}
         return {'status':'NO_PENDING_REQUESTS','project_id':project_id}
     records={record_path(e['item']):proposal(e['item'],e['issue'],p['environment'],e['decision']) for e in entries}
     body=batch_body(project_id,entries,p['environment'])
@@ -292,7 +304,11 @@ def open_batch_pr(project_id,*,issue_number=None,dry_run=False,decision='approve
     gh('POST',prefix+'/actions/workflows/validate.yml/dispatches',{'ref':branch,'inputs':{'mode':'authorization','base_sha':base}})
     for entry in entries:
         if entry.get('state')=='closed':
-            gh('PATCH',prefix+f"/issues/{entry['issue']}",{'state':'open'})
+            path=prefix+f"/issues/{entry['issue']}"
+            fresh=gh('GET',path)
+            if any(v['name']=='request-lifecycle:superseded' for v in fresh.get('labels',[])):
+                gh('DELETE',path+'/labels/request-lifecycle:superseded')
+            gh('PATCH',path,{'state':'open'})
     migrated=[]
     for legacy in pulls:
         if not (legacy.get('body') or '').startswith('<!-- resource-authorization '):continue
