@@ -111,8 +111,8 @@ def engineering_parents(classified,config,issues=None):
         explicit=next((int(parent) for parent,children in groups.items() if n in children),None)
         milestone=(issues or {}).get(n,{}).get('milestone') or {}
         if explicit is not None:result[n]=explicit
-        elif str(n) in config['engineering']['issues'] or milestone.get('number')==1:result[n]=root
-        elif milestone.get('number')==2 and 70 in roots:result[n]=70
+        elif str(n) in config['engineering']['issues']:result[n]=root
+        elif (target:=config['engineering'].get('milestone_roots',{}).get(str(milestone.get('number')))) in roots:result[n]=target
     return result
 
 
@@ -139,11 +139,12 @@ def status_for(issue,classification,dependencies):
     if issue['state']=='closed':
         if 'request-lifecycle:superseded' in labels:return 'Superseded'
         if 'merged_at' in issue:return 'Done' if issue['merged_at'] else 'Cancelled'
-        if issue.get('state_reason') in ('not_planned','duplicate'):return 'Cancelled'
         if resource:
-            if native=={'VERIFIED'}:return 'Done'
             if native in ({'REJECTED'},{'REVOKED'}):return 'Rejected'
+            if issue.get('state_reason') in ('not_planned','duplicate'):return 'Cancelled'
+            if native=={'VERIFIED'}:return 'Done'
             return 'Closed without verification'
+        if issue.get('state_reason') in ('not_planned','duplicate'):return 'Cancelled'
         return 'Done'
     if dependencies:return 'Blocked'
     if classification.get('approval')=='historical':return 'Historical review'
