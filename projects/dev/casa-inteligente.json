@@ -6,5 +6,5 @@
   "commit_sha": "9fd4c10f0ba22c9ae174a634e1177b8b3f438d4e",
   "bundle_path": "airflow",
   "environment": "conformance",
-  "enabled": true
+  "enabled": false
 }
