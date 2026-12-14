@@ -27,6 +27,54 @@
       "port": 5432,
       "schema": "casa_inteligente_conformance",
       "login": "casa_inteligente_test_dbt"
+    },
+    "casa_inteligente_eredes_dbt": {
+      "project_id": "casa-inteligente",
+      "conn_id": "casa_inteligente_eredes_dbt",
+      "host": "postgres",
+      "port": 5432,
+      "schema": "acounting",
+      "login": "casa_migration_eredes_dbt"
+    },
+    "casa_inteligente_eredes_raw": {
+      "project_id": "casa-inteligente",
+      "conn_id": "casa_inteligente_eredes_raw",
+      "host": "postgres",
+      "port": 5432,
+      "schema": "acounting",
+      "login": "casa_migration_eredes_raw"
+    },
+    "casa_inteligente_legacy_iot_read": {
+      "project_id": "casa-inteligente",
+      "conn_id": "casa_inteligente_legacy_iot_read",
+      "host": "postgres",
+      "port": 5432,
+      "schema": "casa_tapo",
+      "login": "casa_migration_legacy_read"
+    },
+    "casa_inteligente_postgres_dbt": {
+      "project_id": "casa-inteligente",
+      "conn_id": "casa_inteligente_postgres_dbt",
+      "host": "postgres",
+      "port": 5432,
+      "schema": "casa_tapo",
+      "login": "casa_migration_dbt"
+    },
+    "casa_inteligente_postgres_raw": {
+      "project_id": "casa-inteligente",
+      "conn_id": "casa_inteligente_postgres_raw",
+      "host": "postgres",
+      "port": 5432,
+      "schema": "casa_tapo",
+      "login": "casa_migration_raw"
+    },
+    "casa_inteligente_recorder_read": {
+      "project_id": "casa-inteligente",
+      "conn_id": "casa_inteligente_recorder_read",
+      "host": "postgres",
+      "port": 5432,
+      "schema": "casa_tapo",
+      "login": "casa_migration_recorder_read"
     }
   },
   "execution_profiles": {
@@ -118,6 +166,11 @@
       "airflow-management_casa-artifacts": {
         "mount_path": "/opt/airflow/artifacts/casa-inteligente",
         "mode": "rw"
+      },
+      "airflow-management_casa-onedrive-auth": {
+        "mount_path": "/opt/airflow/project-state/casa-inteligente/onedrive-auth",
+        "mode": "rw",
+        "directory_mode": "0700"
       }
     }
   },
@@ -127,6 +180,24 @@
       "container": "pmglo-postgresql",
       "ports": [
         5432
+      ]
+    },
+    "graph.microsoft.com": {
+      "dns_name": "graph.microsoft.com",
+      "ports": [
+        443
+      ]
+    },
+    "login.microsoftonline.com": {
+      "dns_name": "login.microsoftonline.com",
+      "ports": [
+        443
+      ]
+    },
+    "my.microsoftpersonalcontent.com": {
+      "dns_name": "my.microsoftpersonalcontent.com",
+      "ports": [
+        443
       ]
     }
   },

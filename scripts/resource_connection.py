@@ -10,6 +10,34 @@ from resource_provisioning import inspect_worker, worker_identity
 from resource_requests import ROOT, authority
 
 
+def credential_inputs_ready(item):
+    """Check input presence before staging; native backend/provider still validate.
+
+    Only the approved administrative JSON store is read. No secret is returned,
+    connection URI interpreted, provider imported or network operation performed.
+    """
+    folder=state_root(root=ROOT)/'secrets'
+    path=folder/'connection-credentials.json'
+    try:
+        if path.is_symlink() or not path.is_file():return False
+        values=json.loads(path.read_text())
+        ref=item['request']['credentials']['secret_ref']
+        value=values.get(ref) if isinstance(values,dict) else None
+        if not value or (isinstance(value,dict) and not value.get('password')):return False
+        if not isinstance(value,(dict,str)):return False
+        connection=item.get('bindings',{}).get('connection',item['request']['connection'])
+        login=connection.get('login')
+        for field,target in (connection.get('extra') or {}).items():
+            if not isinstance(target,str) or not target.startswith('/run/project-secrets/'):continue
+            if not isinstance(login,str) or not re.fullmatch('[a-z][a-z0-9_]{0,62}',login):return False
+            if field not in {'sslcert','sslkey','sslrootcert'}:return False
+            name='ca.crt' if field=='sslrootcert' else login+('.key' if field=='sslkey' else '.crt')
+            file=folder/name
+            if file.is_symlink() or not file.is_file():return False
+        return True
+    except (OSError,ValueError,TypeError,KeyError):return False
+
+
 def credential_mounts(worker, connection):
     """Use only individual read-only files already present on this worker."""
     folder = (state_root(root=ROOT)/'secrets').resolve()

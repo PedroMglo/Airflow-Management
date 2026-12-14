@@ -144,7 +144,8 @@ def security_bindings(p,commit,value):
     # capacity; they do not choose a candidate's dependency graph.
     runtime_id=value['security_exception']['runtime_id']
     manifest=load(git_file(p,p['commit'],'airflow/project.yml'))
-    if runtime_id!=p['runtime_id'] or manifest['resources']['runtime']!=runtime_id:
+    # The registration's legacy default is not the selected immutable runtime.
+    if manifest['resources']['runtime']!=runtime_id:
         raise ValueError('Exception runtime differs from selected project runtime')
     path='airflow/contracts/runtimes/'+runtime_id+'.yml'
     runtime=fetch_request(p,p['commit'],path)
@@ -414,10 +415,10 @@ def publish(p,commit):
         title=f"[{item['kind']}] {p['id']} / {item['id']} / {item['request_sha256'][:12]}"
         if item.get('environment'):title+=' / '+item['environment']
         if issue is None:
-            issue=gh('POST',f"repos/{authority()['repository']}/issues",{'title':title,'body':body(item),'milestone':1})
+            issue=gh('POST',f"repos/{authority()['repository']}/issues",{'title':title,'body':body(item)})
         elif marker_item(issue)['request_sha256']!=item['request_sha256']:
             # Path-only migration preserves original hash, issue and prior decisions.
-            issue=gh('PATCH',f"repos/{authority()['repository']}/issues/{issue['number']}",{'title':title,'body':body(item),'milestone':1})
+            issue=gh('PATCH',f"repos/{authority()['repository']}/issues/{issue['number']}",{'title':title,'body':body(item)})
         elif issue.get('state')=='open' and marker_item(issue).get('display_version')!=DISPLAY_VERSION:
             # Presentation-only migration retains the original commit/path and
             # every authorized value; never substitute the latest source here.

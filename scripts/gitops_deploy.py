@@ -123,8 +123,12 @@ def prepare(output):
                 if (not grant and item['kind']=='security_exception' and p['environment']=='conformance'
                     and legacy.get(item['request_sha256'],{}).get('migration_only')):grant=legacy[item['request_sha256']]
                 if not grant or grant['decision']!='approve':pending.append(item['kind']+':'+item['id'])
+                elif item['kind']=='connection':
+                    from resource_connection import credential_inputs_ready
+                    if not credential_inputs_ready(item):pending.append('credentials:'+item['id'])
             if pending:
-                deferred[pid]={'status':'PENDING_APPROVAL','check':stage,'resources':pending,'issue':number}
+                state='PENDING_CREDENTIALS' if all(v.startswith('credentials:') for v in pending) else 'PENDING_APPROVAL'
+                deferred[pid]={'status':state,'check':stage,'resources':pending,'issue':number}
             else:
                 effective.append(p);images[pid]=runtime
                 if request:requests[pid]=request

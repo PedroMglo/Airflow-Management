@@ -93,10 +93,23 @@ def ensure_view(owner_id,project,name,layout,filter_query,visible,group,vertical
 def project_items(project_id):
     result=[];cursor=None
     while True:
-        data=graphql('''query($id:ID!,$cursor:String){node(id:$id){... on ProjectV2{items(first:100,after:$cursor){nodes{id content{... on Issue{id number state} ... on PullRequest{id number state}} fieldValues(first:30){nodes{... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2SingleSelectField{id name}}}}}} pageInfo{hasNextPage endCursor}}}}}''',{'id':project_id,'cursor':cursor})['node']['items']
+        data=graphql('''query($id:ID!,$cursor:String){node(id:$id){... on ProjectV2{items(first:100,after:$cursor){nodes{id isArchived content{... on Issue{id number state} ... on PullRequest{id number state}} fieldValues(first:30){nodes{... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2SingleSelectField{id name}}}}}} pageInfo{hasNextPage endCursor}}}}}''',{'id':project_id,'cursor':cursor})['node']['items']
         result.extend(data['nodes'])
         if not data['pageInfo']['hasNextPage']:return result
         cursor=data['pageInfo']['endCursor']
+
+
+def reconcile_item_membership(project,items,desired,changes):
+    """Archive only misplaced managed repository items; preserve cards and history."""
+    for item in items:
+        content=(item.get('content') or {}).get('id')
+        if content not in desired:continue
+        archived=bool(item.get('isArchived'))
+        if desired[content]==archived:
+            action='unarchiveProjectV2Item' if archived else 'archiveProjectV2Item'
+            graphql('mutation($project:ID!,$item:ID!){'+action+'(input:{projectId:$project,itemId:$item}){clientMutationId}}',{'project':project['id'],'item':item['id']})
+            item['isArchived']=not archived
+            changes.append(action+' '+item['id'])
 
 
 def set_issue_fields(project,issue,values,items,changes):
