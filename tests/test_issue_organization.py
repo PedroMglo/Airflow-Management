@@ -9,6 +9,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'scripts'))
 from organize_issues import (
     PARENT_MARKER,
+    await_projection,
     classify,
     classify_pr,
     deployment_lifecycle,
@@ -116,6 +117,22 @@ class IssueOrganizationTests(unittest.TestCase):
         self.assertEqual(verify_projection(observed,{1:{'node_id':'node'}},{1:c},'operations',{1:c}),{'1':'Awaiting approval'})
         with self.assertRaises(RuntimeError):verify_projection(observed,{1:{'node_id':'node'}},{1:c|{'environment':'development'}},'operations',{1:c})
         with self.assertRaises(RuntimeError):verify_projection([],{1:{'node_id':'node'}},{1:c},'operations',{1:c})
+
+    @patch('organize_issues.time.sleep')
+    @patch('organize_issues.project_items')
+    def test_readback_retries_index_lag_without_replaying_writes(self, read, sleep):
+        c={'lane':'engineering','area':'General'}
+        card={'content':{'id':'node'},'fieldValues':{'nodes':[
+            {'field':{'name':'Status'},'name':'In Progress'},
+            {'field':{'name':'Area'},'name':'General'}]}}
+        args=('project',{1:{'node_id':'node'}},{1:c},'engineering',{1:c},{1:'In Progress'})
+        read.side_effect=[[],[card]]
+        self.assertEqual(await_projection(*args),{'1':'In Progress'})
+        sleep.assert_called_once_with(1)
+        read.side_effect=None
+        read.return_value=[]
+        with self.assertRaisesRegex(RuntimeError,'Missing active Project card'):
+            await_projection(*args)
 
     def test_future_platform_work_is_classified_without_registration(self):
         self.assertEqual(classify(issue(),CONFIG,{}),{'lane':'engineering','area':'General'})
