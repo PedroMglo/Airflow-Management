@@ -80,6 +80,7 @@ def write_artifacts(projects,sources,output):
     """The effective index may retain a previous approved project while another upgrades."""
     result={'schema':1,'projects':projects}
     target=Path(output);target.mkdir(parents=True,exist_ok=True)
+    (target/'openlineage.yml').write_bytes((ROOT/'infrastructure/lineage/openlineage.yml').read_bytes())
     for p in projects:
         if p['enabled'] and 'dbt' in p['components']:
             os.environ['RESOURCE_SOURCE_REPOSITORY']=str(Path(sources[p['id']]).resolve())

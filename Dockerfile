@@ -27,5 +27,6 @@ COPY --chown=1000:0 infrastructure/airflow /opt/airflow/config
 COPY --from=manager_configuration --chown=1000:0 project-index.json /opt/airflow/config/approved.json
 COPY --chown=1000:0 validation /opt/airflow/validation
 COPY --chown=1000:0 contracts /opt/airflow/contracts
+COPY --chown=1000:0 templates/project /opt/airflow/templates/project
 COPY --chown=1000:0 runtime /opt/airflow/runtime
 ENV PYTHONPATH=/opt/airflow/config:/opt/airflow
