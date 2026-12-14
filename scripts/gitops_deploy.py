@@ -55,7 +55,7 @@ def inputs_digest(index):
     # Approval records affect grants, not executable image contents. Inserting a
     # data-only approval must not rebuild/restart the Airflow platform.
     files=command('git','-C',str(ROOT),'ls-tree','-r','HEAD','--','Dockerfile','.dockerignore','.gitleaks.toml',
-        'scripts','compose.yaml','compose.airflow.yaml','infrastructure/airflow','infrastructure/lineage',
+        'scripts','compose.yaml','compose.airflow.yaml','compose.production.yaml','compose.production.base.yaml','infrastructure/airflow','infrastructure/lineage',
         'validation','contracts','templates/project','policies','config','runtime').splitlines()
     files=[f for f in files if '\tpolicies/approvals/' not in f]
     return hashlib.sha256(json.dumps({'files':files,'projects':index},sort_keys=True).encode()).hexdigest()
@@ -555,6 +555,13 @@ def rollout_checks(plan, validation, revision, output, *, observed=None, api=Non
         name = project['id']
         request = plan['requests'][name]
         proofs = request['proofs'].copy()
+        if project['environment']=='production':
+            recorded=plan.setdefault('promotion_observations',{})
+            if name not in recorded:
+                from promotion_checks import dev_proofs
+                try:recorded[name]=dev_proofs(project,project_runtime(plan,project))
+                except (ValueError,OSError,KeyError,TypeError,StopIteration,subprocess.SubprocessError):recorded[name]={}
+            proofs.update(recorded[name])
         failed = set()
         if not image:
             proofs.pop('approval',None)
