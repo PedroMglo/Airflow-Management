@@ -1,0 +1,10 @@
+{
+  "branch": "air-dev",
+  "bundle_path": "airflow",
+  "commit_sha": "be3b7e937bcff70c6872eea45a22c01a65af7fb9",
+  "contract_version": 1,
+  "enabled": true,
+  "environment": "development",
+  "project_id": "conformance-files",
+  "repository": "PedroMglo/de-conformance-files"
+}
