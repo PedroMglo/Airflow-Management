@@ -105,12 +105,12 @@ def compare(summary, before, after, minutes, *, api=gh, now=None):
     data = [summarize(inventory(repo, start, end, api)) for start, end in periods]
     lines = ["## Actions · comparação de janelas UTC de igual duração", "",
              f"A: {utc(periods[0][0])} — {utc(periods[0][1])}; B: {utc(periods[1][0])} — {utc(periods[1][1])}",
-             "", "| Workflow ID | Runs A / B | Sucesso A / B | Skipped A / B | Cancelled A / B | Failure + startup A / B | Pendentes A / B | Fila mediana s A / B | Duração mediana s A / B |",
-             "|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
+             "", "| Workflow ID | Runs A / B | Sucesso A / B | Skipped A / B | Cancelled A / B | Failure + startup A / B | Pendentes A / B | Outros A / B | Amostra temporal A / B | Fila mediana s A / B | Duração mediana s A / B |",
+             "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
     for key in sorted(set(data[0]) | set(data[1])):
         left, right = (v.get(key, {}) for v in data)
-        def pair(fn):
-            return " / ".join(str(fn(v)) for v in (left, right))
+        def pair(fn, rows=(left, right)):
+            return " / ".join(str(fn(v)) for v in rows)
         def count(row, name):
             return row.get("conclusions", {}).get(name, 0)
         def timing(row, name):
@@ -120,7 +120,9 @@ def compare(summary, before, after, minutes, *, api=gh, now=None):
                   pair(lambda v: count(v, "success")), pair(lambda v: count(v, "skipped")),
                   pair(lambda v: count(v, "cancelled")),
                   pair(lambda v: count(v, "failure") + count(v, "startup_failure")),
-                  pair(lambda v: count(v, "pending")), pair(lambda v: timing(v, "queue_median_seconds")),
+                  pair(lambda v: count(v, "pending")),
+                  pair(lambda v: sum(count(v, k) for k in ("other", "action_required", "timed_out", "neutral", "stale"))),
+                  pair(lambda v: v.get("timed", 0)), pair(lambda v: timing(v, "queue_median_seconds")),
                   pair(lambda v: timing(v, "wall_median_seconds"))]
         lines.append("| " + " | ".join(values) + " |")
     lines.extend(["", "| Evento | Runs A | Runs B |", "|---|---:|---:|"])
