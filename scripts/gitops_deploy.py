@@ -220,7 +220,10 @@ def rollout_scope(plan,receipt,image,previous_model=None):
             hard.add(service)
         if model is not None and (previous_model or {}).get('services',{}).get(service)!=model['services'].get(service):
             hard.add(service)
-    platform_change=receipt.get('image')!=image
+    def bundles(values):
+        return sorted((p['id'],p.get('repository'),p.get('subdir'),p.get('git_conn_id')) for p in values if p['enabled'])
+    control_reload=bundles(projects)!=bundles(receipt.get('projects',[]))
+    platform_change=receipt.get('image')!=image or control_reload
     if platform_change:
         groups={config['execution_profiles'][config['project_profiles'][p['id']]]['service'] for p in projects if p['enabled']}
     drain=None if platform_change else [p['id'] for p in projects if config['execution_profiles'][config['project_profiles'][p['id']]]['service'] in hard]
@@ -228,7 +231,7 @@ def rollout_scope(plan,receipt,image,previous_model=None):
     retired={name for name in (previous_model or {}).get('services',{}) if name.startswith('worker') and name not in desired}
     if model is not None:groups=desired & set(model.get('services',{})) if platform_change else groups & desired
     return {'changed_projects':sorted(changed),'worker_services':sorted(groups),'retire_worker_services':sorted(retired),
-            'drain_projects':drain,'platform_change':platform_change}
+            'drain_projects':drain,'platform_change':platform_change,'control_reload':control_reload}
 
 def build_release(plan,output):
     """One native image per approved dependency base, shared only when compatible."""
@@ -781,7 +784,10 @@ def apply(output):
                 states.setdefault('projects',{})[p['id']]={'enabled':False,'manager_commit':revision}
         atomic_json(CATALOG,states)
         compose(env,'up','-d','--no-deps','--wait','--wait-timeout','180',*(['api','scheduler','dag-processor','triggerer']+scope['worker_services']))
-        if not scope['platform_change']:
+        if scope.get('control_reload'):
+            compose(env,'restart','api','scheduler','dag-processor','triggerer')
+            compose(env,'up','-d','--no-deps','--wait','--wait-timeout','180','api','scheduler','dag-processor','triggerer')
+        elif not scope['platform_change']:
             compose(env,'restart','dag-processor')
             compose(env,'up','-d','--no-deps','--wait','--wait-timeout','180','dag-processor')
         # Inspect actual versioned exports on workers; dbt logic was validated

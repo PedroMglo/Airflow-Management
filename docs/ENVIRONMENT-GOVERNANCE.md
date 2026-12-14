@@ -191,3 +191,9 @@ segunda edição manual da imagem no perfil: este limita confiança, queue e
 capacidade. A herança real da imagem e dos locks continua a ser verificada.
 Um worker registado ainda não criado é `AWAITING_ROLLOUT`; a ausência inicial não
 é tratada como falha de um worker existente. Ambiguidade ou drift continuam a falhar.
+
+Adicionar ou retirar uma identidade de bundle exige recarregar a configuração dos
+processos de controlo. Na topologia de API única isto é feito após drain, sem
+recriar workers cuja configuração permaneça igual. Mudar apenas o SHA de um
+bundle já registado não reinicia API/scheduler: recarrega apenas o DAG processor,
+com versões anteriores disponíveis nos workers para os runs iniciados.
