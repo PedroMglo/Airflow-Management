@@ -135,7 +135,8 @@ def git_file(p,commit,path):
 
 def manager_file(commit,path):
     if not re.fullmatch('[0-9a-f]{40}',commit):raise ValueError('Immutable manager commit required')
-    allowed=['policies/resource-authority.json','policies/runtime-images.json']
+    allowed=['policies/resource-authority.json','policies/runtime-images.json',
+             'docs/evidence/CASA-CANDIDATE-READINESS.json']
     if path not in allowed and not re.fullmatch(r'policies/security-exceptions/[a-z][a-z0-9_-]+\.yml',path):
         raise ValueError('Unauthorized administrative source path')
     command=['git','-C',str(ROOT)]
