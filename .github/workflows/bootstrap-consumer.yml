@@ -17,6 +17,10 @@ on:
       dbt:
         type: boolean
         default: false
+      prepared_seed:
+        description: Signed administrator seed SHA for a pre-created private repository
+        type: string
+        default: ''
       apply:
         description: Create private repository after reviewing plan
         type: boolean
@@ -55,6 +59,7 @@ jobs:
           client-id: ${{ vars.CONSUMER_APP_CLIENT_ID }}
           private-key: ${{ secrets.CONSUMER_APP_PRIVATE_KEY }}
           owner: ${{ steps.target.outputs.owner }}
+          repositories: ${{ inputs.prepared_seed != '' && steps.target.outputs.name || '' }}
           permission-contents: write
           permission-workflows: write
           permission-administration: write
@@ -62,6 +67,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           APPLY: ${{ inputs.apply }}
+          PREPARED_SEED: ${{ inputs.prepared_seed }}
           REPOSITORY: ${{ steps.target.outputs.repository }}
           BOT: ${{ steps.app.outputs.app-slug }}[bot]
           DESCRIPTION: ${{ inputs.description }}
