@@ -220,3 +220,11 @@ A recriação do control plane pode alterar o IP interno da API. Depois do `up`
 e health check, o rollout reconcilia novamente os endpoints aprovados nas ACLs
 dos workers antes do readback final. Preserva hashes, estados e identidade dos
 workers verificados; não aprova recursos nem repete ingestões ou testes dbt.
+
+Marquez é o backend central partilhado: DEV e PRD ligam-se à sua rede interna
+`airflow-management_lineage`, com saída dos workers limitada ao endpoint de
+lineage. As redes de controlo, PostgreSQL, brokers, volumes e secrets continuam
+separadas. Os namespaces de jobs distinguem o ambiente e os datasets distinguem
+a base física. Não se pressupõe multi-tenancy/RBAC no Marquez. A rede PRD antiga
+é preservada; não são eliminados recursos por esta alteração. Usar dois aliases
+homónimos em interfaces distintas não garante que Jetty escute ambos os IPs.
