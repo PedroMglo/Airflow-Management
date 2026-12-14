@@ -88,14 +88,16 @@ def dev_proofs(project,runtime):
         history=json.loads(prior_receipt.read_text())
         if history.get('status')!='PASS':break
         old=next((p for p in history['projects'] if p['id']==project['id']),None)
-        if not old or old['commit']!=project['commit']:continue
+        if (not old or any(old[k]!=project[k] for k in ['commit','requirements_lock_sha256','components','resource_requirements'])
+            or validation_tree(history['manager_commit'])!=validation_tree('HEAD')):continue
         model=json.loads(path.read_text())['services'].get(service,{})
         if model.get('image')==history.get('worker_images',{}).get(service) and model.get('hostname'):
             hosts[model['hostname']]=model['image']
     base=json.loads(docker('image','inspect',runtime))[0]['RootFS']['Layers']
     compatible=set()
     for host,image in hosts.items():
-        layers=json.loads(docker('image','inspect',image))[0]['RootFS']['Layers']
+        try:layers=json.loads(docker('image','inspect',image))[0]['RootFS']['Layers']
+        except subprocess.CalledProcessError:continue
         if layers[:len(base)]==base:compatible.add(host)
     api=client(target_environment='dev');refs=[];observations=[]
     dags=[name for name,sha in receipt['observed_versions'].items() if name.startswith(project['id']+'.') and sha==project['commit']]
