@@ -6,3 +6,6 @@ __pycache__/
 *.key
 *.pem
 *.dump
+/build/
+/dist/
+*.egg-info/

@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "collected_at": "2026-12-14T07:14:01.013937+00:00",
+  "source_commit": "db8ab5b1e37e041fa944272a5b03fe70cadaeec5",
+  "issues": [
+    76,
+    104
+  ],
+  "wheel_sha256": "75cbc93a1c071449eb9568011c7a4a80fafddf4649a24a42652734fbc69aa9bc",
+  "offline_install": "PASS",
+  "pip_check": "PASS",
+  "build_backend": "setuptools 84.2.1, hash-locked",
+  "scope": "Installed wheel, offline synthetic scaffolds. No GitHub bootstrap, grant, deployment or agent invocation is attested.",
+  "cases": [
+    {
+      "name": "minimal",
+      "components": [
+        "airflow"
+      ],
+      "local_validation": "PASS",
+      "remote": "NOT_RUN",
+      "runtime": "NOT_RUN",
+      "idempotent_init": "PASS",
+      "dry_run_no_writes": "PASS",
+      "git_not_initialized": true,
+      "hooks_inactive": true,
+      "files": 37,
+      "tree_sha256": "cd981c91b26291213b1d59bc1cc82da353fb88c5224bcf7634024eea95751037"
+    },
+    {
+      "name": "complete",
+      "components": [
+        "airflow",
+        "dlt",
+        "dbt"
+      ],
+      "local_validation": "PASS",
+      "remote": "NOT_RUN",
+      "runtime": "NOT_RUN",
+      "idempotent_init": "PASS",
+      "dry_run_no_writes": "PASS",
+      "git_not_initialized": true,
+      "hooks_inactive": true,
+      "files": 55,
+      "tree_sha256": "d4c584804f069f2cdf1427d322ea74003b6264e7dcf5e60113853f1aae5605c7"
+    }
+  ],
+  "retention": {
+    "owner": "Airflow-Management #76",
+    "class": "T2",
+    "review_days": 14,
+    "automatic_deletion": false
+  },
+  "distribution": {
+    "files": 78,
+    "provider_names_only": true,
+    "manager_grants_scripts_and_agents_absent": true
+  }
+}
