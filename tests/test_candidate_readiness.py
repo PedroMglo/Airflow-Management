@@ -1,0 +1,106 @@
+"""Preparing an immutable candidate never grants resources or replaces a release."""
+import copy
+import hashlib
+import json
+import sys
+import tempfile
+import unittest
+from contextlib import ExitStack
+from pathlib import Path
+from unittest.mock import patch
+
+import yaml
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'scripts'))
+import generate_release as release
+import resource_requests
+from deployments import validate_manifest
+
+from validation import governance
+
+
+class CandidateReadinessTests(unittest.TestCase):
+    def setUp(self):
+        self.manifest={'contract_version':1,'project_id':'example','repository':'team/example',
+            'branch':'airflow','commit_sha':'a'*40,'bundle_path':'airflow','environment':'conformance','enabled':True}
+        self.project={'id':'example','branch':'airflow','commit':'a'*40,'environment':'conformance',
+            'enabled':True,'runtime_id':'old','components':['airflow'],'allowed_pools':['example_tasks']}
+        self.runtime={'kind':'runtime','id':'new','request_sha256':'b'*64,'bindings':{'dependencies_sha256':'lock'},
+            'request':{'runtime':{'image':'sha256:'+'1'*64},'request':{'required_by':['example.domain.test']}}}
+
+    def generate(self,declared='new',items=None):
+        selected=items if items is not None else [self.runtime]
+        def blob(p,sha,path):
+            if path=='airflow/project.yml':return yaml.safe_dump({'resources':{'runtime':declared}}).encode()
+            return b''
+        def git(p,args):
+            return 'a'*40 if args[0]=='rev-list' else '\n'.join('airflow/contracts/runtimes/'+i['id']+'.yml' for i in selected)
+        with ExitStack() as stack:
+            for name,value in [('project_binding',self.project),('authority',{'project_profiles':{'example':'worker'},'execution_profiles':{'worker':{'queue':'example'}}}),
+                               ('git_file',None),('source',None),('fetch_request',{}),('envelope',None),('discover_security',[])]:
+                mocked=stack.enter_context(patch.object(release,name,return_value=copy.deepcopy(value)))
+                if name=='git_file':mocked.side_effect=blob
+                if name=='source':mocked.side_effect=git
+                if name=='envelope':mocked.side_effect=copy.deepcopy(selected)
+            write=stack.enter_context(patch.object(release,'write_artifacts',side_effect=lambda p,*a,**k:p))
+            result=release.generate({'example':'.'},'unused',manifests=[self.manifest],index_only=True)
+            self.assertTrue(write.call_args.kwargs['index_only'])
+            return result[0]
+
+    def test_candidate_uses_declared_runtime_without_provisioning_or_grants(self):
+        p=self.generate()
+        self.assertEqual(p['runtime_id'],'new')
+        self.assertEqual(p['commit'],self.manifest['commit_sha'])
+        self.assertEqual(p['resource_requirements'][0]['request_sha256'],'b'*64)
+        self.assertNotIn('status',p['resource_requirements'][0])
+        self.assertEqual(p['requirements_lock_sha256'],hashlib.sha256(b'').hexdigest())
+        self.assertEqual(self.project['runtime_id'],'old')
+
+    def test_missing_extra_or_inconsistent_runtime_rejected(self):
+        for declared,items in [('other',None),('new',[]),('new',[self.runtime,self.runtime|{'id':'other'}])]:
+            with self.subTest(declared=declared,items=items),self.assertRaisesRegex(ValueError,'matching Runtime Contract'):
+                self.generate(declared,items)
+
+    def test_native_manifest_unknown_properties_and_wrong_branch_blocked(self):
+        self.assertEqual(validate_manifest(self.manifest),self.manifest)
+        for change in [{'approved':True},{'branch':'airflow','environment':'production'},{'commit_sha':'main'}]:
+            with self.subTest(change=change),self.assertRaises(ValueError):
+                validate_manifest(self.manifest|change)
+
+    def test_index_only_never_materializes_operational_resources(self):
+        with (tempfile.TemporaryDirectory() as tmp,patch.object(release,'overlay',side_effect=AssertionError('No mounts')),
+              patch.object(release,'write_dbt_profile',side_effect=AssertionError('No operational profiles'))):
+            release.write_artifacts([],{},tmp,index_only=True)
+            self.assertEqual({p.name for p in Path(tmp).iterdir()},{'airflow.cfg','project-index.json'})
+
+    def test_old_exception_never_transfers_to_new_runtime_or_environment(self):
+        value=yaml.safe_load((ROOT/'policies/security-exceptions/dlt_orjson_conformance_001.yml').read_text())
+        pid=value['request']['project_id'];rid=value['security_exception']['runtime_id']
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp)/'policies/security-exceptions';folder.mkdir(parents=True)
+            schemas=Path(tmp)/'contracts/v1';schemas.mkdir(parents=True)
+            (schemas/'security_exception.schema.json').write_bytes((ROOT/'contracts/v1/security_exception.schema.json').read_bytes())
+            file=folder/(value['security_exception']['id']+'.yml')
+            file.write_text(yaml.safe_dump(value))
+            with patch.object(governance,'ROOT',Path(tmp)):
+                self.assertEqual(governance.discover_security(pid,{'new':{}},environment='conformance'),[])
+                self.assertEqual(governance.discover_security(pid,{rid:{}},environment='production'),[])
+                value['security_exception']['expires_at']='2000-01-01T00:00:00Z';file.write_text(yaml.safe_dump(value))
+                with self.assertRaisesRegex(ValueError,'expired'):
+                    governance.discover_security(pid,{rid:{}},environment='conformance')
+
+    def test_exception_binds_selected_image_and_lock_not_profile_default(self):
+        value={'security_exception':{'runtime_id':'new'}}
+        runtime={'runtime':{'image':'selected','dependencies_file':'airflow/requirements.lock'}}
+        project=self.project|{'runtime_id':'new'}
+        digest=hashlib.sha256(b'lock').hexdigest()
+        def blob(p,sha,path):
+            return b'resources: {runtime: new}' if path.endswith('project.yml') else b'lock'
+        audits={'images':{'selected':{'dependencies_sha256':digest}}}
+        with patch.object(resource_requests,'git_file',side_effect=blob),patch.object(resource_requests,'fetch_request',return_value=runtime),patch.object(resource_requests,'manager_file',return_value=json.dumps(audits).encode()):
+            result=resource_requests.security_bindings(project,'c'*40,value)
+            self.assertEqual(result,{'runtime':{'image':'selected','dependencies_sha256':digest}})
+            audits['images']['selected']['dependencies_sha256']='different'
+            with patch.object(resource_requests,'manager_file',return_value=json.dumps(audits).encode()),self.assertRaisesRegex(ValueError,'exact audited'):
+                resource_requests.security_bindings(project,'c'*40,value)

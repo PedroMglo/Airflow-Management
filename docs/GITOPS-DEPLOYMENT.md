@@ -77,3 +77,36 @@ filhos órfãos. O diagnóstico de 13-12 encontrou 252 processos zombie no DAG
 processor e 254/256 entradas no cgroup, impedindo os health checks. A correção
 mantém o limite de processos e é aplicada pelo rollout normal após drain. Os
 snapshots preservam também esta opção para recuperação.
+
+### Preparar um candidato sem substituir o deployment ativo
+
+O mesmo gerador aceita um manifesto nativo de oito campos fora do catálogo:
+
+```sh
+python scripts/generate_release.py \
+  --manifest /caminho/privado/candidato.json \
+  --source projeto=/caminho/checkout-git-autorizado \
+  --index-only --output .local/candidate-preview
+```
+
+A proposta passa pelo mesmo JSON Schema e identidade administrativa. O SHA deve
+pertencer à branch autorizada. O runtime é selecionado pelo `project.yml` e deve
+ter exatamente um Runtime Contract correspondente. Imagem e lock permanecem
+vinculados ao pedido imutável; auditoria, aprovação e entrega continuam gates
+independentes. A seleção do runtime não reutiliza o default histórico do perfil.
+
+`--index-only` gera apenas `project-index.json` e `airflow.cfg`, com GitDagBundle
+oficial fixado no SHA. Não gera mounts/perfis operacionais, não provisiona recursos,
+não verifica ligações nem aplica configuração aos serviços. Estes ficheiros são
+artefactos privados descartáveis: nunca devem substituir manualmente o catálogo
+ou ser apresentados como deployment concluído. A aplicação continua pelo fluxo
+GitOps existente, após todos os controlos obrigatórios.
+
+O gate de referências examina operandos de caminhos de filesystem e pesquisa de
+imports, incluindo aliases e constantes locais simples. Literais em comparações
+de segurança, mensagens e fixtures negativas não são referências executáveis.
+A regra é igual para código e testes; não constitui confinamento de Python nem
+substitui o isolamento e a confiança dos autores.
+
+A análise da Casa em `docs/CASA-CANDIDATE-READINESS.md` mostra uma preparação sem
+ativação, distinguindo aprovações administrativas de recursos entregues.

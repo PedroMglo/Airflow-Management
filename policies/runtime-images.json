@@ -58,6 +58,33 @@
         "c57ed39c1db9224e9874e6bc56a6c8d1915faa6f079bc0eef49e8cc5c8270933"
       ],
       "image_audit": "docs/evidence/HARDENED-RUNTIME-IMAGE.json"
+    },
+    "sha256:e873bf1173b10742ac88dce714282566af49cc740daaad1b3e280661e7447965": {
+      "dependencies_sha256": "c5c4b68adad785a33ef8dba06bdae081bea00c0666f87a4dc7498bbb74bfdb4c",
+      "locks": {
+        "/tmp/airflow.lock": "fcc4152933393ab92c4c48ca3b67a8d6a670d78f10579a2aaa158499439a6ffd",
+        "/tmp/dbt.lock": "c57ed39c1db9224e9874e6bc56a6c8d1915faa6f079bc0eef49e8cc5c8270933",
+        "/tmp/dlt.lock": "c5c4b68adad785a33ef8dba06bdae081bea00c0666f87a4dc7498bbb74bfdb4c"
+      },
+      "audit_findings": [
+        {
+          "scope": "dlt",
+          "name": "orjson",
+          "version": "3.13.0",
+          "advisory_ids": [
+            "PYSEC-2026-4403",
+            "PYSEC-2026-4404",
+            "PYSEC-2026-4405",
+            "PYSEC-2026-4406"
+          ],
+          "fixed_versions": []
+        }
+      ],
+      "image_audit_matches": 31,
+      "audit_date": "2026-12-14",
+      "production_allowed": false,
+      "validation": "docs/evidence/CASA-CANDIDATE-READINESS.json",
+      "security_follow_up": "https://github.com/PedroMglo/Airflow-Management/issues/163"
     }
   }
 }
