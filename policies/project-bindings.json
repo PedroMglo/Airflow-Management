@@ -34,7 +34,14 @@
       "dbt_password_env": "DBT_ENV_SECRET_CASA_PASSWORD",
       "deployment_environments": [
         "production"
-      ]
+      ],
+      "environments": {
+        "prd": {
+          "runtime_id": "casa-inteligente-py312-v2",
+          "dbt_connection_id": "casa_inteligente_postgres_dbt",
+          "dbt_schema": "casa_migration_staging"
+        }
+      }
     },
     "conformance-tabular": {
       "repository_slug": "PedroMglo/de-conformance-tabular",
