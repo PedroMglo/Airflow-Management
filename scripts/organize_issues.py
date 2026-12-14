@@ -16,8 +16,8 @@ from github_projects import (
     ensure_project,
     ensure_select,
     ensure_view,
-    reconcile_item_membership,
     project_items,
+    reconcile_item_membership,
     set_issue_fields,
 )
 from resource_requests import LEGACY_MARKER, MARKER, RESOURCE_STATES, gh, marker_item, normalized, pages
