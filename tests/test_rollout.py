@@ -325,6 +325,7 @@ class RolloutTests(unittest.TestCase):
                 stack.enter_context(patch.dict(deploy.os.environ))
                 stack.enter_context(patch("resource_provisioning.inspect_worker",return_value=({}, {"Id":"worker"})))
                 stack.enter_context(patch("resource_provisioning.worker_identity",return_value={"worker_boot_id":"boot","network_namespace":"ns"}))
+                stack.enter_context(patch.object(deploy,"refresh_control_endpoints"))
                 mocks = {
                     k: stack.enter_context(patch.object(deploy, k, return_value=v))
                     for k, v in patches.items()

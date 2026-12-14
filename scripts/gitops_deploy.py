@@ -466,6 +466,23 @@ def verify_resources(project, states, identity=None):
             raise RuntimeError('Stale worker authorization: '+key)
 
 
+def refresh_control_endpoints(plan):
+    """Native container replacement can change an approved service's IP address."""
+    from reconcile_resources import CATALOG
+    from resource_provisioning import reconcile_network
+    states=current_states()
+    for project in plan['index']['projects']:
+        if not project['enabled']:continue
+        verify_resources(project,states)
+        network=reconcile_network(project['id'],project['resource_envelopes'])
+        # This updates an existing endpoint proof, never grants or resource status.
+        verify_resources(project,states,network)
+        for request in project['resource_requirements']:
+            key=':'.join((project['id'],request['kind'],request['id']))
+            if 'network' in states['resources'][key]:states['resources'][key]['network']=network
+    atomic_json(CATALOG,states)
+
+
 def verify_live(image,output,projects,*,worker_images=None,selected=None):
     from resource_provisioning import inspect_worker, worker_identity
     services=live_services();workers=worker_images or {'worker':image}
@@ -798,6 +815,7 @@ def apply(output):
         elif not scope['platform_change']:
             compose(env,'restart','dag-processor')
             compose(env,'up','-d','--no-deps','--wait','--wait-timeout','180','dag-processor')
+        if scope['platform_change']:refresh_control_endpoints(plan)
         # Inspect actual versioned exports on workers; dbt logic was validated
         # above in isolation, not repeated in each live component.
         for service in plan.get('worker_images',{'worker':image}):
