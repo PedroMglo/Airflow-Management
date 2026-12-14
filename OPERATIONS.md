@@ -36,11 +36,16 @@ serviços existentes. Consultar a governação de armazenamento em sysworkspace.
    `docker compose --env-file .local/release.env run --rm --no-deps volume-init`;
    `docker compose --env-file .local/release.env run --rm --no-deps init`.
    Migra só a base Airflow nova e cria o administrador FAB; não imprime password.
-8. Só numa instalação nova, preparar também as identidades/CA/secrets Marquez e
-   do workload de conformidade seguindo `infrastructure/postgres/provision.py`
-   e a baseline. Confirmar os nomes/destinos antes de qualquer criação; estes
-   procedimentos não são um restauro automático. Nunca os executar cegamente
-   contra identidades ou dados existentes.
+8. Só numa instalação nova, preparar metadados Airflow por ambiente com
+   `infrastructure/postgres/provision_environment.py` e novos consumidores com
+   `infrastructure/postgres/provision_project.py`. Preservar/reutilizar as
+   identidades e os backups dos metadados Marquez; a configuração privada do
+   servidor é renderizada por `infrastructure/runtime/render_private.py`.
+   As Variables dos consumidores são geradas pelo GitOps autorizado.
+   A receita inicial específica de conformidade foi arquivada em
+   `fixtures/legacy-conformance/`; não é um procedimento executável de onboarding
+   ou restauro. Confirmar nomes/destinos antes de qualquer criação e nunca
+   recriar identidades/dados existentes.
    `docker compose --env-file .local/release.env up -d --wait --wait-timeout 240`.
    Executar `validate_bundle.py` por `compose exec -T` no DAG processor e worker.
    Validar import errors, Celery ping e saúde do scheduler/triggerer/API.
