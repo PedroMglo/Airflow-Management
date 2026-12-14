@@ -1,6 +1,7 @@
 """The tracked consumer template defines the minimum tree for each component."""
 
 import ast
+import hashlib
 import json
 import re
 import tomllib
@@ -14,6 +15,15 @@ from . import CONSUMER_HARNESS_FILES, CONSUMER_SHARED_SKILLS, SHARED_SKILLS
 from .governance import load
 
 TEMPLATE = Path(__file__).resolve().parents[1] / "templates/project"
+
+# Exact stock workflow published through 9b659f3 (standard 1.1.0). Retain
+# compatibility for existing consumers while updates propose the current file.
+# No consumer-supplied digest can add a workflow to this reviewed allowlist.
+PREVIOUS_WORKFLOW_SHA256 = "4fae15d7240c8cb9b3f18283ba17e261f6acd0bcbd49c73b61d9d4874c78d72e"
+
+
+def previous_workflow(content):
+    return hashlib.sha256(content).hexdigest() == PREVIOUS_WORKFLOW_SHA256
 
 
 SPECIALISTS = {
@@ -89,12 +99,14 @@ def repository_files(components):
 def check_repository(read, components):
     """Read only manager-required blobs, never execute a consumer workflow."""
     for rel in repository_files(components):
-        content = read(rel).strip()
+        original = read(rel)
+        content = original.strip()
         if not content:
             raise ValueError(f"Empty required file: {rel}")
         if (
             rel.parts[0] == ".github"
             and content != (TEMPLATE / rel).read_bytes().strip()
+            and not (rel == Path(".github/workflows/airflow.yml") and previous_workflow(original))
         ):
             raise ValueError(f"Managed workflow differs from standard: {rel}")
 

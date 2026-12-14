@@ -1,0 +1,21 @@
+name: Validate Airflow source branch
+on:
+  push:
+    branches: [airflow, air-dev, main]
+  pull_request:
+    branches: [airflow, air-dev, main]
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: python3 -m compileall -q airflow
+      - uses: gitleaks/gitleaks-action@dcedce43c6f43de0b836d1fe38946645c9c638dc
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+# Full contract/provider/native parsing and promotion gates belong to the manager.
+# Consumer PRs never run on the privileged deployment runner.
