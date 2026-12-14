@@ -278,7 +278,7 @@ def validate_candidate(plan,image,output,*,revision=None):
             if not revision or (project is not None and project['id']!=name):
                 continue
             matrix=evidence.report(request['manifest'],request['components'],request['proofs'],
-                revision=revision,run=deployment_run(),runtime=project_runtime(plan,next(p for p in plan['index']['projects'] if p['id']==name)),
+                revision=revision,run=deployment_run(),runtime=project_runtime(plan,{'id':name}),
                 fingerprint=[plan['fingerprint'],image],failures={check})
             matrices[name]=matrix
             summary(matrix)
