@@ -169,7 +169,7 @@ def run(dry_run=False):
         if dry_run:
             source=prepare_source(p)
             from validation.governance import discover
-            records=discover(source,p['id'],manager=True)
+            records=discover(source,p['id'],manager=True,environment=p['environment'])
             reports.append({'project_id':p['id'],'commit_sha':p['commit'],'status':'VALIDATED_DATA_ONLY',
                 'requests':len(records),'consumer_code_executed':False});continue
         if reviewed_main()!=revision:raise ValueError('Main changed; retry with a fresh administrative snapshot')
