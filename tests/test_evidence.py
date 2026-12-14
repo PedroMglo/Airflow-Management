@@ -170,6 +170,8 @@ class EvidenceTests(unittest.TestCase):
             args = run.call_args.args[0]
             self.assertEqual(args[args.index("--network") + 1], "none")
             self.assertIn("--read-only", args)
+            self.assertIn("LOGNAME=airflow-validation", args)
+            self.assertIn("HOME=/tmp", args)
             self.assertNotIn("/var/run/docker.sock", " ".join(args))
             self.assertTrue(run.call_args.kwargs["capture_output"])
 

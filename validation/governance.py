@@ -92,7 +92,7 @@ def fingerprint(kind,value,resolved=None):
     return request_hash({'contract':value,'bindings':resolved or {}})
 
 
-def discover_security(project_id,runtimes):
+def discover_security(project_id,runtimes,*,environment=None):
     """Manager-only exceptions, bound to the exact selected immutable runtimes."""
     result=[]
     folder=ROOT/'policies/security-exceptions'
@@ -103,6 +103,12 @@ def discover_security(project_id,runtimes):
             raise ValueError('Security exceptions must be regular <=32KiB YAML files')
         value=load(path.read_text())
         if value.get('request',{}).get('project_id')!=project_id:continue
+        exception=value.get('security_exception',{})
+        # An exception for an older runtime/environment must never transfer to
+        # a new candidate or block its independent validation. Selected expired
+        # exceptions are still rejected by the unchanged validator below.
+        if exception.get('runtime_id') not in runtimes:continue
+        if environment is not None and exception.get('environment')!=environment:continue
         errors=validate('security_exception',value,path.name,project_id,manager=True)
         if errors:raise ValueError(path.name+': '+'; '.join(errors))
         resolved=bindings('security_exception',value,None,runtimes)
