@@ -1,5 +1,17 @@
 # Remote consumer bootstrap and update
 
+Standard 1.1.1 fixes the managed source workflow: full Git history, official
+Gitleaks 8.30.1 with the reviewed archive digest, a native Git connectivity check,
+and a scan of all history
+reachable from HEAD. It includes orphan roots and both sides of merges, without
+constructing a nonexistent root-parent range. Scan errors and findings fail CI.
+New scaffolds use this workflow. The exact stock 1.1.0 workflow remains accepted
+by its manager-owned digest, so this patch does not silently reject existing
+consumers. Update Consumer Standard/CLI update can upgrade that known stock
+file; modified workflows still require review and are never trusted by a
+consumer-provided fingerprint. Independent native bundle scanning, approval,
+resource checks and deployment gates remain mandatory for both versions.
+
 The manual **Bootstrap Consumer** and **Update Consumer Standard** workflows default to plan (`apply=false`). Both reuse the same generator and checks as the offline CLI. No deployment, resource grant, issue, data operation or merge is created by a plan. The update plan reads an authorized source checkout and lists only managed paths; it is not runtime certification.
 
 Apply requires explicit administrator dispatch on current protected main, both the original and rerun actor verified, and the matching GitHub Environment. Configure separate Apps and environments `consumer-bootstrap` and `consumer-update` with `CONSUMER_APP_CLIENT_ID` and `CONSUMER_APP_PRIVATE_KEY`. Optional bootstrap variable `CONSUMER_ORG` defaults to the manager account. Bootstrap uses the supported private-repository creation endpoint for the owner type, then verified App commits and additive branch rules; never overwrite an unrelated repository. Its installation must exclude the manager; do not install an all-repositories write App on the manager account. If plan constraints or the GitHub subscription prevent isolated creation, use a separately controlled consumer account/organization or manual private repository onboarding. Update tokens are narrowed to the exact registered repo; it proposes a PR, never merges. Do not copy owner tokens to consumers.

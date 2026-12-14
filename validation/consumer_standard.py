@@ -12,7 +12,13 @@ import yaml
 
 from .governance import load
 from .project import check_project
-from .standard import check_repository, consumer_harness, files, template_source
+from .standard import (
+    check_repository,
+    consumer_harness,
+    files,
+    previous_workflow,
+    template_source,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = Path(".github/workflows/airflow.yml")
@@ -133,7 +139,7 @@ def plan(root, defaults, *, previous=None, update=False):
                 action = "conflict"  # Never overwrite local agent instructions or hooks.
             if action == "preserve" and rel == WORKFLOW:
                 stock = current == previous or (
-                    update and hashlib.sha256(current).hexdigest() == V1_WORKFLOW
+                    update and (hashlib.sha256(current).hexdigest() == V1_WORKFLOW or previous_workflow(current))
                 )
                 action = "update" if stock else "conflict"
         elif (
@@ -179,7 +185,7 @@ def propose(root, defaults, *, previous=None, apply=False, update=False, local=F
                 if actions[rel] == "update":
                     old = path.read_bytes()
                     if old != previous and not (
-                        update and hashlib.sha256(old).hexdigest() == V1_WORKFLOW
+                        update and (hashlib.sha256(old).hexdigest() == V1_WORKFLOW or previous_workflow(old))
                     ):
                         raise ValueError("Workflow changed during update")
                 for parent in reversed(path.parents):
