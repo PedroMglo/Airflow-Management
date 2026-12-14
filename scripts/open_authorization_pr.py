@@ -68,7 +68,7 @@ def current_request(item,p):
 
 def pending_requests(project_id,issue_number=None,decision='approve'):
     repo=authority()['repository'];p=project(project_id);found={}
-    for issue in pages(f'repos/{repo}/issues?state=open'):
+    for issue in pages(f'repos/{repo}/issues?state=all'):
         if 'pull_request' in issue or not (issue.get('body') or '').startswith((MARKER,LEGACY_MARKER)):continue
         descriptor=marker_item(issue)
         if descriptor['project_id']!=project_id:continue

@@ -11,7 +11,8 @@ quando o recurso foi provisionado e verificado; uma falha mantém-na pendente.
 Aprovar recursos não promove código nem altera o commit de deployment.
 
 A descoberta usa os contratos imutáveis das issues existentes que ainda
-correspondem à declaração atual da branch autorizada. Pedidos aprovados ou
+correspondem à declaração atual da branch autorizada. Fechar uma issue manualmente
+não aprova nem rejeita o contrato permanente; a proposta continua elegível. Pedidos aprovados ou
 rejeitados na main não são novamente propostos, mesmo que aguardem credenciais
 ou provisionamento. Pedidos antigos preservam histórico; não entram no lote.
 As duas localizações de Connections são reconhecidas sem duplicar o hash.

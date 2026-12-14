@@ -67,7 +67,7 @@ class BatchTests(unittest.TestCase):
     @patch('open_authorization_pr.approved_decision',side_effect=lambda i:{'decision':'approve'} if i['id']=='approved' else None)
     def test_current_pending_only_and_duplicates_coalesced(self,approved,current,decode,read,pages,authority,project):
         def issue(number,identity,digest='a'):
-            return {'number':number,'body':'<!-- airflow-resource-v1 anything','item':record(identity,digest)}
+            return {'number':number,'state':'closed','body':'<!-- airflow-resource-v1 anything','item':record(identity,digest)}
         pages.return_value=[issue(4,'new'),issue(5,'new'),issue(6,'approved'),issue(7,'superseded')]
         self.assertEqual([e['issue'] for e in pending_requests('example')],[4])
         pages.return_value=[issue(4,'new'),issue(5,'new','b')]
@@ -94,7 +94,7 @@ class PublishBatchTests(unittest.TestCase):
         self.entries=[{'item':self.item,'issue':12,'decision':'approve'}]
         self.calls=[];self.old=pr()|{'number':22,'html_url':'https://example/22'}
         self.old['head']['sha']='c'*40
-        self.same_tree=False;self.verified=True;self.fresh=True
+        self.same_tree=False;self.verified=True;self.fresh=True;self.base_advanced=False
         self.patches=[patch('open_authorization_pr.pending_requests',side_effect=lambda *a:copy.deepcopy(self.entries)),
             patch('open_authorization_pr.authority',return_value={'repository':'owner/manager'}),
             patch('open_authorization_pr.project',return_value={'environment':'dev'}),
@@ -106,7 +106,7 @@ class PublishBatchTests(unittest.TestCase):
     def api(self,method,path,payload=None):
         self.calls.append((method,path,payload))
         if method=='GET':
-            if '/compare/' in path:return {'files':files([record()]),'merge_base_commit':{'sha':'a'*40}}
+            if '/compare/' in path:return {'files':files([record()]),'merge_base_commit':{'sha':'b'*40 if self.base_advanced else 'a'*40}}
             if path.endswith('/git/commits/'+'c'*40):return {'tree':{'sha':'new-tree' if self.same_tree else 'old-tree'}}
             if '/git/commits/' in path:return {'tree':{'sha':'base-tree'}}
             if '/git/matching-refs/' in path:return []
@@ -158,3 +158,19 @@ class PublishBatchTests(unittest.TestCase):
         for e in entries:
             self.assertIn(f"| #{e['issue']} |",body)
             self.assertIn(e['item']['request_sha256'],body)
+
+    def test_base_update_inherits_main_and_keeps_old_head(self):
+        self.base_advanced=True
+        self.run_batch(existing=True)
+        commit=next(b for m,p,b in self.calls if m=='POST' and p.endswith('/git/commits'))
+        self.assertEqual(commit['parents'],['c'*40,'a'*40])
+
+    def test_pending_revocation_survives_discovery_after_original_approval(self):
+        from approval_registry import proposal
+        from open_authorization_pr import retain_revocations
+        previous=proposal(self.item,12,'dev','reject')
+        with patch('open_authorization_pr.decode_issue',return_value=self.item),\
+            patch('open_authorization_pr.approved_decision',return_value={'decision':'approve'}):
+            kept=retain_revocations([],[previous])
+        self.assertEqual(kept[0]['decision'],'reject')
+        self.assertEqual(kept[0]['issue'],12)
