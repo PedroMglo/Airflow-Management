@@ -65,6 +65,7 @@ def _group_overlay(projects, policy, *, target_environment=None):
     prefix=selected["compose_project"]+"_"
     state="${AIRFLOW_STATE_DIR:-./"+state_root(selected["id"]).relative_to(Path(__file__).resolve().parents[1]).as_posix()+"}"
     volumes, files, worker, init = {}, {}, [], []
+    private_targets = []
     environments = set()
     reserved = {"logs", "bundles", "redis", "lineage-events"}
     root = "/run/project-secrets/"
@@ -118,11 +119,14 @@ def _group_overlay(projects, policy, *, target_environment=None):
                     not allowed
                     or allowed["mount_path"] != target
                     or allowed["mode"] != mode
-                    or target
-                    not in {
-                        "/opt/airflow/" + k + "/" + pid
-                        for k in ("project-state", "artifacts")
-                    }
+                    # Explicitly approved nested named volumes may shadow a
+                    # directory in the same project's state (e.g. OAuth state).
+                    # No path is inferred from a consumer or outside these roots.
+                    or not re.fullmatch(
+                        rf"/opt/airflow/(?:project-state|artifacts)/{pid}(?:/[a-z0-9][a-z0-9_-]*)*",
+                        target,
+                    )
+                    or allowed.get("directory_mode","0770") not in {"0700","0770"}
                     or not re.fullmatch("[a-z0-9][a-z0-9_-]*", local)
                     or local == physical
                     or local in reserved
@@ -142,6 +146,7 @@ def _group_overlay(projects, policy, *, target_environment=None):
                 worker.append(mount)
                 if mode == "rw":
                     init.append(mount)
+                    if allowed.get("directory_mode")=="0700":private_targets.append(target)
             if item["kind"] != "connection":
                 continue
             conn = item.get("bindings",{}).get("connection",req["connection"])
@@ -191,9 +196,8 @@ def _group_overlay(projects, policy, *, target_environment=None):
     if init:
         # Fixed commands and validated paths only. Never chown existing data recursively.
         dirs = [m["target"] for m in init]
-        tasks = [
-            "mkdir -p " + path + "/" + env for path in dirs if "/project-state/" in path
-        ]
+        state_dirs=[path+"/"+env for path in dirs if path.rsplit("/",1)[0]=="/opt/airflow/project-state"]
+        tasks = ["mkdir -p " + path for path in state_dirs]
         targets = " ".join(
             [
                 "/data",
@@ -201,10 +205,11 @@ def _group_overlay(projects, policy, *, target_environment=None):
                 "/bundles",
                 "/lineage-events",
                 *dirs,
-                *(d + "/" + env for d in dirs if "/project-state/" in d),
+                *state_dirs,
             ]
         )
         tasks.extend(["chown 1000:0 " + targets, "chmod 0770 " + targets])
+        if private_targets:tasks.append("chmod 0700 "+" ".join(private_targets))
         services["volume-init"] = {"volumes": init, "command": [" && ".join(tasks)]}
     return {"services": services, "volumes": volumes}
 
