@@ -1,6 +1,6 @@
 """Platform compliance checks; not an execution framework or sandbox."""
 
-__version__ = "1.1.0"
+__version__ = "1.1.2"
 SHARED_SKILLS = ()
 
 # Optional consumer-only assets. Never part of the deployment compliance minimum.
