@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import consumer_workflow as workflow
 
 from validation import __version__
-from validation.consumer_standard import propose, render
+from validation.consumer_standard import propose, read_manifest, render
 
 
 class RemoteTests(unittest.TestCase):
@@ -178,7 +178,8 @@ class RemoteTests(unittest.TestCase):
     def test_pr_only_for_known_files(self):
         folder = self.enterContext(tempfile.TemporaryDirectory())
         root = Path(folder)
-        propose(root, self.defaults, apply=True)
+        portable = render("coral", self.repo, None, ["dbt"], include_harness=True)
+        propose(root, portable, apply=True)
         (root / "README.md").write_text("private procedures")
         (root / "airflow/dags/extra.py").write_text(
             "raise RuntimeError('must never import')"
@@ -221,6 +222,10 @@ class RemoteTests(unittest.TestCase):
             {"object": {"sha": sha}},
             {"html_url": "url"},
         ]
+        plan = workflow.update(target, root, dry_run=True)
+        self.assertEqual(plan["paths"], ["airflow/docs/runbook.md"])
+        self.assertIsNone(read_manifest(root)["environment"])
+        self.gh.assert_not_called()
         with patch.dict(os.environ, GITHUB_SHA="a" * 40):
             self.assertEqual(workflow.update(target, root)["status"], "PROPOSED")
         self.assertEqual(
