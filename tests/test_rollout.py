@@ -221,6 +221,7 @@ class RolloutTests(unittest.TestCase):
                     return_value={"resources": {"alpha:runtime:approved": grant}},
                 )
             )
+            stack.enter_context(patch("resource_provisioning.inspect_worker", return_value=({}, {"Id":"worker"})))
             worker = stack.enter_context(
                 patch("resource_provisioning.worker_identity", return_value=identity)
             )
@@ -283,6 +284,9 @@ class RolloutTests(unittest.TestCase):
                 (output / "previous/airflow.cfg").write_text("old")
                 (output / "airflow.cfg").write_text("new")
                 (output / "workloads.json").write_text("{}")
+                (output / "project-index.json").write_text("{}")
+                (output / "previous/compose.json").write_text('{"services":{"api":{},"scheduler":{},"dag-processor":{},"worker":{},"triggerer":{}}}')
+                stack.enter_context(patch("reconcile_resources.CATALOG",local/"generated/authorization/resources.json"))
                 current = local / "deployments/current.json"
                 current.write_text('{"status":"PASS","fingerprint":"old"}')
                 plan = {
@@ -298,7 +302,10 @@ class RolloutTests(unittest.TestCase):
                 patches = {
                     "reviewed_main": "head",
                     "prepare": plan,
-                    "build": "new",
+                    "build_release": "new",
+                    "rollout_scope":{"changed_projects":["alpha"],"worker_services":["worker"],"drain_projects":None,"platform_change":True},
+                    "current_states":{"resources":{}},
+                    "publish_runtime_configuration":None,
                     "authority": {"repository": "org/manager"},
                     "validate_candidate": [
                         {"project_id": "alpha", "dag_ids": ["alpha.job.run"]}
@@ -344,6 +351,7 @@ class RolloutTests(unittest.TestCase):
                         None,
                         None,
                         RuntimeError("worker"),
+                        None,
                         None,
                     ]
                 elif failure == "resume":
@@ -458,6 +466,7 @@ class RolloutTests(unittest.TestCase):
                     return_value=({}, {"Id": "worker"}),
                 )
             )
+            stack.enter_context(patch("resource_provisioning.read_worker_index",return_value={"projects":[old]}))
             prepare = stack.enter_context(
                 patch.object(workflow, "prepare_source", return_value="effective")
             )

@@ -142,7 +142,7 @@ class ConnectionContractTests(unittest.TestCase):
             self.assertEqual(dag.tasks[0].pool,'example_resources_pending')
             self.assertEqual(dag.tasks[0].pool_slots,1)
             self.assertFalse(dag.is_paused)
-        state={'connections':{'example_postgres_raw':{'status':'VERIFIED','request_sha256':'a'*64,'project_id':'example'}}}
+        state={'projects':{'example':{'enabled':True}},'connections':{'example_postgres_raw':{'status':'VERIFIED','request_sha256':'a'*64,'project_id':'example'}}}
         dag=SimpleNamespace(dag_id='example.energy.test',tags=['connections:pending'],
                             tasks=[SimpleNamespace(pool='requested_pool')])
         self.assertEqual(apply_gate(dag,p,state),[])
