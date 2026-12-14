@@ -159,3 +159,9 @@ uma configuração como prova de execução. Os IDs PRE/POST permanecem iguais.
 A execução administrativa local na main protegida usa identificador `local-SHA`
 e os mesmos locks/gates. Não se apresenta como um run GitHub Actions. Este caminho
 permite aplicar diretamente sem aguardar a fila administrativa do runner.
+
+O namespace dos jobs OpenLineage é fixo por instância (`data-platform-development`
+ou `data-platform-production`), igual no scheduler, processor e respetivos workers,
+incluindo quando o catálogo DEV contém a referência legada de conformidade.
+O histórico `data-platform-conformance` é preservado. Identidades físicas dos
+mesmos datasets PostgreSQL continuam canónicas; não são renomeadas por este passo.

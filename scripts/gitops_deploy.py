@@ -661,13 +661,13 @@ def stage_resources(plan,output,env,scope,revision):
 
 def apply(output):
     output=Path(output);revision=reviewed_main()
-    os.environ.setdefault('AIRFLOW_MANAGEMENT_EXECUTION_ID','local-'+revision)
     if command('git','-C',str(ROOT),'status','--porcelain'):
         raise ValueError('Deployment requires an unmodified reviewed administrative tree')
     current=state_root(root=ROOT)/'deployments/current.json'
     receipt=json.loads(current.read_text()) if current.exists() else {}
     if receipt and receipt.get('status') != 'PASS':
         raise RuntimeError('Incomplete deployment. Review previous snapshot and pause intent before retrying')
+    os.environ.setdefault('AIRFLOW_MANAGEMENT_EXECUTION_ID','local-'+revision)
     api=client()
     if not load_manifests() and not receipt.get('projects'):
         return {'status':'NO_DEPLOYMENTS','services_changed':False,'environment':environment()['id']}
