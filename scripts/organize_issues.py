@@ -192,6 +192,7 @@ def status_for(issue,classification,dependencies):
         return 'Done'
     if dependencies:return 'Blocked'
     if issue.get('draft'):return 'Draft'
+    if classification.get('category')=='deployments' and 'merged_at' in issue:return 'Awaiting review'
     if classification.get('deployment_status'):return classification['deployment_status']
     if classification.get('approval')=='historical':return 'Historical review'
     if classification.get('approval')=='reject' and not native:return 'Rejected'
