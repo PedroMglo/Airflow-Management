@@ -95,10 +95,22 @@ def request_lifecycle(issues,classified):
 
 def deployment_classification(item):
     if (item.get('user') or {}).get('login')!='github-actions[bot]':return None
-    match=re.match(r'^<!-- platform-deployment ([a-z][a-z0-9-]{2,47}) (development|production) [0-9a-f]{64} -->',item.get('body') or '')
+    match=re.match(r'^<!-- platform-deployment ([a-z][a-z0-9-]{2,47}) (development|production) ([0-9a-f]{64}) -->',item.get('body') or '')
     if match:
         return {'lane':'operations','project_id':match[1],'parent':False,'request':True,
-                'environment':match[2],'category':'deployments'}
+                'environment':match[2],'category':'deployments','digest':match[3]}
+
+
+def deployment_lifecycle(issues,pulls,classified,pull_classified):
+    merged={(c['project_id'],c['environment'],c['digest']) for n,c in pull_classified.items()
+            if c.get('category')=='deployments' and pulls[n].get('merged_at')}
+    for number,c in classified.items():
+        if 'digest' not in c:continue
+        if (c['project_id'],c['environment'],c['digest']) in merged:
+            c['deployment_status']='Awaiting rollout'
+        elif '· **FAIL (' in (issues[number].get('body') or ''):
+            c['deployment_status']='Blocked'
+    return classified
 
 
 def engineering_parents(classified,config,issues=None):
@@ -147,6 +159,7 @@ def status_for(issue,classification,dependencies):
         if issue.get('state_reason') in ('not_planned','duplicate'):return 'Cancelled'
         return 'Done'
     if dependencies:return 'Blocked'
+    if classification.get('deployment_status'):return classification['deployment_status']
     if classification.get('approval')=='historical':return 'Historical review'
     if classification.get('approval')=='reject' and not native:return 'Rejected'
     if resource and len(native)==1:
@@ -171,6 +184,7 @@ def reconcile(*,with_projects=True):
     classified={number:classify(issue,config,manifests) for number,issue in issues.items()}
     classified={number:value for number,value in classified.items() if value}
     classified=request_lifecycle(issues,classified)
+    classified=deployment_lifecycle(issues,pulls,classified,pull_classified)
     consumers=sorted({c['project_id'] for c in [*classified.values(),*pull_classified.values()] if c['lane']=='operations'})
     if any(not re.fullmatch(r'[a-z][a-z0-9_-]{2,47}',v) for v in consumers):
         raise ValueError('Invalid consumer identity in issue metadata')
