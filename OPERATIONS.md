@@ -115,6 +115,30 @@ O rollback de código não reverte dados, schemas ou checkpoints. Uma versão an
 incompatível exige um plano de recuperação próprio. Nunca force-push, `down -v`,
 prune ou restart do PostgreSQL para fazer rollback de código.
 
+## Janela Airflow para backup de um projeto
+
+Para uma janela de manutenção autorizada, chamar o gestor no anfitrião com a
+identidade que gere o estado do ambiente. Usar o SHA completo do recibo de
+deployment e o mesmo `operation-id` (32 dígitos hexadecimais) nas três ações.
+
+```sh
+python3 scripts/project_maintenance.py enter "$PROJECT" --environment dev --release "$SHA" --operation-id "$OPERATION"
+python3 scripts/project_maintenance.py check "$PROJECT" --environment dev --release "$SHA" --operation-id "$OPERATION"
+python3 scripts/project_maintenance.py leave "$PROJECT" --environment dev --release "$SHA" --operation-id "$OPERATION"
+```
+
+`enter` exige o inventário exato do recibo e ausência de DagRuns ativos ou em
+fila. Guarda as pausas, pausa os DAGs desse projeto pela API pública e fecha a
+admissão de tasks no worker. `check` confirma a identidade da janela, o SHA, as
+pausas e a ausência de novos runs antes de publicar o arquivo. O deployment do
+ambiente aguarda enquanto houver uma janela por fechar.
+
+O procedimento de backup do projeto coordena as escritas externas, a captura e
+o restauro dos serviços. Chamar `leave` depois de os serviços estarem saudáveis.
+Repetir a ação com o mesmo identificador após uma interrupção. `leave` repõe as
+pausas registadas ou devolve `absent` se a operação nunca adquiriu a janela. A
+opção `prd` seleciona o recibo e a API de produção.
+
 ## Secrets, renovação e backup
 
 Ficheiros montados read-only em `/run/airflow-secrets`; o entrypoint lê-os em

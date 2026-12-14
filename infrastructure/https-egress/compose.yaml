@@ -1,0 +1,22 @@
+services:
+  proxy:
+    image: ${PROJECT_HTTPS_PROXY_IMAGE:?Set the reviewed proxy image digest}
+    container_name: ${PROJECT_HTTPS_PROXY_CONTAINER:?Set the registered container name}
+    read_only: true
+    user: "1000:0"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777"]
+    mem_limit: 128m
+    pids_limit: 64
+    restart: unless-stopped
+    networks:
+      frontend:
+        aliases: ["${PROJECT_HTTPS_PROXY_HOST:?Set the registered worker hostname}"]
+      outbound: {}
+networks:
+  frontend:
+    name: ${PROJECT_HTTPS_PROXY_NETWORK:?Set the registered project network}
+    internal: true
+  outbound:
+    name: ${PROJECT_HTTPS_OUTBOUND_NETWORK:?Set the registered outbound network}
