@@ -374,7 +374,7 @@ def restore_admission(previous):
 def restore_generated_configuration(previous):
     """Restore only generated configuration; never erase state, logs or bundle versions."""
     previous=Path(previous);destination=state_root(root=ROOT)/'generated'
-    for name in ('airflow.cfg','project-index.json','workloads.json'):
+    for name in ('airflow.cfg','project-index.json','workloads.json','openlineage.yml'):
         if (previous/name).exists():shutil.copy2(previous/name,destination/name)
     for name in ('runtime-config','dbt-profiles'):
         if (previous/name).exists():shutil.copytree(previous/name,destination/name,dirs_exist_ok=True)
@@ -649,8 +649,9 @@ def apply(output):
         for name in ('runtime-config','dbt-profiles'):
             existing=destination.parent/name
             if existing.exists():shutil.copytree(existing,output/'previous'/name)
-        existing=destination.parent/'project-index.json'
-        if existing.exists():shutil.copy2(existing,output/'previous/project-index.json')
+        for name in ('project-index.json','openlineage.yml'):
+            existing=destination.parent/name
+            if existing.exists():shutil.copy2(existing,output/'previous'/name)
         staged.replace(destination)
         if (output/'runtime-config').exists():
             shutil.copytree(output/'runtime-config',destination.parent/'runtime-config',dirs_exist_ok=True)
@@ -658,6 +659,7 @@ def apply(output):
             shutil.copytree(output/'dbt-profiles',destination.parent/'dbt-profiles',dirs_exist_ok=True)
         shutil.copy2(output/'workloads.json',workload)
         shutil.copy2(output/'project-index.json',destination.parent/'project-index.json')
+        shutil.copy2(output/'openlineage.yml',destination.parent/'openlineage.yml')
         publish_runtime_configuration(plan['index']['projects'],output/'previous')
         from reconcile_resources import CATALOG
         states=current_states()
