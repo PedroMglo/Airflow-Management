@@ -336,3 +336,13 @@ as lanes opcionais ignoradas não impedem o job subsequente. O run real
 `49329974594` confirmou que a condição implícita anterior ignorava a continuação,
 apesar do check obrigatório ter passado. Ver a [semântica oficial das funções
 de estado](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#status-check-functions).
+
+O GitHub não aceita os checks dos jobs `workflow_dispatch` como checks obrigatórios
+de PR. Quando a suite do PR não dispõe de um run aprovável, a admissão da main
+reporta o resultado da validação real por Commit Status oficial no SHA exato.
+Exige o workflow, origem, ator, branch, SHA, estado terminal e link oficiais;
+revalida a proveniência administrativa, o PR e a main protegida antes de escrever.
+Não reporta sucesso para runs falhados, cancelados, incompletos ou de outra origem,
+nem substitui um run de PR existente. A branch testada não recebe `statuses:write`.
+Este reporte não aprova recursos, faz merge, fecha pedidos ou dispensa deployment.
+Ver as [regras oficiais de avaliação e reporte de checks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
