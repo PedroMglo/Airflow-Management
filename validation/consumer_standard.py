@@ -21,6 +21,8 @@ WORKFLOW = Path(".github/workflows/airflow.yml")
 MANIFEST = Path("airflow/project.yml")
 # Exact workflow distributed at 02db704. Never trust consumer-supplied fingerprints.
 V1_WORKFLOW = "c9eb2c40496009e7e344fcdb223277d51eb4ef0eda2a977ffa78c112de2ef64d"
+# Headerless workflow on protected main 3486e36, including legacy airflow.
+KNOWN_WORKFLOWS = {V1_WORKFLOW, "4fae15d7240c8cb9b3f18283ba17e261f6acd0bcbd49c73b61d9d4874c78d72e"}
 
 
 def render(project_id, repository, environment, components, description=None):
@@ -117,7 +119,7 @@ def plan(root, defaults, *, previous=None, update=False):
             action = "unchanged" if current == data else "preserve"
             if action == "preserve" and rel == WORKFLOW:
                 stock = current == previous or (
-                    update and hashlib.sha256(current).hexdigest() == V1_WORKFLOW
+                    update and hashlib.sha256(current).hexdigest() in KNOWN_WORKFLOWS
                 )
                 action = "update" if stock else "conflict"
         elif (
@@ -163,7 +165,7 @@ def propose(root, defaults, *, previous=None, apply=False, update=False, local=F
                 if actions[rel] == "update":
                     old = path.read_bytes()
                     if old != previous and not (
-                        update and hashlib.sha256(old).hexdigest() == V1_WORKFLOW
+                        update and hashlib.sha256(old).hexdigest() in KNOWN_WORKFLOWS
                     ):
                         raise ValueError("Workflow changed during update")
                 for parent in reversed(path.parents):
