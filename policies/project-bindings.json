@@ -31,7 +31,10 @@
       "repository_slug": "PedroMglo/home-infrastructure",
       "dbt_connection_id": "casa_inteligente_test_dbt",
       "dbt_schema": "staging",
-      "dbt_password_env": "DBT_ENV_SECRET_CASA_PASSWORD"
+      "dbt_password_env": "DBT_ENV_SECRET_CASA_PASSWORD",
+      "deployment_environments": [
+        "production"
+      ]
     },
     "conformance-tabular": {
       "repository_slug": "PedroMglo/de-conformance-tabular",
