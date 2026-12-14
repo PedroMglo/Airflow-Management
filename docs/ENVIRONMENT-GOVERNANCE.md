@@ -248,3 +248,9 @@ O template de referência preserva artefactos por UUIDv5 de um run ID único no
 projeto. O gate recusa ausência de artefactos, de runtime histórico comprovável
 ou de evidência nativa; um documento enviado pelo consumidor não preenche gates.
 Aprovações e controlos PRD continuam independentes e são reconciliados de novo.
+
+Rollouts apenas de código reconciliam o projeto alterado; os restantes mantêm
+os grants vigentes e a sua identidade efetiva é confirmada sem repetir testes
+de Connections ou provisionamento. Uma mudança do control plane continua a
+reconciliar todos os endpoints afetados. Configurações e profiles gerados são
+publicados com rename atómico, evitando leituras parciais por tasks em curso.

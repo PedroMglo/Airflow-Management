@@ -10,6 +10,7 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -403,6 +404,20 @@ def restore_runtime_configuration(previous):
         if value['present']:atomic_json(target,value['value'])
 
 
+def publish_directory(source, destination):
+    """Publish generated config atomically; active tasks never read a partial file."""
+    source=Path(source);destination=Path(destination)
+    for path in source.rglob('*'):
+        target=destination/path.relative_to(source)
+        if path.is_symlink() or target.is_symlink():raise ValueError('Linked generated configuration')
+        if path.is_dir():target.mkdir(parents=True,exist_ok=True);continue
+        target.parent.mkdir(parents=True,exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=target.parent,delete=False) as handle:
+            temporary=Path(handle.name)
+        shutil.copy2(path,temporary)
+        temporary.replace(target)
+
+
 def restore_admission(previous):
     from reconcile_resources import CATALOG
     path=Path(previous)/'admission.json'
@@ -681,8 +696,8 @@ def stage_resources(plan,output,env,scope,revision):
     # control configuration until every PRE gate has passed.
     for folder in (output/'runtime-config').iterdir():
         if folder.is_dir() and folder.name!='control':
-            shutil.copytree(folder,generated/'runtime-config'/folder.name,dirs_exist_ok=True)
-    if (output/'dbt-profiles').exists():shutil.copytree(output/'dbt-profiles',generated/'dbt-profiles',dirs_exist_ok=True)
+                publish_directory(folder,generated/'runtime-config'/folder.name)
+    if (output/'dbt-profiles').exists():publish_directory(output/'dbt-profiles',generated/'dbt-profiles')
     shutil.copy2(output/'openlineage.yml',generated/'openlineage.yml')
     publish_runtime_configuration(plan['index']['projects'],previous)
     states=current_states()
@@ -700,8 +715,10 @@ def stage_resources(plan,output,env,scope,revision):
     for p in plan['index']['projects']:
         if not p['enabled']:continue
         os.environ['RESOURCE_SOURCE_REPOSITORY']=str(Path(plan['snapshots'][p['id']]).parent/'repository.git')
-        states=reconcile(p['id'],p['commit'],plan['snapshots'][p['id']],effective_project=p)
         profile,worker=inspect_worker(p['id']);identity=worker_identity(worker['Id'])
+        states=current_states()
+        if scope['platform_change'] or p['id'] in scope['changed_projects']:
+            states=reconcile(p['id'],p['commit'],plan['snapshots'][p['id']],effective_project=p)
         verify_resources(p,states,identity)
         if (worker['HostConfig']['NanoCpus']!=int(profile['max_cpu']*1e9)
             or worker['HostConfig']['Memory']!=profile['max_memory_mb']*1024**2
@@ -802,9 +819,9 @@ def apply(output):
             if existing.exists() and not (output/'previous'/name).exists():shutil.copy2(existing,output/'previous'/name)
         staged.replace(destination)
         if (output/'runtime-config').exists():
-            shutil.copytree(output/'runtime-config',destination.parent/'runtime-config',dirs_exist_ok=True)
+            publish_directory(output/'runtime-config',destination.parent/'runtime-config')
         if (output/'dbt-profiles').exists():
-            shutil.copytree(output/'dbt-profiles',destination.parent/'dbt-profiles',dirs_exist_ok=True)
+            publish_directory(output/'dbt-profiles',destination.parent/'dbt-profiles')
         shutil.copy2(output/'workloads.json',workload)
         shutil.copy2(output/'project-index.json',destination.parent/'project-index.json')
         shutil.copy2(output/'openlineage.yml',destination.parent/'openlineage.yml')
