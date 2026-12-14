@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "production",
+  "id": "casa_inteligente_postgres_dbt",
+  "issue_number": 248,
+  "kind": "connection",
+  "project_id": "casa-inteligente",
+  "request_sha256": "79d06e3cb0c015311a7c4fbed9b653ebd542fc4a9f14cf1137fb23a8b21f79be",
+  "source": {
+    "branch": "main",
+    "commit_sha": "80d97c553f1be35034083d994c266ae859797cc7",
+    "path": "airflow/contracts/connections/casa_inteligente_postgres_dbt.yml",
+    "repository": "PedroMglo/home-infrastructure"
+  }
+}

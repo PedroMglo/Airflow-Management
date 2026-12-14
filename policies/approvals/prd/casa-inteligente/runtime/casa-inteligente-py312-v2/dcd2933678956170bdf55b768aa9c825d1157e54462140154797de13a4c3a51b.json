@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "production",
+  "id": "casa-inteligente-py312-v2",
+  "issue_number": 253,
+  "kind": "runtime",
+  "project_id": "casa-inteligente",
+  "request_sha256": "dcd2933678956170bdf55b768aa9c825d1157e54462140154797de13a4c3a51b",
+  "source": {
+    "branch": "main",
+    "commit_sha": "80d97c553f1be35034083d994c266ae859797cc7",
+    "path": "airflow/contracts/runtimes/casa-inteligente-py312-v2.yml",
+    "repository": "PedroMglo/home-infrastructure"
+  }
+}
