@@ -80,7 +80,8 @@ def provision_runtime(item):
     attestation=json.loads(approved.read_text()).get('images',{}).get(value['image']) if approved.exists() else None
     if not attestation or item['bindings'].get('dependencies_sha256') not in attestation.get('dependency_locks_sha256',[attestation['dependencies_sha256']]):
         return 'PENDING_AUDIT',{'reason':'Immutable image/lock audit attestation required'}
-    if item['request'].get('request',{}).get('project_id') and item.get('environment')=='production' and not attestation.get('production_allowed'):
+    if (item.get('environment')=='production'
+            and (not attestation.get('production_allowed') or attestation.get('image_audit_matches',0)!=0)):
         return 'PENDING_SECURITY',{'reason':'Runtime audit findings are not approved for production'}
     profile,worker=inspect_worker(item['project_id'])
     base=json.loads(docker('image','inspect',value['image']))[0]

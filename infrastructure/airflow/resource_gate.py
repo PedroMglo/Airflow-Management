@@ -34,7 +34,8 @@ def pending_resources(dag_id,project,states,now=None,*,worker=False):
         valid=(state.get('status')=='VERIFIED' and state.get('request_sha256')==request['request_sha256']
             and state.get('project_id')==project['id']
             and state.get('environment','conformance')==project.get('environment','conformance'))
-        if request['kind']=='security_exception' and not state.get('expires_at'):
+        if (project.get('environment')=='production' and request['kind']=='security_exception'
+                and not state.get('expires_at')):
             valid=False
         for field in ['expires_at','verified_until']:
             if state.get(field):
