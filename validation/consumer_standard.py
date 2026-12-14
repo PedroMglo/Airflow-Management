@@ -20,8 +20,12 @@ WORKFLOW = Path(".github/workflows/airflow.yml")
 
 MANIFEST = Path("airflow/project.yml")
 HARNESS_MARKER = Path(".codex/airflow-manager-harness.json")
-# Exact workflow distributed at 02db704. Never trust consumer-supplied fingerprints.
-V1_WORKFLOW = "c9eb2c40496009e7e344fcdb223277d51eb4ef0eda2a977ffa78c112de2ef64d"
+HOOK_EXAMPLE = Path(".codex/hooks.json.example")
+# Only replace exact earlier manager assets, never consumer customizations.
+PREVIOUS_MANAGED_HASHES = {
+    WORKFLOW: "c9eb2c40496009e7e344fcdb223277d51eb4ef0eda2a977ffa78c112de2ef64d",
+    HOOK_EXAMPLE: "3093a988bc45f32210b82b47af886b1edf75d76dc9d2f21ea921dbf297f5ed18",
+}
 
 
 def render(project_id, repository, environment, components, description=None, *, include_harness=False):
@@ -116,9 +120,18 @@ def verify(root, *, local=False, checks=None):
         # The local scaffold verifies the exact managed assets. Deployment
         # validation does not call this optional developer-tool check.
         for rel, expected in consumer_harness(manifest["components"]).items():
-            if safe_path(root, rel).read_bytes() != expected:
+            current = safe_path(root, rel).read_bytes()
+            if rel == HOOK_EXAMPLE and can_update_managed(rel, current, update=True):
+                continue
+            if current != expected:
                 raise ValueError(f"Managed consumer harness differs: {rel}")
     return pending
+
+
+def can_update_managed(rel, content, *, previous=None, update=False):
+    return (rel == WORKFLOW and content == previous) or (
+        update and hashlib.sha256(content).hexdigest() == PREVIOUS_MANAGED_HASHES.get(rel)
+    )
 
 
 def plan(root, defaults, *, previous=None, update=False):
@@ -129,12 +142,8 @@ def plan(root, defaults, *, previous=None, update=False):
         if path.exists():
             current = path.read_bytes()
             action = "unchanged" if current == data else "preserve"
-            if action == "preserve" and rel.parts[0] in (".agents", ".codex"):
-                action = "conflict"  # Never overwrite local agent instructions or hooks.
-            if action == "preserve" and rel == WORKFLOW:
-                stock = current == previous or (
-                    update and hashlib.sha256(current).hexdigest() == V1_WORKFLOW
-                )
+            if action == "preserve" and (rel == WORKFLOW or rel.parts[0] in (".agents", ".codex")):
+                stock = can_update_managed(rel, current, previous=previous, update=update)
                 action = "update" if stock else "conflict"
         elif (
             rel.name == ".gitkeep"
@@ -178,10 +187,8 @@ def propose(root, defaults, *, previous=None, apply=False, update=False, local=F
                 old = None
                 if actions[rel] == "update":
                     old = path.read_bytes()
-                    if old != previous and not (
-                        update and hashlib.sha256(old).hexdigest() == V1_WORKFLOW
-                    ):
-                        raise ValueError("Workflow changed during update")
+                    if not can_update_managed(rel, old, previous=previous, update=update):
+                        raise ValueError(f"Managed file changed during update: {rel}")
                 for parent in reversed(path.parents):
                     if not parent.exists():
                         parent.mkdir()
