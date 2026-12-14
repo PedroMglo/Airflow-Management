@@ -13,14 +13,30 @@ from resource_requests import ROOT
 SERVICES=['api','scheduler','dag-processor','worker','triggerer']
 
 
+def live_services():
+    ids = subprocess.check_output([
+        'docker', 'ps', '--filter', 'label=com.docker.compose.project=airflow-management',
+        '--format', '{{.ID}} {{.Label "com.docker.compose.service"}}',
+    ], text=True).splitlines()
+    selected = [line.split()[0] for line in ids if len(line.split()) == 2 and line.split()[1] in SERVICES]
+    if len(selected) != len(SERVICES):
+        raise RuntimeError('Expected exactly one running instance per Airflow service')
+    inspected = json.loads(subprocess.check_output(['docker','inspect',*selected],text=True))
+    services = {obj['Config']['Labels']['com.docker.compose.service']:obj for obj in inspected}
+    if set(services) != set(SERVICES) or any(
+        obj['Config']['Labels']['com.docker.compose.project'] != 'airflow-management'
+        or not obj['State']['Running'] or obj['State'].get('Paused')
+        or obj['State'].get('Health', {}).get('Status') != 'healthy'
+        for obj in inspected
+    ):
+        raise RuntimeError('Unhealthy or ambiguous Airflow installation')
+    return services
+
+
 def capture(folder):
     folder=Path(folder);folder.mkdir(parents=True,mode=0o700,exist_ok=True)
     services={};networks={};volumes={}
-    for service in SERVICES:
-        ids=subprocess.check_output(['docker','ps','--filter','label=com.docker.compose.project=airflow-management',
-            '--filter','label=com.docker.compose.service='+service,'--format','{{.ID}}'],text=True).splitlines()
-        if len(ids)!=1:raise RuntimeError('Expected exactly one platform component: '+service)
-        info=json.loads(subprocess.check_output(['docker','inspect',ids[0]],text=True))[0]
+    for service,info in live_services().items():
         cfg=info['Config'];host=info['HostConfig']
         value={'image':info['Image'],'entrypoint':cfg['Entrypoint'],'command':cfg['Cmd'],'user':cfg['User'],
             'working_dir':cfg['WorkingDir'],'hostname':cfg['Hostname'],'environment':cfg['Env'],

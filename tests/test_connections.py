@@ -37,7 +37,7 @@ class ConnectionContractTests(unittest.TestCase):
     def test_pending_issue_reuse_only_for_same_technical_scope(self, pages, approved):
         project={'id':'example','repository_slug':'owner/example','branch':'airflow'}
         old=envelope(project,'a'*40,'airflow/contracts/connections/example_postgres_raw.yml',request())
-        issue={'number':42,'state':'open','body':body(old)}
+        issue={'user':{'login':'github-actions[bot]','type':'Bot'},'number':42,'state':'open','body':body(old)}
         changed=request();changed['request']['justification']='Justificação administrativa revista em português'
         localized=envelope(project,'b'*40,'airflow/contracts/connections/example_postgres_raw.yml',changed)
         pages.return_value=iter([issue])
@@ -111,7 +111,7 @@ class ConnectionContractTests(unittest.TestCase):
     def test_duplicate_reuses_issue_even_after_close(self, pages):
         project={'id':'example','repository_slug':'owner/example','branch':'airflow'}
         item=envelope(project,'a'*40,'airflow/connections/example_postgres_raw.yml',request())
-        issue={'number':42,'state':'closed','body':body(item)}
+        issue={'user':{'login':'github-actions[bot]','type':'Bot'},'number':42,'state':'closed','body':body(item)}
         pages.return_value=iter([issue])
         changed_commit=item|{'commit':'b'*40}
         self.assertEqual(find_issue(changed_commit),issue)

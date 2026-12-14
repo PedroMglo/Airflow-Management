@@ -61,14 +61,19 @@
           "dbt",
           "openlineage"
         ]
+      },
+      "contains": {
+        "const": "airflow"
       }
     },
     "environment": {
       "enum": [
         "development",
         "conformance",
-        "production"
-      ]
+        "production",
+        null
+      ],
+      "description": "null identifies portable code; the authorized manager manifest determines the execution environment."
     },
     "criticality": {
       "enum": [

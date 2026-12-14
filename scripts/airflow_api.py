@@ -3,11 +3,14 @@ import json
 from pathlib import Path
 from urllib.request import Request, urlopen
 
+from platform_environment import environment, state_root
+
 ROOT=Path(__file__).resolve().parents[1]
 
 
-def client(base_url='http://127.0.0.1:18880'):
-    password=(ROOT/'.local/secrets/admin-password').read_text().strip()
+def client(base_url=None):
+    base_url=base_url or environment()['api_url']
+    password=(state_root(root=ROOT)/'secrets/admin-password').read_text().strip()
     request=Request(base_url+'/auth/token',data=json.dumps({'username':'admin','password':password}).encode(),
                     headers={'Content-Type':'application/json'})
     with urlopen(request,timeout=10) as response:
@@ -19,3 +22,7 @@ def client(base_url='http://127.0.0.1:18880'):
             raw=response.read()
         return json.loads(raw) if raw else None
     return api
+
+
+def active_runs(api):
+    return any(api('/api/v2/dags/~/dagRuns?state='+s+'&limit=1')['total_entries'] for s in ['queued','running'])

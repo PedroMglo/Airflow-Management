@@ -27,7 +27,8 @@
       "max_active_runs": 1,
       "max_task_seconds": 600,
       "artifact_dir": "/opt/airflow/artifacts/casa-inteligente",
-      "source_key_secret": "CASA_INTELIGENTE_SOURCE_READ_KEY"
+      "source_key_secret": "CASA_INTELIGENTE_SOURCE_READ_KEY",
+      "repository_slug": "PedroMglo/home-infrastructure"
     }
   }
 }

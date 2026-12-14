@@ -97,7 +97,7 @@ class PublishBatchTests(unittest.TestCase):
         self.same_tree=False;self.verified=True;self.fresh=True;self.base_advanced=False
         self.patches=[patch('open_authorization_pr.pending_requests',side_effect=lambda *a:copy.deepcopy(self.entries)),
             patch('open_authorization_pr.authority',return_value={'repository':'owner/manager'}),
-            patch('open_authorization_pr.project',return_value={'environment':'dev'}),
+            patch('open_authorization_pr.project',return_value={'environment':'conformance'}),
             patch('open_authorization_pr.require_current_main',return_value='a'*40),
             patch('open_authorization_pr.gh',side_effect=self.api),
             patch.dict('os.environ',{'GITHUB_ACTIONS':'true'})]
@@ -168,7 +168,7 @@ class PublishBatchTests(unittest.TestCase):
     def test_pending_revocation_survives_discovery_after_original_approval(self):
         from approval_registry import proposal
         from open_authorization_pr import retain_revocations
-        previous=proposal(self.item,12,'dev','reject')
+        previous=proposal(self.item,12,'conformance','reject')
         with patch('open_authorization_pr.decode_issue',return_value=self.item),\
             patch('open_authorization_pr.approved_decision',return_value={'decision':'approve'}):
             kept=retain_revocations([],[previous])

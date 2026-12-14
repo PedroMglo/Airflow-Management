@@ -160,10 +160,15 @@ def fetch_request(p,commit,path):
 def envelope(p,commit,path,value,*,resolved=None):
     kind=kind_for_path(path)
     resolved=resolved if resolved is not None else (security_bindings(p,commit,value) if kind=='security_exception' else bindings(kind,value,lambda f:git_file(p,commit,f)))
-    return {'kind':kind,'id':identity(kind,value),'project_id':p['id'],
+    environment=p.get('environment','conformance')
+    if kind=='security_exception' and value['security_exception']['environment']!=environment:
+        raise ValueError('Security exception environment mismatch')
+    return {**({'environment':environment} if environment!='conformance' else {}),
+        'kind':kind,'id':identity(kind,value),'project_id':p['id'],
         'repository':authority()['repository'] if kind=='security_exception' else p['repository_slug'],
         'branch':'main' if kind=='security_exception' else p['branch'],'commit':commit,'path':path,
         'request_sha256':fingerprint(kind,value,resolved),'request':value,'bindings':resolved}
+
 
 
 def normalized(item):
@@ -272,11 +277,15 @@ def marker_item(issue):
 
 
 def decode_issue(issue):
+    if 'number' in issue and not managed_issue(issue):
+        raise ValueError('Untrusted resource request author')
     original=marker_item(issue)
     item=normalized(original)
     p=project(item['project_id'])
     repository=authority()['repository'] if item['kind']=='security_exception' else p['repository_slug']
     branch='main' if item['kind']=='security_exception' else p['branch']
+    if item.get('environment','conformance')!=p.get('environment','conformance'):
+        raise ValueError('Unauthorized request environment')
     if item['repository']!=repository or item['branch']!=branch:
         raise ValueError('Unauthorized request repository/branch')
     value=fetch_request(p,item['commit'],item['path'])
@@ -286,26 +295,33 @@ def decode_issue(issue):
     return item
 
 
-def find_issue(item):
+
+def find_issue(item, inventory=None):
     item=normalized(item)
-    for issue in pages(f"repos/{authority()['repository']}/issues?state=all"):
-        if 'pull_request' in issue:continue
+    administrators=authority()['administrators']
+    for issue in inventory if inventory is not None else issue_inventory():
+        if not managed_issue(issue,administrators):continue
         raw=issue.get('body') or ''
         if not any(raw.startswith(m) for m in [MARKER,LEGACY_MARKER]):continue
         existing=normalized(marker_item(issue))
+        if existing.get('environment','conformance')!=item.get('environment','conformance'):continue
         if all(existing.get(k)==item.get(k) for k in ['kind','id','project_id','repository','branch','request_sha256']):
             return issue
     return None
 
 
-def find_pending_issue(item):
+
+def find_pending_issue(item, inventory=None):
     # Wording/localization updates can reuse an unapproved request issue. A
     # previously authorized immutable request is never rewritten by this path.
     from approval_registry import approved_decision
-    for issue in pages(f"repos/{authority()['repository']}/issues?state=open"):
+    administrators=authority()['administrators']
+    for issue in inventory if inventory is not None else pages(f"repos/{authority()['repository']}/issues?state=open"):
+        if not managed_issue(issue,administrators) or issue['state']!='open':continue
         raw=issue.get('body') or ''
         if 'pull_request' in issue or not any(raw.startswith(m) for m in [MARKER,LEGACY_MARKER]):continue
         previous=normalized(marker_item(issue))
+        if previous.get('environment','conformance')!=item.get('environment','conformance'):continue
         def technical_scope(value):
             contract=json.loads(json.dumps(value['request']))
             contract['request'].pop('justification',None)
@@ -316,9 +332,10 @@ def find_pending_issue(item):
     return None
 
 
-def decision_comment(issue,item,comments,permission):
+
+def decision_comment(issue,item,comments,permission,*,suffix=''):
     for comment in reversed(comments):
-        match=re.fullmatch(r'/(approve|reject) ([0-9a-f]{64})',comment['body'].strip())
+        match=re.fullmatch(r'/(approve|reject)'+re.escape(suffix)+r' ([0-9a-f]{64})',comment['body'].strip())
         if not match or match[2]!=item['request_sha256']:continue
         user=comment['user']
         if user.get('type')!='User' or user['login'] not in authority()['administrators']:continue
@@ -326,6 +343,7 @@ def decision_comment(issue,item,comments,permission):
         return {'decision':match[1],'approved_by':user['login'],'comment_id':comment['id'],
             'request_sha256':item['request_sha256'],'approved_at':comment['created_at']}
     return None
+
 
 
 def approved_comment(issue,item,comments,permission):
@@ -367,10 +385,12 @@ def publish(p,commit):
         if path.endswith('/.gitkeep'):continue
         value=load(manager_file(manager_commit,path).decode())
         if value.get('request',{}).get('project_id')!=p['id']:continue
+        if value['security_exception']['environment']!=p['environment']:continue
         value=fetch_request(p,manager_commit,path)
         item=envelope(p,manager_commit,path,value)
         found[(item['kind'],item['id'])]=item
     result=[]
+    inventory=issue_inventory() if found else []
     for item in found.values():
         scan=subprocess.run(['gitleaks','stdin','--redact','--no-banner'],input=canonical(item),text=True,capture_output=True,check=False)
         if scan.returncode:raise ValueError('Secret scan failed; contract must not be published')
@@ -378,9 +398,10 @@ def publish(p,commit):
         before=json.loads(catalog.read_text()).get('resources',{}).get(item['project_id']+':'+item['id'],{}) if catalog.exists() else {}
         item['differences']={'before':before.get('configuration'),'after':item['request'][item['kind']]}
         item['display_version']=DISPLAY_VERSION
-        issue=find_issue(item)
-        if issue is None:issue=find_pending_issue(item)
+        issue=find_issue(item,inventory)
+        if issue is None:issue=find_pending_issue(item,inventory)
         title=f"[{item['kind']}] {p['id']} / {item['id']} / {item['request_sha256'][:12]}"
+        if item.get('environment'):title+=' / '+item['environment']
         if issue is None:
             issue=gh('POST',f"repos/{authority()['repository']}/issues",{'title':title,'body':body(item),'milestone':1})
         elif marker_item(issue)['request_sha256']!=item['request_sha256']:
@@ -394,6 +415,44 @@ def publish(p,commit):
                      {'body':body(previous|{'display_version':DISPLAY_VERSION})})
         result.append({'kind':item['kind'],'id':item['id'],'issue':issue['number'],'request_sha256':item['request_sha256'],'url':issue['html_url']})
     return result
+
+
+
+
+
+def managed_issue(issue, administrators=None):
+    if administrators is None:administrators=authority()['administrators']
+    return 'pull_request' not in issue and issue.get('user',{}).get('login') in ('github-actions[bot]',*administrators)
+
+
+
+def issue_inventory():
+    return list(pages(f"repos/{authority()['repository']}/issues?state=all"))
+
+
+
+RESOURCE_STATES = {
+    "PENDING_APPROVAL": "Awaiting approval",
+    "PENDING_CREDENTIALS": "Awaiting credentials",
+    "PENDING_PROVISIONING": "Provisioning",
+    "PENDING_RUNTIME_DEPLOYMENT": "Awaiting rollout",
+    "PENDING_RESOURCE_DEPLOYMENT": "Awaiting rollout",
+    "PENDING_ACCESS_DEPLOYMENT": "Awaiting rollout",
+    "PENDING_CONNECTIVITY": "Blocked",
+    "PENDING_WORKER_BACKEND": "Blocked",
+    "PENDING_NETWORK_POLICY": "Blocked",
+    "PENDING_PROVIDER": "Blocked",
+    "PENDING_CONTROL": "Blocked",
+    "PENDING_AUDIT": "Blocked",
+    "PENDING_SECURITY": "Blocked",
+    "PROVISION_FAILED": "Failed",
+    "DRIFT": "Failed",
+    "EXPIRED": "Expired",
+    "REVOKED": "Revoked",
+    "REJECTED": "Rejected",
+    "VERIFIED": "Ready",
+}
+
 
 
 if __name__=='__main__':
