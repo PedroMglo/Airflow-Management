@@ -258,7 +258,7 @@ def reconcile(*,with_projects=True):
                 project=ensure_view(owner['login'],project,'Aprovações','TABLE_LAYOUT','Status:"Awaiting approval"',visible,['Consumer'],[],changes)
                 project=ensure_view(owner['login'],project,'Por categoria','TABLE_LAYOUT','is:open',visible,['Category'],[],changes)
                 project=ensure_view(owner['login'],project,'Provisioning','TABLE_LAYOUT','is:open Status:"Awaiting provisioning",Provisioning,"Awaiting rollout",Verifying',visible,['Consumer'],[],changes)
-                project=ensure_view(owner['login'],project,'Action Required','TABLE_LAYOUT','is:open Status:"Awaiting credentials",Blocked,Failed,Expired,Revoked,"Historical review"',visible,['Consumer'],[],changes)
+                project=ensure_view(owner['login'],project,'Action Required','TABLE_LAYOUT','is:open Status:"Awaiting credentials",Blocked,Failed,Expired,Revoked,Rejected,"Historical review"',visible,['Consumer'],[],changes)
                 project=ensure_view(owner['login'],project,'Deployments','TABLE_LAYOUT','Category:deployments',visible,['Consumer'],[],changes)
                 project=ensure_view(owner['login'],project,'History','TABLE_LAYOUT','is:closed',visible,['Consumer'],[],changes)
             else:
