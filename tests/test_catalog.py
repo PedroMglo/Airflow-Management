@@ -20,7 +20,7 @@ class CatalogueTests(unittest.TestCase):
             self.assertIn(data['projects'][0]['commit'],output.read_text())
 
     def test_eight_fields_only_and_disabled_bundle_omitted(self):
-        value=json.loads((ROOT/'projects/casa-inteligente.json').read_text())
+        value=json.loads((ROOT/'projects/dev/casa-inteligente.json').read_text())
         self.assertEqual(len(value),8)
         for field,invalid in [('commit_sha','airflow'),('bundle_path','airflow/dags'),('repository','https://user:token@github.com/x/y'),('enabled','yes')]:
             with tempfile.TemporaryDirectory() as temp:
