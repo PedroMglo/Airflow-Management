@@ -59,31 +59,34 @@ class BatchTests(unittest.TestCase):
             [record()|{'decision':'reject'}])[0]['decision'],'approve')
 
     @patch('open_authorization_pr.project',return_value={'id':'example','environment':'conformance'})
-    @patch('open_authorization_pr.authority',return_value={'repository':'owner/manager'})
+    @patch('open_authorization_pr.authority',return_value={'repository':'owner/manager','administrators':['operator']})
     @patch('open_authorization_pr.pages')
     @patch('open_authorization_pr.marker_item',side_effect=lambda i:i['item'])
+    @patch('open_authorization_pr.managed_issue',side_effect=lambda i:i.get('user',{}).get('login')=='github-actions[bot]')
     @patch('open_authorization_pr.decode_issue',side_effect=lambda i:i['item'])
     @patch('open_authorization_pr.current_request',side_effect=lambda i,p:i['id']!='superseded')
     @patch('open_authorization_pr.approved_decision',side_effect=lambda i:{'decision':'approve'} if i['id']=='approved' else None)
-    def test_current_pending_only_and_duplicates_coalesced(self,approved,current,decode,read,pages,authority,project):
+    def test_current_pending_only_and_duplicates_coalesced(self,approved,current,decode,managed,read,pages,authority,project):
         def issue(number,identity,digest='a'):
-            return {'number':number,'state':'closed','body':'<!-- airflow-resource-v1 anything','item':record(identity,digest)}
-        pages.return_value=[issue(4,'new'),issue(5,'new'),issue(6,'approved'),issue(7,'superseded')]
+            return {'number':number,'state':'closed','body':'<!-- airflow-resource-v1 anything','user':{'login':'github-actions[bot]'},'item':record(identity,digest)}
+        pages.return_value=[issue(4,'new'),issue(5,'new'),issue(6,'approved'),issue(7,'superseded'),
+                            issue(8,'forged')|{'user':{'login':'external'}}]
         self.assertEqual([e['issue'] for e in pending_requests('example')],[4])
         pages.return_value=[issue(4,'new'),issue(5,'new','b')]
         with self.assertRaisesRegex(ValueError,'Conflicting'):pending_requests('example')
 
     @patch('open_authorization_pr.project',return_value={'id':'example','environment':'conformance'})
-    @patch('open_authorization_pr.authority',return_value={'repository':'owner/manager'})
+    @patch('open_authorization_pr.authority',return_value={'repository':'owner/manager','administrators':['operator']})
     @patch('open_authorization_pr.pages')
     @patch('open_authorization_pr.marker_item',side_effect=lambda i:i['item'])
+    @patch('open_authorization_pr.managed_issue',side_effect=lambda i:i.get('user',{}).get('login')=='github-actions[bot]')
     @patch('open_authorization_pr.decode_issue',side_effect=lambda i:i['item'])
     @patch('open_authorization_pr.current_request',side_effect=lambda i,p:i['id']!='old_exception')
     @patch('open_authorization_pr.approved_decision',return_value=None)
-    def test_historical_exception_does_not_block_current_approval_batch(self,_approved,_current,decode,_read,pages,_authority,_project):
+    def test_historical_exception_does_not_block_current_approval_batch(self,_approved,_current,decode,_managed,_read,pages,_authority,_project):
         old=record('old_exception')|{'kind':'security_exception'}
         current=record('new_connection','b')
-        pages.return_value=[{'number':n,'state':'closed','body':'<!-- airflow-resource-v1 anything','item':item}
+        pages.return_value=[{'number':n,'state':'closed','body':'<!-- airflow-resource-v1 anything','user':{'login':'github-actions[bot]'},'item':item}
                             for n,item in [(4,old),(5,current)]]
         self.assertEqual([e['issue'] for e in pending_requests('example')],[5])
         self.assertEqual([call.args[0]['number'] for call in decode.call_args_list],[5])
@@ -125,7 +128,7 @@ class PublishBatchTests(unittest.TestCase):
             if path.endswith('/git/commits/'+'c'*40):return {'tree':{'sha':'new-tree' if self.same_tree else 'old-tree'}}
             if '/git/commits/' in path:return {'tree':{'sha':'base-tree'}}
             if '/git/matching-refs/' in path:return []
-            if '/pulls/22' in path:return {'head':{'sha':'c'*40 if self.fresh else 'd'*40}}
+            if '/pulls/22' in path:return copy.deepcopy(self.old)|{'head':self.old['head']|{'sha':'c'*40 if self.fresh else 'd'*40}}
         if path.endswith('/git/blobs'):return {'sha':'blob'}
         if path.endswith('/git/trees'):return {'sha':'new-tree'}
         if path.endswith('/git/commits'):return {'sha':'e'*40,'verification':{'verified':self.verified}}
@@ -196,3 +199,31 @@ class PublishBatchTests(unittest.TestCase):
         writes=[(m,p) for m,p,_ in self.calls]
         self.assertGreater(writes.index(('PATCH','repos/owner/manager/issues/12')),
             writes.index(('POST','repos/owner/manager/pulls')))
+
+    def test_squashed_batch_can_reuse_branch_but_unreviewed_orphan_cannot(self):
+        from open_authorization_pr import closed_batch_parents
+        prior=self.old|{'state':'closed','merged_at':'2026-01-01'}
+        self.base_advanced=True
+        with (patch('open_authorization_pr.pages',return_value=[prior]),
+              patch('open_authorization_pr.read_records',return_value=[record()]),
+              patch('open_authorization_pr.data_only',return_value=True)):
+            self.assertEqual(closed_batch_parents('owner/manager','a'*40,prior['head']['ref'],'c'*40,'conformance','example'),['c'*40,'a'*40])
+        with (patch('open_authorization_pr.pages',return_value=[prior|{'merged_at':None}]), self.assertRaisesRegex(ValueError,'Unresolved')):
+            closed_batch_parents('owner/manager','a'*40,prior['head']['ref'],'c'*40,'conformance','example')
+        with (patch('open_authorization_pr.pages',return_value=[]), self.assertRaisesRegex(ValueError,'orphan')):
+            closed_batch_parents('owner/manager','a'*40,prior['head']['ref'],'c'*40,'conformance','example')
+
+    def test_empty_batch_is_closed_only_with_exact_native_identity(self):
+        from open_authorization_pr import open_batch_pr
+        self.entries=[]
+        previous=self.api
+        def api(method,path,payload=None):
+            if '/compare/' in path:return {'files':[],'merge_base_commit':{'sha':'a'*40}}
+            return previous(method,path,payload)
+        with (patch('open_authorization_pr.gh',side_effect=api),
+              patch('open_authorization_pr.pages',return_value=[self.old])):
+            self.assertEqual(open_batch_pr('example')['status'],'SUPERSEDED_PR')
+            self.assertTrue(any(m=='PATCH' and p.endswith('/pulls/22') and value=={'state':'closed'} for m,p,value in self.calls))
+            self.old['head']['repo']['full_name']='external/manager'
+            with self.assertRaisesRegex(ValueError,'Untrusted'):
+                open_batch_pr('example')

@@ -3,9 +3,11 @@
 Approving a workflow run is not approving its resource or merging its PR.
 Only reviewed-main code runs here; consumer code is never downloaded/executed.
 """
+import argparse
 import base64
 import json
 import re
+import subprocess
 import time
 
 from authorization_batch import data_only, read_records
@@ -44,11 +46,59 @@ def deployment_data_only(pr,files,repo,api):
     return True
 
 
-def admitted(pr,comparison,repo):
+def pending_deployment_provenance(pr,files,repo,main,api):
+    """The proposed manifest is bound to the current administrative parent.
+
+    This is read-only admission. No decision or grant is manufactured from a
+    PR title, labels, comments by other actors or an outdated manifest.
+    """
+    from deployment_requests import approval, decode_deployment_request
+    if not deployment_data_only(pr,files,repo,api):return False
+    try:
+        prefix='repos/'+repo
+        match=re.match(r'^<!-- platform-deployment [^\n]+ -->\n\nRefs #([1-9][0-9]*) ',pr['body'])
+        issue=api('GET',prefix+'/issues/'+match[1])
+        if issue.get('state')!='open':return False
+        manifest,previous,marker,digest=decode_deployment_request(issue)
+        if not pr['body'].startswith(marker):return False
+        file=files[0]
+        blob=api('GET',prefix+'/git/blobs/'+file['sha'])
+        if json.loads(base64.b64decode(blob['content']))!=manifest:return False
+        # Use the same first-parent history rule as verify_promotion, not
+        # the REST commits list (which can include the proposal's side branch).
+        expected=subprocess.check_output(['git','log','--first-parent','-1','--format=%H',main,'--',file['filename']],text=True).strip() or 'initial'
+        if previous!=expected:return False
+        decision=approval(prefix,issue,digest)
+        return bool(decision and decision['decision']=='approve')
+    except (ValueError,TypeError,KeyError,AttributeError,IndexError,subprocess.CalledProcessError):
+        return False
+
+
+def check_deployment_pr(branch,head):
+    repo=authority()['repository'];prefix=f'repos/{repo}'
+    current=gh('GET',prefix+'/branches/main')
+    if not current.get('protected'):raise ValueError('Protected administrative main required')
+    main=current['commit']['sha']
+    matches=[p for p in pages(prefix+'/pulls?state=open&base=main')
+             if p['head']['ref']==branch and p['head']['sha']==head
+             and (p['head'].get('repo') or {}).get('full_name')==repo]
+    if len(matches)!=1:raise ValueError('Expected one current internal deployment PR')
+    comparison=gh('GET',prefix+'/compare/'+main+'...'+head)
+    if comparison['merge_base_commit']['sha']!=main:
+        raise ValueError('Deployment PR must incorporate current protected main')
+    if not pending_deployment_provenance(matches[0],comparison['files'],repo,main,gh):
+        raise ValueError('Deployment PR has stale, missing or rejected administrative approval')
+    if gh('GET',prefix+'/branches/main')['commit']['sha']!=main:
+        raise ValueError('Main changed during deployment verification; rerun checks')
+    return {'status':'PASS','pull_request':matches[0]['number'],'head':head,'base':main}
+
+
+def admitted(pr,comparison,repo,main=None):
     try:
         files=comparison['files']
         if pr['head']['ref'].startswith('deployment/'):
-            return deployment_data_only(pr,files,repo,gh)
+            return (pending_deployment_provenance(pr,files,repo,main,gh) if main is not None
+                    else deployment_data_only(pr,files,repo,gh))
         return data_only(pr,files,read_records(repo,files,gh),repo)
     except (ValueError,TypeError,KeyError):return False
 
@@ -64,7 +114,7 @@ def reconcile():
         head=pr['head']['sha']
         # Compare immutable Git objects, never a mutable PR files response.
         comparison=gh('GET',prefix+'/compare/'+main+'...'+head)
-        if not admitted(pr,comparison,repo):continue
+        if not admitted(pr,comparison,repo,main):continue
         if comparison['merge_base_commit']['sha']!=main:
             gh('PUT',prefix+f"/pulls/{pr['number']}/update-branch",{'expected_head_sha':head})
             results.append({'pull_request':pr['number'],'status':'BRANCH_UPDATE_REQUESTED'})
@@ -79,7 +129,7 @@ def reconcile():
             comparison=gh('GET',prefix+'/compare/'+main+'...'+head)
             current=gh('GET',prefix+'/branches/main')
             if (not current.get('protected') or current['commit']['sha']!=main
-                or comparison['merge_base_commit']['sha']!=main or not admitted(pr,comparison,repo)):continue
+                or comparison['merge_base_commit']['sha']!=main or not admitted(pr,comparison,repo,main)):continue
         runs=gh('GET',prefix+'/actions/workflows/validate.yml/runs?head_sha='+head)['workflow_runs']
         runs=[run for run in runs if run['head_sha']==head and run['path']=='.github/workflows/validate.yml']
         for run in runs:
@@ -98,4 +148,8 @@ def reconcile():
     return results
 
 
-if __name__=='__main__':print(json.dumps(reconcile(),indent=2))
+if __name__=='__main__':
+    parser=argparse.ArgumentParser();parser.add_argument('--check-deployment-branch');parser.add_argument('--head')
+    args=parser.parse_args()
+    result=check_deployment_pr(args.check_deployment_branch,args.head) if args.check_deployment_branch else reconcile()
+    print(json.dumps(result,indent=2))

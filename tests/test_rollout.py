@@ -456,6 +456,7 @@ class RolloutTests(unittest.TestCase):
             tempfile.TemporaryDirectory() as temp,
             patch.object(deploy, "gh") as gh,
             patch("deployment_requests.publish_report") as report,
+            patch("deployment_requests.retire_applied_predecessors") as retire,
         ):
             current = Path(temp) / "current.json"
             current.write_text(json.dumps(receipt))
@@ -481,6 +482,7 @@ class RolloutTests(unittest.TestCase):
                     current, json.loads(current.read_text()), plan
                 )
             self.assertNotIn("publication_pending", json.loads(current.read_text()))
+            retire.assert_called_once_with(deploy.authority()['repository'],manifest,10)
             self.assertEqual(
                 [call.args[0] for call in gh.call_args_list],
                 ["GET", "PATCH", "GET", "POST"],

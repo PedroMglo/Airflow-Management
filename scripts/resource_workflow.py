@@ -13,6 +13,7 @@ from resource_requests import (
     authority,
     decision_comment,
     gh,
+    managed_issue,
     marker_item,
     project,
     publish,
@@ -34,6 +35,7 @@ def source_config(project_id,target_environment=None):
 def plan(issue_number=None):
     if issue_number:
         issue=gh('GET',f"repos/{authority()['repository']}/issues/{issue_number}")
+        if not managed_issue(issue):raise ValueError('Untrusted resource request')
         item=marker_item(issue)
         configs=[source_config(item['project_id'],item.get('environment','conformance'))]
     else:
@@ -67,8 +69,9 @@ def authorization_source(base,head):
 
 def comment_dispatch(event):
     comment=event.get('comment');issue=event.get('issue')
-    if not comment or not issue or issue.get('pull_request'):return {'status':'IGNORED'}
+    if not comment or not issue or not managed_issue(issue):return {'status':'IGNORED'}
     if not re.fullmatch(r'/(approve|reject) [0-9a-f]{64}',comment.get('body','').strip()):return {'status':'IGNORED'}
+    if (comment.get('user') or {}).get('login') not in authority()['administrators']:return {'status':'IGNORED'}
     item=marker_item(issue)
     def permission(login):
         return gh('GET',f"repos/{authority()['repository']}/collaborators/{login}/permission")['permission']
@@ -91,7 +94,7 @@ def process(project_id,issue_number=None,decision='approve'):
     result=open_batch_pr(project_id,issue_number=issue_number,decision=decision)
     retired=retire_unapproved_history(p) if not issue_number else []
     if retired:result['historical_issues_closed']=retired
-    if retired or result['status'] in ['OPENED_PR','UPDATED_PR']:
+    if retired or result['status'] in ['OPENED_PR','UPDATED_PR','SUPERSEDED_PR']:
         gh('POST',f"repos/{authority()['repository']}/dispatches",{'event_type':'issue-organization'})
     return result
 
