@@ -1,0 +1,87 @@
+name: Platform Maintenance
+on:
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: Read-only review of repository or an authorized installation
+        type: choice
+        options: [repository, dev, prd]
+        default: repository
+        required: true
+      report_incident:
+        description: Open or resolve one deduplicated maintenance issue from fixed check IDs
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: platform-maintenance-${{ inputs.scope }}
+  cancel-in-progress: false
+jobs:
+  repository:
+    if: github.ref == 'refs/heads/main' && github.ref_protected && inputs.scope == 'repository' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      actions: read
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --require-hashes -r infrastructure/runtime/validation.lock
+      - name: Review native history and recent workflow timing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/platform_observability.py --event repository --result-path "$GITHUB_STEP_SUMMARY"
+  inspect:
+    if: github.ref == 'refs/heads/main' && github.ref_protected && inputs.scope != 'repository' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    environment: ${{ inputs.scope == 'prd' && 'production' || 'development' }}
+    runs-on: [airflow-production]
+    timeout-minutes: 10
+    env:
+      AIRFLOW_MANAGEMENT_ENVIRONMENT: ${{ inputs.scope }}
+    outputs:
+      result: ${{ steps.inspect.outputs.result }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: main
+          persist-credentials: false
+      - run: python3 -I scripts/runner_state.py --attach
+      - id: inspect
+        name: Read-only health, certificate, capacity and encrypted backup checks
+        run: |
+          "$MANAGER_PYTHON" scripts/platform_observability.py --event maintenance --result-path "$GITHUB_STEP_SUMMARY"
+  incident:
+    needs: inspect
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' && github.ref_protected &&
+      github.actor == github.repository_owner && github.triggering_actor == github.repository_owner &&
+      inputs.scope != 'repository' && inputs.report_incident && needs.inspect.outputs.result != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --require-hashes -r infrastructure/runtime/validation.lock
+      - name: Reconcile one incident from fixed check identifiers only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AIRFLOW_MANAGEMENT_ENVIRONMENT: ${{ inputs.scope }}
+          MAINTENANCE_RESULT: ${{ needs.inspect.outputs.result }}
+        run: python scripts/platform_observability.py --event maintenance_incident
