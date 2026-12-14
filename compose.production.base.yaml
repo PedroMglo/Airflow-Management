@@ -88,7 +88,7 @@ networks:
   egress: {}
   # Separate attachments to the central services. No DEV service joins these networks.
   postgres: {external: true, name: airflow-management-production-postgres}
-  lineage: {external: true, name: airflow-management-production-lineage}
+  lineage: {external: true, name: airflow-management_lineage}
 volumes:
   logs: {}
   bundles: {}

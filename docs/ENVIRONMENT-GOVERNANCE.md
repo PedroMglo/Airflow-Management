@@ -204,3 +204,27 @@ uma transação já iniciada continuam a falhar; não se disfarçam erros como s
 A monitorização usa os workers efetivos do recibo e suporta a instância vazia
 antes do primeiro consumidor. O canal SMTP aprovado é configurado separadamente
 no estado privado de cada ambiente; nenhuma password é colocada no Git.
+
+### Rotação DNS da origem Git
+
+O primeiro clone real dos novos workers expôs a diferença entre o IP resolvido
+na preparação e o IP devolvido no clone: a ACL correta para um único IP podia
+bloquear o mesmo hostname GitHub aprovado. O controller usa agora os intervalos
+IPv4 oficiais de Git SSH de `https://api.github.com/meta`, exclusivamente na
+porta TCP 22, em sets interval do nftables. Recusa inventários vazios, excessivos,
+privados ou demasiado abrangentes; IPv6 e restantes destinos continuam negados.
+Não infere acesso de rede a partir de código ou conteúdo de issues.
+Referência nativa: https://wiki.nftables.org/wiki-nftables/index.php/Concatenations.
+
+A recriação do control plane pode alterar o IP interno da API. Depois do `up`
+e health check, o rollout reconcilia novamente os endpoints aprovados nas ACLs
+dos workers antes do readback final. Preserva hashes, estados e identidade dos
+workers verificados; não aprova recursos nem repete ingestões ou testes dbt.
+
+Marquez é o backend central partilhado: DEV e PRD ligam-se à sua rede interna
+`airflow-management_lineage`, com saída dos workers limitada ao endpoint de
+lineage. As redes de controlo, PostgreSQL, brokers, volumes e secrets continuam
+separadas. Os namespaces de jobs distinguem o ambiente e os datasets distinguem
+a base física. Não se pressupõe multi-tenancy/RBAC no Marquez. A rede PRD antiga
+é preservada; não são eliminados recursos por esta alteração. Usar dois aliases
+homónimos em interfaces distintas não garante que Jetty escute ambos os IPs.
