@@ -146,8 +146,12 @@ def pending_requests(project_id,issue_number=None,decision='approve'):
     repo=authority()['repository'];p=project(project_id);found={}
     for issue in pages(f'repos/{repo}/issues?state=all'):
         if 'pull_request' in issue or not (issue.get('body') or '').startswith((MARKER,LEGACY_MARKER)):continue
-        descriptor=marker_item(issue)
+        descriptor=normalized(marker_item(issue))
         if descriptor['project_id']!=project_id or descriptor.get('environment','conformance')!=p['environment']:continue
+        # Historical exceptions are bound to their own runtime. Revalidating
+        # them against a different desired runtime would abort unrelated requests.
+        # Only an exact current exception can enter the normal strict decoder.
+        if descriptor['kind']=='security_exception' and not current_request(descriptor,p):continue
         item=decode_issue(issue)
         if not current_request(item,p):continue
         existing=approved_decision(item)

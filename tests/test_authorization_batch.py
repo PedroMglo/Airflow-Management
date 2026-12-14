@@ -73,6 +73,21 @@ class BatchTests(unittest.TestCase):
         pages.return_value=[issue(4,'new'),issue(5,'new','b')]
         with self.assertRaisesRegex(ValueError,'Conflicting'):pending_requests('example')
 
+    @patch('open_authorization_pr.project',return_value={'id':'example','environment':'conformance'})
+    @patch('open_authorization_pr.authority',return_value={'repository':'owner/manager'})
+    @patch('open_authorization_pr.pages')
+    @patch('open_authorization_pr.marker_item',side_effect=lambda i:i['item'])
+    @patch('open_authorization_pr.decode_issue',side_effect=lambda i:i['item'])
+    @patch('open_authorization_pr.current_request',side_effect=lambda i,p:i['id']!='old_exception')
+    @patch('open_authorization_pr.approved_decision',return_value=None)
+    def test_historical_exception_does_not_block_current_approval_batch(self,_approved,_current,decode,_read,pages,_authority,_project):
+        old=record('old_exception')|{'kind':'security_exception'}
+        current=record('new_connection','b')
+        pages.return_value=[{'number':n,'state':'closed','body':'<!-- airflow-resource-v1 anything','item':item}
+                            for n,item in [(4,old),(5,current)]]
+        self.assertEqual([e['issue'] for e in pending_requests('example')],[5])
+        self.assertEqual([call.args[0]['number'] for call in decode.call_args_list],[5])
+
     def test_summary_links_do_not_close_resource_issues_on_merge(self):
         item=record()|{'repository':'owner/consumer','branch':'airflow','commit':'b'*40,
             'path':'airflow/contracts/connections/example_raw.yml','bindings':{},

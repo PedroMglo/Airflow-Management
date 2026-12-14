@@ -104,3 +104,19 @@ class CandidateReadinessTests(unittest.TestCase):
             audits['images']['selected']['dependencies_sha256']='different'
             with patch.object(resource_requests,'manager_file',return_value=json.dumps(audits).encode()),self.assertRaisesRegex(ValueError,'exact audited'):
                 resource_requests.security_bindings(project,'c'*40,value)
+
+    def test_request_discovery_preserves_historical_exception_without_rebinding(self):
+        old={'request':{'project_id':'example'},'security_exception':{'runtime_id':'old','environment':'conformance'}}
+        def git(_p,args):
+            return self.project['commit'] if args[0]=='rev-list' else ''
+        def manager_output(args,**kwargs):
+            return 'c'*40 if 'rev-parse' in args else 'policies/security-exceptions/old.yml'
+        with (patch.object(resource_requests,'source',side_effect=git),
+              patch.object(resource_requests.subprocess,'check_output',side_effect=manager_output),
+              patch.object(resource_requests,'manager_file',return_value=yaml.safe_dump(old).encode()),
+              patch.object(resource_requests,'git_file',return_value=b'resources: {runtime: new}'),
+              patch.object(resource_requests,'envelope',side_effect=AssertionError('Historical exception must not be rebound')),
+              patch.object(resource_requests,'gh',side_effect=AssertionError('No issue mutation'))):
+            self.assertEqual(resource_requests.publish(self.project,self.project['commit']),[])
+            with self.assertRaisesRegex(ValueError,'Exception runtime differs'):
+                resource_requests.security_bindings(self.project,'c'*40,old)
