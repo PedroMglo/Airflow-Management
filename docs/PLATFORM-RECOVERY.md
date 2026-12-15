@@ -1,4 +1,72 @@
-# Backup e recuperação da referência legada
+# Recuperação da plataforma
+
+## Preparar DEV ou PRD num destino isolado
+
+Usar Git, Python e Docker Engine com Compose no destino autorizado. Selecionar
+explicitamente o daemon descartável que vai receber a recuperação. Confirmar
+que o seu armazenamento, redes e serviços são independentes da instalação
+ativa. Manter os reconciliadores parados e as redes recuperadas separadas dos
+workloads ativos durante a preparação.
+
+Usar o [verificador revisto](../scripts/platform_release.py) e um checkout limpo
+do `manager_commit` registado no kit. São dois caminhos distintos quando o
+verificador foi integrado depois da revisão recuperada. Para exportar de uma
+instalação validada, usar `export --dry-run` e depois `export --kit` com um
+destino novo e independente. O export verifica o recibo, os serviços e as imagens
+efetivas e devolve o SHA-256 do manifesto. Guardar esse valor num recibo de
+confiança separado do kit. Em armazenamento externo sujeito a verificação de
+identidade, ler e escrever sempre através do guard local autorizado.
+
+No destino, começar com `bootstrap --dry-run` sem o kit para identificar as
+entradas em falta. Recuperar do mesmo ponto o recibo PASS, o `release.env`, o
+`runtime.env` e a configuração gerada de `.local` para DEV ou
+`.local/environments/prd` para PRD. Usar a cópia cifrada autenticada para a
+configuração e o backup aprovado para os dados. A custódia da chave, os
+certificados e as credenciais de serviço seguem o procedimento aprovado de cada
+ambiente. As redes externas exigidas têm de existir no daemon selecionado.
+
+Definir `AIRFLOW_RECOVERY_TOOL`, `AIRFLOW_RECOVERY_CHECKOUT` e
+`AIRFLOW_RECOVERY_KIT` com os caminhos absolutos revistos. Definir também
+`AIRFLOW_RECOVERY_ENV` como `dev` ou `prd` e `AIRFLOW_RECOVERY_SHA256` com o
+SHA-256 de confiança.
+
+```sh
+python3 "$AIRFLOW_RECOVERY_TOOL" bootstrap --environment "$AIRFLOW_RECOVERY_ENV" \
+  --checkout "$AIRFLOW_RECOVERY_CHECKOUT" --dry-run
+python3 "$AIRFLOW_RECOVERY_TOOL" bootstrap --environment "$AIRFLOW_RECOVERY_ENV" \
+  --checkout "$AIRFLOW_RECOVERY_CHECKOUT" --kit "$AIRFLOW_RECOVERY_KIT" \
+  --sha256 "$AIRFLOW_RECOVERY_SHA256" --dry-run
+python3 "$AIRFLOW_RECOVERY_TOOL" bootstrap --environment "$AIRFLOW_RECOVERY_ENV" \
+  --checkout "$AIRFLOW_RECOVERY_CHECKOUT" --kit "$AIRFLOW_RECOVERY_KIT" \
+  --sha256 "$AIRFLOW_RECOVERY_SHA256"
+python3 "$AIRFLOW_RECOVERY_TOOL" verify --environment "$AIRFLOW_RECOVERY_ENV" \
+  --checkout "$AIRFLOW_RECOVERY_CHECKOUT" --kit "$AIRFLOW_RECOVERY_KIT" \
+  --sha256 "$AIRFLOW_RECOVERY_SHA256"
+```
+
+`all` requer um único kit com ambos os ambientes na mesma revisão. A primeira
+preparação cria serviços parados com imagens imutáveis e sem pull ou restart
+automático. Uma repetição equivalente devolve `VERIFIED_STOPPED` e preserva o
+inventário. Se o verificador recusar drift ou recursos preexistentes, preservar
+o destino e o recibo, corrigir os pré-requisitos e retomar com o hash aprovado.
+O comando preserva contentores, redes e volumes preexistentes.
+
+Restaurar depois o estado autorizado em volumes e bases isolados e verificar
+metadados, owners/GRANTs, checkpoints e artefactos. A ativação é uma etapa
+separada, com PostgreSQL, Redis e lineage verificados, pausas preservadas e
+PRE/POST do fluxo GitOps habitual. Para associar um runner autorizado à instalação
+recuperada, `AIRFLOW_MANAGEMENT_STATE_DIR` pode indicar o diretório de estado
+absoluto. O [runner](../scripts/runner_state.py) valida o proprietário e as
+permissões antes de o associar ao checkout.
+
+Em ensaios locais, os kits DEV `86954b7` e PRD `6e804e4` reconstruíram os
+inventários parados e passaram a segunda aplicação. Em DEV, capturas cifradas
+separadas permitiram recuperar a base e os artefactos de Files e de Tabular,
+incluindo o checkpoint dlt de Tabular. Falta demonstrar a ativação integral, a
+custódia independente da chave e o RPO/RTO ponta a ponta num host separado.
+[Evidência operacional](https://github.com/PedroMglo/Airflow-Management/issues/78#issuecomment-7709377851)
+
+## Backup e recuperação da referência legada
 
 Este procedimento reproduz o arquivo v1 já validado. Não é uma garantia de backup
 genérico DEV/PRD nem deve ser aplicado a novos consumidores. A captura e o restauro
