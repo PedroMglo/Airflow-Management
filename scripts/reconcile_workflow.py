@@ -153,6 +153,17 @@ def prepare_source(p):
 def run(dry_run=False):
     revision=None if dry_run else reviewed_main()
     reports=[];changed=False
+    receipt = {}
+    if not dry_run:
+        current = state_root(root=ROOT) / 'deployments/current.json'
+        try:
+            receipt = json.loads(current.read_text())
+        except FileNotFoundError:
+            pass
+    receipt_status = receipt.get('status')
+    published = {}
+    if receipt_status in ('PASS', 'APPLYING', 'ROLLED_BACK_PAUSED'):
+        published = {p['id']: p for p in receipt.get('projects', []) if p['enabled']}
     from deployment_requests import verify_promotion
     for manifest in load_manifests():
         verify_promotion(manifest)
@@ -188,7 +199,10 @@ def run(dry_run=False):
         effective=next((v for v in index['projects'] if v['id']==p['id'] and v['enabled']),None)
         if effective and effective.get('environment','conformance')!=p['environment']:
             raise ValueError('Worker belongs to another environment')
-        if not effective or effective['commit']!=p['commit']:
+        # A staged worker already carries the candidate index before PRE checks.
+        if effective != published.get(p['id']):
+            effective = None
+        if not effective or effective['commit'] != p['commit'] or receipt_status != 'PASS':
             if effective and effective.get('resource_envelopes'):
                 old_source=prepare_source(effective)
                 reconcile(p['id'],effective['commit'],old_source,effective_project=effective)
