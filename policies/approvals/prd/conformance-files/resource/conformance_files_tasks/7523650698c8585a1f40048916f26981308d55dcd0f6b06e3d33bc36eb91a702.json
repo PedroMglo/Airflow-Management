@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "production",
+  "id": "conformance_files_tasks",
+  "issue_number": 284,
+  "kind": "resource",
+  "project_id": "conformance-files",
+  "request_sha256": "7523650698c8585a1f40048916f26981308d55dcd0f6b06e3d33bc36eb91a702",
+  "source": {
+    "branch": "main",
+    "commit_sha": "c1a53274aed31f1a3d4d14002c1706b6e33557e1",
+    "path": "airflow/contracts/resources/conformance_files_tasks.yml",
+    "repository": "PedroMglo/de-conformance-files"
+  }
+}
