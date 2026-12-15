@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "pdkp_postgres_archive",
+  "issue_number": 310,
+  "kind": "connection",
+  "project_id": "pdkp",
+  "request_sha256": "68fc991a2ee84173f6265609a755a63bf6981a93cea2692b7ac1b7f02bc0e559",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "dde7ca78f1bbf2a5658ecaaa62ce94ae1877e05a",
+    "path": "airflow/contracts/connections/pdkp_postgres_archive.yml",
+    "repository": "PedroMglo/personal-document-knowledge-platform"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "pdkp_personal_index_state",
+  "issue_number": 297,
+  "kind": "access",
+  "project_id": "pdkp",
+  "request_sha256": "f798077ac4ff319f4500ff5965740601edfec40dfb488242e2a5b26f5a814652",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "dde7ca78f1bbf2a5658ecaaa62ce94ae1877e05a",
+    "path": "airflow/contracts/access/pdkp_personal_index_state.yml",
+    "repository": "PedroMglo/personal-document-knowledge-platform"
+  }
+}
