@@ -1,9 +1,8 @@
 # Interface Airflow e PostgresSQL-Manager
 
 O [#263](https://github.com/PedroMglo/Airflow-Management/issues/263) mantém o
-inventário, o procedimento de adoção e a decisão de transferência. A interface
-usa os contratos e recibos do PostgresSQL-Manager na revisão integrada
-[`209dfbd`](https://github.com/PedroMglo/PostgresSQL-Manager/commit/209dfbde11af70f881873bb45e7e8c4fb6827bf3).
+inventário, o procedimento de adoção e a decisão de transferência. A política
+Airflow fixa a revisão do verificador PostgreSQL por projeto e ambiente.
 
 | Autoridade | Responsabilidade |
 | --- | --- |
@@ -13,23 +12,23 @@ usa os contratos e recibos do PostgresSQL-Manager na revisão integrada
 ```mermaid
 flowchart LR
   C[Consumidor declara a necessidade no mesmo repositório] --> S[Manifesto Airflow fixa ambiente e SHA]
-  S --> P[PostgresSQL-Manager cria o pedido canónico]
-  P --> Q[Decisão protegida e leitura do estado físico]
+  S --> P[Descoberta periódica cria ou reutiliza o issue PostgreSQL]
+  P --> Q[Decisão protegida e execução no PostgreSQL Manager]
   Q --> R[Recibo Ed25519 e binding privado]
   R --> A[Verificação do âmbito e vigência pelo Airflow]
   V[Autorização Airflow e referência à credencial] --> W[Provider oficial no worker do ambiente]
   A --> W
-  W --> E[Prova efetiva para PRE e POST]
+  W --> E[Connection verificada e evidência para os gates Airflow]
 ```
 
-O consumidor interage apenas com o Airflow-Management. Quando a integração
-estiver ativa, o Airflow encaminha automaticamente todas as necessidades físicas
-PostgreSQL declaradas e suportadas, incluindo criação e alteração. A autoridade
-PostgreSQL cria o issue canónico, gere a aprovação e aplica a decisão no seu
-repositório. O Airflow mostra o vínculo e o estado da dependência no pedido
-original. O mesmo pedido conserva a identidade e o vínculo nas reexecuções.
+O consumidor declara a necessidade no seu repositório normal e usa o fluxo de
+deployment Airflow. Depois de o operador registar o projeto e ambiente, o
+manifesto Airflow encaminha as necessidades físicas declaradas para descoberta
+automática. O PostgreSQL Manager cria o issue canónico, gere a aprovação e
+aplica a decisão no seu repositório. O consumidor acompanha o estado da
+Connection no Operations do Airflow.
 
-1. A proposta de descoberta em [PostgresSQL-Manager #21](https://github.com/PedroMglo/PostgresSQL-Manager/pull/21)
+1. A descoberta integrada no [PostgresSQL-Manager #22](https://github.com/PedroMglo/PostgresSQL-Manager/pull/22)
    usa o manifesto Airflow da main protegida e assinada como vínculo de
    ambiente e revisão. O consumidor declara a necessidade física em
    `requests/<projeto-postgresql>/<id>.json` no seu repositório normal. O
@@ -60,8 +59,19 @@ e [#20](https://github.com/PedroMglo/PostgresSQL-Manager/pull/20) integraram a
 implementação de autoridade e o plano de ativação. O [CI da integração](https://github.com/PedroMglo/PostgresSQL-Manager/actions/runs/49526146005)
 passou. A matriz de adoção real, emissão para todos os bindings e exclusividade
 do executor dependem do catálogo privado, do runner e da janela autorizada
-no #263. Esta interface conserva a autoridade operacional Airflow até essa
-transição e requer uma decisão separada para a ativação do novo caminho.
+no #263. A transferência da administração física hoje exercida pelo Airflow depende
+da decisão no #263 e da prova de executor único.
+
+## Prontidão no anfitrião privado
+
+No PostgresSQL-Manager, o ambiente GitHub `postgresql` autoriza apenas a branch
+`main`. O operador configura o runner Linux dedicado com a etiqueta
+`postgresql-manager` e o catálogo privado. A prova de prontidão começa com
+`health` e `inventory` no workflow **PostgreSQL maintenance** na `main`,
+habilitado pela variável de repositório `POSTGRES_MAINTENANCE_ENABLED=true`.
+Os resultados ficam no diretório privado do anfitrião. A reconciliação física
+tem um controlo próprio, `POSTGRES_MANAGER_ENABLED`, reservado à janela de
+transferência aprovada no #263. [Ativação PostgreSQL](https://github.com/PedroMglo/PostgresSQL-Manager/blob/main/docs/ACTIVATION.md)
 
 ## Identidade dos metadados Airflow
 
