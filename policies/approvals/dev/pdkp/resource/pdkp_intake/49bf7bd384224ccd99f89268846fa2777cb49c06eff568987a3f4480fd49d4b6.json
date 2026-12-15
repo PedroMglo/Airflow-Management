@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "pdkp_intake",
+  "issue_number": 314,
+  "kind": "resource",
+  "project_id": "pdkp",
+  "request_sha256": "49bf7bd384224ccd99f89268846fa2777cb49c06eff568987a3f4480fd49d4b6",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "dde7ca78f1bbf2a5658ecaaa62ce94ae1877e05a",
+    "path": "airflow/contracts/resources/pdkp_intake.yml",
+    "repository": "PedroMglo/personal-document-knowledge-platform"
+  }
+}

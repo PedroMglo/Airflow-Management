@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "pdkp_drive_api",
+  "issue_number": 288,
+  "kind": "access",
+  "project_id": "pdkp",
+  "request_sha256": "99ae5506e6e68214c30bf02b56737f930489ef94a8966e30f8a3ff8c1bedaf98",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "dde7ca78f1bbf2a5658ecaaa62ce94ae1877e05a",
+    "path": "airflow/contracts/access/pdkp_drive_api.yml",
+    "repository": "PedroMglo/personal-document-knowledge-platform"
+  }
+}
