@@ -2,8 +2,6 @@ name: Maintain native issue organization
 on:
   issues:
     types: [opened, edited, closed, reopened, labeled, unlabeled, milestoned, demilestoned]
-  issue_comment:
-    types: [created]
   pull_request_target:
     types: [opened, edited, closed, reopened, ready_for_review, converted_to_draft, synchronize]
   repository_dispatch:
@@ -15,6 +13,8 @@ on:
   schedule:
     - cron: '17,47 * * * *'
 permissions:
+  actions: read
+  checks: read
   contents: read
   issues: write
   pull-requests: read
@@ -26,12 +26,13 @@ jobs:
     # CI completion also covers PRs whose pull_request_target delivery fails.
     # Only protected-main administrative code runs; no PR checkout or execution.
     if: >-
-      github.ref == 'refs/heads/main' &&
-      (github.event_name != 'issue_comment' ||
-       startsWith(github.event.comment.body, '/approve') || startsWith(github.event.comment.body, '/reject')) &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
       (github.event_name != 'workflow_run' ||
        (github.event.workflow_run.conclusion != 'cancelled' &&
         (github.event.workflow_run.event == 'pull_request' ||
+         (github.event.workflow_run.event == 'workflow_dispatch' &&
+          (startsWith(github.event.workflow_run.head_branch, 'deployment/') ||
+           startsWith(github.event.workflow_run.head_branch, 'resource-authorization/'))) ||
          (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main'))))
     runs-on: ubuntu-latest
     timeout-minutes: 10

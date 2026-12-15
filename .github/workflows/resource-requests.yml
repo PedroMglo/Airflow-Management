@@ -23,16 +23,11 @@ concurrency:
 jobs:
   managed-authorization-ci:
     if: >-
-      github.ref == 'refs/heads/main' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
       github.event_name != 'issue_comment' &&
       (github.event_name != 'workflow_run' ||
        (github.event.workflow_run.event == 'push' &&
         github.event.workflow_run.head_branch == 'main' &&
-        github.event.workflow_run.conclusion == 'success') ||
-       (github.event.workflow_run.event == 'workflow_dispatch' &&
-        (github.event.workflow_run.head_branch == 'main' ||
-         startsWith(github.event.workflow_run.head_branch, 'resource-authorization/') ||
-         startsWith(github.event.workflow_run.head_branch, 'deployment/')) &&
         github.event.workflow_run.conclusion == 'success') ||
        (github.event.workflow_run.event == 'pull_request' &&
         github.event.workflow_run.conclusion == 'action_required'))
@@ -63,7 +58,7 @@ jobs:
           python scripts/authorization_ci.py
   requests:
     if: >-
-      github.ref == 'refs/heads/main' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
       !(github.event_name == 'workflow_dispatch' && inputs.ci_only) &&
       (github.event_name != 'issue_comment' ||
        ((startsWith(github.event.issue.body, '<!-- airflow-resource-v1 ') || startsWith(github.event.issue.body, '<!-- airflow-connection-v1 ')) &&

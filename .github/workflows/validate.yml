@@ -1,7 +1,7 @@
 name: Validate management release
 on:
   push:
-    branches-ignore: ["resource-authorization/**"]
+    branches-ignore: ["resource-authorization/**", "deployment/**"]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -45,7 +45,9 @@ jobs:
         run: python3 scripts/ci_route.py --base "$BASE" --head "$HEAD"
   validate:
     needs: route
-    if: needs.route.outputs.approvals_only != 'true' && inputs.mode != 'resource-prs'
+    if: >-
+      needs.route.outputs.approvals_only != 'true' && inputs.mode != 'resource-prs' &&
+      !startsWith(github.head_ref || github.ref_name, 'deployment/')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -56,13 +58,6 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install --require-hashes -r infrastructure/runtime/validation.lock
-      - name: Verify native deployment proposal against current administrative parent
-        if: startsWith(github.head_ref || github.ref_name, 'deployment/')
-        env:
-          GH_TOKEN: ${{ github.token }}
-          HEAD_BRANCH: ${{ github.head_ref || github.ref_name }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: python scripts/authorization_ci.py --check-deployment-branch "$HEAD_BRANCH" --head "$HEAD_SHA"
       - run: python scripts/catalog.py --render .local/ci/airflow.cfg
       - name: Install pinned scanner for real Git history regression tests
         run: |
@@ -120,9 +115,32 @@ jobs:
       - uses: gitleaks/gitleaks-action@dcedce43c6f43de0b836d1fe38946645c9c638dc
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  deployment:
+    needs: route
+    if: >-
+      inputs.mode != 'resource-prs' && startsWith(github.head_ref || github.ref_name, 'deployment/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --require-hashes -r infrastructure/runtime/validation.lock
+      - name: Verify native deployment proposal against current administrative parent
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_BRANCH: ${{ github.head_ref || github.ref_name }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python scripts/authorization_ci.py --check-deployment-branch "$HEAD_BRANCH" --head "$HEAD_SHA"
   authorization:
     needs: route
-    if: needs.route.outputs.approvals_only == 'true'
+    if: >-
+      needs.route.outputs.approvals_only == 'true' &&
+      !startsWith(github.head_ref || github.ref_name, 'deployment/')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -242,13 +260,15 @@ jobs:
           python scripts/resource_workflow.py process --project-id "$PROJECT_ID" --issue "${ISSUE_NUMBER:-0}" --decision "$DECISION"
   platform-required:
     if: always()
-    needs: [route, validate, authorization, resource-plan, resource-prs]
+    needs: [route, validate, authorization, deployment, resource-plan, resource-prs]
     runs-on: ubuntu-latest
     steps:
       - env:
           ROUTE: ${{ needs.route.result }}
           VALIDATE: ${{ needs.validate.result }}
           AUTHORIZATION: ${{ needs.authorization.result }}
+          DEPLOYMENT: ${{ needs.deployment.result }}
+          DEPLOYMENT_BRANCH: ${{ startsWith(github.head_ref || github.ref_name, 'deployment/') }}
           RESOURCE_PRS: ${{ needs.resource-prs.result }}
           MODE: ${{ inputs.mode }}
           APPROVALS_ONLY: ${{ needs.route.outputs.approvals_only }}
@@ -256,6 +276,8 @@ jobs:
           test "$ROUTE" = success
           if test "$MODE" = resource-prs; then
             test "$RESOURCE_PRS" = success
+          elif test "$DEPLOYMENT_BRANCH" = true; then
+            test "$DEPLOYMENT" = success
           elif test "$APPROVALS_ONLY" = true; then
             test "$AUTHORIZATION" = success
           else

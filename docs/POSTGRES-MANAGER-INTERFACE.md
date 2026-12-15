@@ -1,0 +1,67 @@
+# Interface Airflow e PostgresSQL-Manager
+
+O [#263](https://github.com/PedroMglo/Airflow-Management/issues/263) mantém o
+inventário, o procedimento de adoção e a decisão de transferência. A interface
+usa os contratos e recibos do PostgresSQL-Manager na revisão integrada
+[`209dfbd`](https://github.com/PedroMglo/PostgresSQL-Manager/commit/209dfbde11af70f881873bb45e7e8c4fb6827bf3).
+
+| Autoridade | Responsabilidade |
+| --- | --- |
+| PostgresSQL-Manager | Instâncias, databases, schemas, roles e memberships, ACLs e GRANTs, certificados PostgreSQL, HBA, inventário, drift, backups e recuperação física. A própria main protegida autoriza pedidos e o próprio executor emite os recibos. |
+| Airflow-Management | Necessidades do consumidor, autorização de uso, Connections, Secrets Backend, referências opacas a credenciais, perfis dbt, providers e verificação a partir do worker. Planeia pausa, drain e retoma dos workloads. |
+
+```mermaid
+flowchart LR
+  C[Consumidor declara a necessidade no Airflow Manager] --> S[Airflow encaminha pedido físico idempotente]
+  S --> P[PostgresSQL-Manager cria o pedido canónico]
+  P --> Q[Decisão protegida e leitura do estado físico]
+  Q --> R[Recibo Ed25519 e binding privado]
+  R --> A[Verificação do âmbito e vigência pelo Airflow]
+  V[Autorização Airflow e referência à credencial] --> W[Provider oficial no worker do ambiente]
+  A --> W
+  W --> E[Prova efetiva para PRE e POST]
+```
+
+O consumidor interage apenas com o Airflow-Management. Quando a integração
+estiver ativa, o Airflow encaminha automaticamente todas as necessidades físicas
+PostgreSQL declaradas e suportadas, incluindo criação e alteração. A autoridade
+PostgreSQL cria o issue canónico, gere a aprovação e aplica a decisão no seu
+repositório. O Airflow mostra o vínculo e o estado da dependência no pedido
+original. O mesmo pedido conserva a identidade e o vínculo nas reexecuções.
+
+1. O Airflow traduz a necessidade declarada mediante o binding privado e publica
+   apenas o contrato de proposta em `requests/<project>/<id>.json`, na branch
+   de origem registada pelo PostgreSQL Manager. A identidade idempotente liga
+   projeto PostgreSQL, instância, ambiente, operação e hash canónico do contrato.
+   Uma repetição reutiliza a proposta existente e a relação nativa com o issue
+   PostgreSQL quando este já existe. Uma alteração de conteúdo passa pela
+   governação PostgreSQL. O token de encaminhamento é dedicado ao repositório
+   e ao fluxo de propostas, com as refs de decisão e a main protegidas. O
+   binding, os perfis e o allowlist validam o âmbito antes de publicar. Pedidos
+   sem binding ou sem operação declarativa suportada ficam bloqueados para
+   intervenção. O Airflow conserva a sua autorização independente e continua a
+   verificar o uso no worker. O valor da credencial nunca transita neste canal.
+2. A integração lê o binding e o recibo assinado com identidade de leitura
+   limitada ao âmbito. Reutiliza o `verify` upstream com a chave pública fixada,
+   a revisão emissora autorizada, o binding confiável e o ambiente explícito.
+   O verificador confronta a assinatura Ed25519, o hash do envelope e do pedido,
+   o projeto, a instância, o ambiente, o fingerprint físico, a revisão, a
+   validade, os estados PRE/POST e o `CONNECT` para a base e role esperadas.
+   Legados sem âmbito servem consulta histórica. A integração exige âmbito
+   assinado e segue novamente o estado efetivo perante drift ou revogação.
+3. A prova física de CONNECT é uma dependência. Após a própria autorização
+   Airflow, o worker correto resolve a referência de credencial no backend
+   aprovado e verifica o provider. A adoção futura exige ambos os resultados
+   no mesmo ambiente e para a mesma Connection. O executor SQL e a chave de
+   assinatura ficam na fronteira PostgreSQL. As credenciais do worker ficam
+   no backend Airflow, fora de Git, issues e recibos.
+
+O #263 documenta o ensaio PostgreSQL 18.7 descartável de CONNECT e a rejeição
+cross-environment e cross-instance, além da leitura nativa do backend e do
+provider Airflow. Os PRs PostgreSQL [#19](https://github.com/PedroMglo/PostgresSQL-Manager/pull/19)
+e [#20](https://github.com/PedroMglo/PostgresSQL-Manager/pull/20) integraram a
+implementação de autoridade e o plano de ativação. O [CI da integração](https://github.com/PedroMglo/PostgresSQL-Manager/actions/runs/49526146005)
+passou. A matriz de adoção real, emissão para todos os bindings e exclusividade
+do executor dependem do catálogo privado, do runner e da janela autorizada
+no #263. Esta interface conserva a autoridade operacional Airflow até essa
+transição e requer uma decisão separada para a ativação do novo caminho.

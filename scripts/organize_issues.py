@@ -12,6 +12,12 @@ from pathlib import Path
 
 from approval_registry import record_path
 from authorization_batch import batch_scope
+from deployment_requests import (
+    BOT,
+    SUPERSEDED_LABEL,
+    decode_deployment_request,
+    merge_only_request,
+)
 from deployments import load_manifests
 from github_projects import (
     ensure_project,
@@ -25,11 +31,14 @@ from resource_requests import (
     LEGACY_MARKER,
     MARKER,
     RESOURCE_STATES,
+    authority,
     gh,
     marker_item,
     normalized,
     pages,
 )
+
+from validation.evidence import wire_validator
 
 ROOT=Path(__file__).resolve().parents[1]
 CONFIG=ROOT/'policies/issue-organization.json'
@@ -115,24 +124,155 @@ def deployment_classification(item):
                 'environment':match[2],'category':'deployments','digest':match[3]}
 
 
-def deployment_lifecycle(issues,pulls,classified,pull_classified):
-    def identity(c):return c['project_id'],c['environment'],c['digest']
+def deployment_evidence(repo, issue):
+    """Display reports from the native publisher in their exact request scope."""
+    try:
+        manifest, previous, _, digest = decode_deployment_request(issue, allow_merge_only=True)
+    except (ValueError, KeyError, TypeError):
+        return None
+    match_scope = {
+        'project': manifest['project_id'], 'environment': manifest['environment'],
+        'branch': manifest['branch'], 'sha': manifest['commit_sha'],
+    }
+    prefix = f"repos/{repo}/issues/{issue['number']}"
+    observed = None
+    # Before all publication moved to Actions, completed local rollouts could
+    # publish the same receipt under the registered human administrator.
+    historical_publishers = set()
+    if (issue['state']=='closed' and issue.get('state_reason')=='completed'
+        and not merge_only_request(manifest,previous,digest)):
+        historical_publishers.update(authority()['administrators'])
+    for comment in pages(prefix+'/comments'):
+        body = comment.get('body') or ''
+        actor = (comment.get('user') or {}).get('login')
+        if actor != BOT and actor not in historical_publishers:
+            continue
+        if not body.startswith('<!-- deployment-matrix '):
+            continue
+        try:
+            evidence = json.loads(body.split('\n```json\n', 1)[1].split('\n```', 1)[0])
+        except (ValueError, IndexError):
+            continue
+        if not wire_validator().is_valid(evidence) or any(evidence.get(k) != v for k,v in match_scope.items()):
+            continue
+        if evidence['status']=='PASS' and evidence['pre_ready'] and all(
+            check['status']=='PASS' for check in evidence['checks'] if check['id'].startswith('POST-')
+        ):
+            return 'Done'
+        if actor == BOT:
+            observed = evidence['status']
+    return 'Failed' if observed == 'FAIL' else None
+
+
+def pull_status(repo, pull):
+    """Project native checks for this exact SHA. GitHub remains the merge gate."""
+    number = pull['number']
+    prefix = f'repos/{repo}'
+    detail = gh('GET', f'{prefix}/pulls/{number}')
+    if detail.get('draft'):
+        return 'Draft'
+    head = (pull.get('head') or {}).get('sha')
+    if not head or detail['state'] != 'open' or detail['head']['sha'] != head:
+        return 'Awaiting CI'
+    app_id = 15368  # Native GitHub Actions, as configured for platform-required.
+    endpoint = f'{prefix}/commits/{head}'
+    checks = gh('GET', endpoint+'/check-runs?check_name=platform-required&filter=latest')['check_runs']
+    trusted = [c for c in checks if (c.get('app') or {}).get('id') == app_id and c.get('head_sha') == head]
+    if trusted:
+        if any(c['status'] != 'completed' for c in trusted):
+            return 'Awaiting CI'
+        if any(c.get('conclusion') not in ('success', 'skipped') for c in trusted):
+            return 'CI failed'
+    passed = any(c.get('conclusion') == 'success' for c in trusted)
+    if not passed:
+        # Suppressed PR events may be recovered by a native workflow dispatch.
+        from authorization_ci import successful_dispatched_validation
+        statuses = gh('GET', endpoint+'/statuses')
+        runs = gh('GET', f'{prefix}/actions/workflows/validate.yml/runs?head_sha={head}')['workflow_runs']
+        urls = {r['html_url'] for r in runs if successful_dispatched_validation(r, detail, repo)}
+        passed = any(s.get('context') == 'platform-required' and s.get('state') == 'success'
+                     and (s.get('creator') or {}).get('login') == BOT and s.get('target_url') in urls
+                     for s in statuses)
+    if not passed or detail.get('mergeable_state') in ('unknown', 'behind'):
+        return 'Awaiting CI'
+    if detail.get('mergeable_state') in ('dirty', 'blocked') or detail.get('mergeable') is False:
+        return 'Review blocked'
+    return 'Ready for merge' if detail.get('mergeable') is True else 'Awaiting CI'
+
+
+def deployment_lifecycle(issues,pulls,classified,pull_classified,*,repo=None):
     by_scope={}
     for n,c in pull_classified.items():
-        if c.get('category')=='deployments':
-            by_scope.setdefault(identity(c),[]).append(pulls[n])
+        if c.get('category') != 'deployments':
+            continue
+        pr = pulls[n]
+        ref = re.match(r'^<!-- platform-deployment [^\n]+ -->\n\nRefs #([1-9][0-9]*) ', pr.get('body') or '')
+        if ref:
+            key = int(ref[1]), c['project_id'], c['environment'], c['digest']
+            by_scope.setdefault(key, []).append((pr, c))
     for number,c in classified.items():
         if 'digest' not in c:continue
-        related=by_scope.get(identity(c),[])
-        if any(p.get('merged_at') for p in related):
-            c['deployment_status']='Awaiting rollout'
-        elif any(p['state']=='open' for p in related):
-            c['deployment_status']='Awaiting review'
-        elif '· **FAIL (' in (issues[number].get('body') or ''):
-            c['deployment_status']='Blocked'
+        item = issues[number]
+        related = by_scope.get((number, c['project_id'], c['environment'], c['digest']), [])
+        superseded = any(label.get('name') == SUPERSEDED_LABEL for label in item.get('labels', []))
+        if item['state'] == 'closed' and superseded:
+            for pr, projection in related:
+                if not pr.get('merged_at'):
+                    projection['pr_status'] = 'Superseded'
+            c['deployment_status'] = 'Superseded'
+            continue
+        merged = any(p.get('merged_at') for p,_ in related)
+        observed = deployment_evidence(repo,item) if repo and (merged or item['state']=='closed') else None
+        if merged:
+            c['deployment_status'] = observed or 'Awaiting rollout'
+        elif opened := next((pc for p,pc in related if p['state']=='open'), None):
+            if item['state']=='closed' and 'Protocolo de autorização · merge-only/v1.' in (item.get('body') or ''):
+                opened['pr_status'] = 'Cancelled'
+            c['deployment_status'] = opened.get('pr_status','Awaiting CI')
         elif related:
-            c['deployment_status']='Historical review'
+            c['deployment_status'] = 'Rejected'
+        elif '· **FAIL (' in (item.get('body') or ''):
+            c['deployment_status'] = 'Failed'
+        elif 'Protocolo de autorização · merge-only/v1.' in (item.get('body') or ''):
+            c['deployment_status'] = 'Awaiting proposal'
     return classified
+
+
+def resource_pr_lifecycle(issues, pulls, classified, pull_classified):
+    pattern = re.compile(r'^\| #([1-9][0-9]*) \| ([a-z_]+) \| ([a-z0-9_-]+) \| (?:approve|reject) \| `([0-9a-f]{64})` \|$', re.MULTILINE)
+    for number, p in pulls.items():
+        state = pull_classified[number].get('pr_status')
+        batch = batch_scope(p.get('body')) if state and (p.get('user') or {}).get('login') == BOT else None
+        if not batch:
+            continue
+        for issue_number, kind, resource, digest in pattern.findall(p['body']):
+            n = int(issue_number)
+            c = classified.get(n, {})
+            if not c.get('resource_request') or c.get('approval') or issues[n]['state'] != 'open':
+                continue
+            item = normalized(marker_item(issues[n]))
+            key = item.get('environment','conformance'), item['project_id']
+            if key == batch and (item['kind'],item['id'],item['request_sha256']) == (kind,resource,digest):
+                c['proposal_status'] = state
+    return classified
+
+
+HISTORY = {'Done','Superseded','Rejected','Revoked','Expired','Cancelled','Historical review','Closed without verification'}
+AUTOMATIC = {'Awaiting CI','Awaiting proposal','Awaiting provisioning','Awaiting rollout','Provisioning','Verifying'}
+NEXT_ACTION = {
+    'Ready for merge': 'Administrator · merge', 'Awaiting approval': 'Administrator · authorization',
+    'Awaiting credentials': 'Credential custodian', 'Blocked': 'Operator · dependency',
+    'Failed': 'Operator · failure', 'CI failed': 'Operator · failure',
+    'Review blocked': 'Operator · dependency', 'Draft': 'Author · review',
+}
+
+
+def next_action(status):
+    if status in HISTORY:
+        return 'History'
+    if status in AUTOMATIC:
+        return 'Automation'
+    return NEXT_ACTION.get(status, 'Operator · triage')
 
 
 def operations_environment(classification,classified):
@@ -182,19 +322,25 @@ def status_for(issue,classification,dependencies):
     resource=classification.get('resource_request',False)
     native={v.removeprefix('resource-state:').upper() for v in labels if v.startswith('resource-state:')}
     if issue['state']=='closed':
-        if 'request-lifecycle:superseded' in labels:return 'Superseded'
+        if SUPERSEDED_LABEL in labels or classification.get('pr_status') == 'Superseded':return 'Superseded'
         if 'merged_at' in issue:return 'Done' if issue['merged_at'] else 'Cancelled'
         if resource:
             if native in ({'REJECTED'},{'REVOKED'}):return 'Rejected'
             if issue.get('state_reason') in ('not_planned','duplicate'):return 'Cancelled'
             if native=={'VERIFIED'}:return 'Done'
             return 'Closed without verification'
+        if classification.get('category')=='deployments':
+            status=classification.get('deployment_status')
+            if status in ('Rejected','Done'):return status
+            if issue.get('state_reason') in ('not_planned','duplicate'):return 'Cancelled'
+            return 'Closed without verification'
         if issue.get('state_reason') in ('not_planned','duplicate'):return 'Cancelled'
         return 'Done'
     if dependencies:return 'Blocked'
     if issue.get('draft'):return 'Draft'
-    if classification.get('category')=='deployments' and 'merged_at' in issue:return 'Awaiting review'
+    if classification.get('pr_status'):return classification['pr_status']
     if classification.get('deployment_status'):return classification['deployment_status']
+    if classification.get('proposal_status'):return classification['proposal_status']
     if classification.get('approval')=='historical':return 'Historical review'
     if classification.get('approval')=='reject' and not native:return 'Rejected'
     if resource and len(native)==1:
@@ -221,6 +367,7 @@ def verify_projection(observed,items,classification,lane,issue_classification,ex
             raise RuntimeError('Project status mismatch #'+str(n))
         if lane=='operations':
             expected={'Consumer':c['project_id'],'Category':c['category'],'Environment':operations_environment(c,issue_classification)}
+            if expected_statuses is not None:expected['Next action']=next_action(expected_statuses[n])
             if any(fields.get(k)!=v for k,v in expected.items()):raise RuntimeError('Project scope mismatch #'+str(n))
         elif fields.get('Area')!=c['area']:raise RuntimeError('Project area mismatch #'+str(n))
         states[str(n)]=fields['Status']
@@ -250,7 +397,12 @@ def reconcile(*,with_projects=True):
     classified={number:classify(issue,config,manifests) for number,issue in issues.items()}
     classified={number:value for number,value in classified.items() if value}
     classified=request_lifecycle(issues,classified)
-    classified=deployment_lifecycle(issues,pulls,classified,pull_classified)
+    if with_projects:
+        for number, classification in pull_classified.items():
+            if classification['lane']=='operations' and pulls[number]['state']=='open':
+                classification['pr_status']=pull_status(repo,pulls[number])
+        classified=deployment_lifecycle(issues,pulls,classified,pull_classified,repo=repo)
+        classified=resource_pr_lifecycle(issues,pulls,classified,pull_classified)
     consumers=sorted({c['project_id'] for c in [*classified.values(),*pull_classified.values()] if c['lane']=='operations'})
     if any(not re.fullmatch(r'[a-z][a-z0-9_-]{2,47}',v) for v in consumers):
         raise ValueError('Invalid consumer identity in issue metadata')
@@ -334,16 +486,18 @@ def reconcile(*,with_projects=True):
                 project=ensure_select(project,'Consumer',consumers,changes)
                 project=ensure_select(project,'Category',['consumer',*config['operations']['categories'].values()],changes)
                 project=ensure_select(project,'Environment',config['operations']['environments'],changes)
-                visible=['Title','Consumer','Environment','Category','Status']
+                actions=sorted(set(NEXT_ACTION.values())|{'History','Automation','Operator · triage'})
+                project=ensure_select(project,'Next action',actions,changes)
+                visible=['Title','Consumer','Environment','Category','Status','Next action']
                 project=ensure_view(owner['login'],project,'Por consumidor','BOARD_LAYOUT','',visible,['Consumer'],['Status'],changes)
-                project=ensure_view(owner['login'],project,'Aprovações','TABLE_LAYOUT','is:open Status:"Awaiting approval"',visible,['Consumer'],[],changes)
+                project=ensure_view(owner['login'],project,'Aprovações','TABLE_LAYOUT','is:open Status:"Awaiting approval","Ready for merge"',visible,['Consumer'],[],changes)
                 project=ensure_view(owner['login'],project,'Por categoria','TABLE_LAYOUT','is:open',visible,['Category'],[],changes)
-                project=ensure_view(owner['login'],project,'Provisioning','TABLE_LAYOUT','is:open Status:"Awaiting provisioning",Provisioning,"Awaiting rollout",Verifying',visible,['Consumer'],[],changes)
-                project=ensure_view(owner['login'],project,'Action Required','TABLE_LAYOUT','is:open Status:"Awaiting credentials",Blocked,Failed,Expired,Revoked,Rejected,"Historical review"',visible,['Consumer'],[],changes)
+                project=ensure_view(owner['login'],project,'Provisioning','TABLE_LAYOUT','is:open Status:"Awaiting provisioning",Provisioning,"Awaiting rollout",Verifying,"Awaiting proposal","Awaiting CI"',visible,['Consumer'],[],changes)
+                project=ensure_view(owner['login'],project,'Action Required','TABLE_LAYOUT','is:open Status:"Awaiting credentials",Blocked,Failed,"CI failed","Review blocked"',visible,['Consumer'],[],changes)
                 project=ensure_view(owner['login'],project,'Deployments','TABLE_LAYOUT','Category:deployments',visible,['Environment'],[],changes)
                 project=ensure_view(owner['login'],project,'Por ambiente','TABLE_LAYOUT','is:open',visible,['Environment'],[],changes)
                 project=ensure_view(owner['login'],project,'PR Review','TABLE_LAYOUT','is:pr is:open',visible,['Environment'],[],changes)
-                project=ensure_view(owner['login'],project,'History','TABLE_LAYOUT','is:closed',visible,['Consumer'],[],changes)
+                project=ensure_view(owner['login'],project,'History','TABLE_LAYOUT','"Next action":History',visible,['Consumer'],[],changes)
             else:
                 project=ensure_select(project,'Area',sorted({'General',*config[lane]['issues'].values()}),changes)
                 visible=['Title','Area','Status','Milestone']
@@ -361,7 +515,8 @@ def reconcile(*,with_projects=True):
                 values={'Status':status_for(item,classification,blockers)}
                 expected_statuses[number]=values['Status']
                 if lane=='operations':values.update(Consumer=classification['project_id'],Category=classification['category'],
-                                                    Environment=operations_environment(classification,classified))
+                                                    Environment=operations_environment(classification,classified),
+                                                    **{'Next action':next_action(values['Status'])})
                 else:values['Area']=classification['area']
                 set_issue_fields(project,item,values,items,changes)
             # Native readback: verify each managed item after writes. A successful

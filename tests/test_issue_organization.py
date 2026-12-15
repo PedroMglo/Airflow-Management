@@ -7,21 +7,27 @@ from unittest.mock import patch
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'scripts'))
+from deployment_requests import request_body
 from organize_issues import (
     PARENT_MARKER,
     await_projection,
     classify,
     classify_pr,
+    deployment_evidence,
     deployment_lifecycle,
     engineering_parents,
+    next_action,
     operations_environment,
     parent_state,
     project_label,
+    pull_status,
     request_lifecycle,
     status_for,
     verify_projection,
 )
 from resource_requests import body
+
+from validation.evidence import report, requirements
 
 CONFIG=json.loads((ROOT/'policies/issue-organization.json').read_text())
 
@@ -88,9 +94,70 @@ class IssueOrganizationTests(unittest.TestCase):
         value=issue(body='<!-- platform-deployment example development '+('a'*64)+' -->',
                     user={'login':'github-actions[bot]'})
         cls=classify(value,CONFIG,{})
-        pr=value|{'state':'closed','merged_at':'2026-01-01'}
+        pr=value|{'body':value['body']+'\n\nRefs #99 · deployment','state':'closed','merged_at':'2026-01-01'}
         lifecycle=deployment_lifecycle({99:value},{100:pr},{99:cls},{100:classify_pr(pr,CONFIG)})
         self.assertEqual(status_for(value,lifecycle[99],[]),'Awaiting rollout')
+
+    @patch('organize_issues.pages')
+    def test_completed_legacy_local_receipt_is_preserved_in_exact_scope(self, pages):
+        manifest={'project_id':'example','contract_version':1,'repository':'owner/project',
+                  'commit_sha':'a'*40,'environment':'development','branch':'air-dev',
+                  'bundle_path':'airflow','enabled':True}
+        _,_,legacy=request_body(manifest,'initial',[])
+        _,_,modern=request_body(manifest,'initial',[],merge_only=True)
+        proofs={key:'observed' for group in requirements('development',['airflow']).values() for key in group}
+        receipt=report(manifest,['airflow'],proofs,revision='b'*40,run='local-'+'b'*40,
+                       fingerprint=manifest,runtime='sha256:'+'c'*64,post=True)
+        def evidence(value, actor):
+            return {'user':{'login':actor},'body':'<!-- deployment-matrix sample -->\n```json\n'+json.dumps(value)+'\n```'}
+        local=issue(body=legacy,state='closed',state_reason='completed',user={'login':'github-actions[bot]'})
+        pages.return_value=[evidence(receipt,CONFIG['owner'])]
+        self.assertEqual(deployment_evidence('owner/repo',local),'Done')
+        self.assertIsNone(deployment_evidence('owner/repo',local|{'body':modern}))
+        pages.return_value=[evidence(receipt|{'environment':'production'},CONFIG['owner'])]
+        self.assertIsNone(deployment_evidence('owner/repo',local))
+        pages.return_value=[evidence(receipt,'unrelated-author')]
+        self.assertIsNone(deployment_evidence('owner/repo',local))
+
+    @patch('organize_issues.gh')
+    def test_ci_on_exact_head_and_mergeable_state_drive_next_action(self, api):
+        sha='a'*40
+        pr={'number':100,'state':'open','head':{'sha':sha},'mergeable':True,'mergeable_state':'clean'}
+        check={'app':{'id':15368},'head_sha':sha,'status':'completed','conclusion':'success'}
+        for changes,checks,expected,action in [
+            ({},[check],'Ready for merge','Administrator · merge'),
+            ({'mergeable_state':'behind'},[check],'Awaiting CI','Automation'),
+            ({'mergeable_state':'blocked'},[check],'Review blocked','Operator · dependency'),
+            ({},[check|{'conclusion':'failure'}],'CI failed','Operator · failure'),
+            ({},[check|{'head_sha':'b'*40}],'Awaiting CI','Automation'),
+        ]:
+            api.side_effect=[pr|changes,{'check_runs':checks},[],{'workflow_runs':[]}]
+            self.assertEqual(pull_status('owner/repo',pr),expected)
+            self.assertEqual(next_action(expected),action)
+
+    def test_superseded_proposal_keeps_its_history_during_and_after_pr_closure(self):
+        marker='<!-- platform-deployment example development '+('a'*64)+' -->'
+        request=issue(body=marker,state='closed',user={'login':'github-actions[bot]'},
+                      labels=[{'name':'request-lifecycle:superseded'}])
+        for state in ('open','closed'):
+            pr=request|{'number':100,'body':marker+'\n\nRefs #99 · merge-only/v1\n',
+                        'state':state,'merged_at':None,'labels':[]}
+            project={99:classify(request,CONFIG,{})}
+            pulls={100:classify_pr(pr,CONFIG)}
+            deployment_lifecycle({99:request},{100:pr},project,pulls)
+            self.assertEqual(status_for(request,project[99],[]),'Superseded')
+            self.assertEqual(status_for(pr,pulls[100],[]),'Superseded')
+
+    def test_unrelated_engineering_reference_cannot_affect_deployment(self):
+        marker='<!-- platform-deployment example development '+('a'*64)+' -->'
+        request=issue(body=marker,state='closed',user={'login':'github-actions[bot]'})
+        unrelated=issue(number=320,body='Refs #99 '+marker,milestone={'number':2})
+        fake_pr=unrelated|{'merged_at':'2026-01-01'}
+        projection={n:classify(i,CONFIG,{}) for n,i in [(99,request),(320,unrelated)]}
+        deployment_lifecycle({99:request,320:unrelated},{100:fake_pr},projection,{100:classify_pr(fake_pr,CONFIG)})
+        self.assertEqual(status_for(request,projection[99],[]),'Closed without verification')
+        self.assertEqual(engineering_parents(projection,CONFIG,{320:unrelated}),{320:70})
+        self.assertEqual(parent_state([request]),'closed')
 
     def test_untrusted_markers_are_never_parsed_or_classified_as_requests(self):
         external={'login':'external-user'}
