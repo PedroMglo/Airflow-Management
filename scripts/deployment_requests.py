@@ -791,8 +791,11 @@ def publish_report(repo, number, matrix, *, candidate_key=None, rollout=None):
         if status not in ROLLOUT_STATUS:
             raise ValueError("Unknown deployment rollout status")
         reason = rollout.get("reason", "")
-        if reason and not re.fullmatch(r"SOURCE_[A-Z_]+", reason):
-            raise ValueError("Unknown deployment source reason")
+        if (
+            reason and reason != "EXECUTION_PROFILE_NOT_PROVISIONED"
+            and not re.fullmatch(r"SOURCE_[A-Z_]+", reason)
+        ):
+            raise ValueError("Unknown deployment rollout reason")
         reason_display = f" · `{reason}`" if reason else ""
         rollout_summary = f"<!-- deployment-rollout {status} -->\n\nRollout · {ROLLOUT_STATUS[status]}{reason_display}\n\n"
     body = f"{marker}\n{rollout_summary}{markdown(matrix)}\n<details><summary>JSON</summary>\n\n```json\n{payload}\n```\n</details>"
