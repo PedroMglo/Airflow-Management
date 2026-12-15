@@ -85,10 +85,18 @@ da instância. DEV e PRD têm registos independentes.
 Na autoridade privada do runner, disponibilize a árvore PostgreSQL imutável
 desse commit em `tools/postgres-authority/checkout` e o Python com as
 dependências fixadas em `tools/postgres-authority/bin/python`. Em
-`secrets/postgres-authority/<airflow-project>/`, entregue `issuer.pem` e os
-ficheiros `<conn_id>.binding.json` e `<conn_id>.receipt.json` em modo `0600`.
+`secrets/postgres-authority/<airflow-project>/`, entregue `issuer.pem` e
+`<conn_id>.binding.json` em modo `0600`. No modo de entrega por ficheiros,
+adicione `<conn_id>.receipt.json` com o mesmo modo.
 Os caminhos são relativos ao estado do ambiente. A emissão e atualização do
-recibo ficam no PostgreSQL Manager. A entrega usa o canal privado autorizado.
+recibo ficam no PostgreSQL Manager. A entrega pode usar ficheiros privados ou
+leitura automática dos pedidos PostgreSQL. Neste último modo, registe
+`receipt_source: "github"` no projeto, guarde o número do issue canónico em
+`<conn_id>.issue` e a credencial de leitura em
+`secrets/postgres-authority/github-read-token`. A credencial fica limitada a
+leitura de issues em `PostgresSQL-Manager`. A reconciliação usa o relatório
+nativo atual e falha quando o emissor publicar revogação ou drift. O hash do
+recibo muda com a renovação. O âmbito e o pedido permanecem fixados no binding.
 
 O Airflow compara o projeto PostgreSQL, a instância, o ambiente, a base, a
 role e a referência opaca à credencial. O verificador oficial confirma a

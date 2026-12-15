@@ -206,7 +206,7 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
             try:
                 lease=postgres_connection_lease(item,policy,state_root(root=ROOT))
                 if lease:leases[key]=lease
-            except (OSError,ValueError,TypeError,KeyError,AttributeError,subprocess.SubprocessError):
+            except (OSError,ValueError,TypeError,KeyError,AttributeError,RuntimeError,subprocess.SubprocessError):
                 state['status']='PENDING_POSTGRES_AUTHORITY'
         withdraw_rejected(item,state,previous.get(key,{}))
         states['resources'][key]=state

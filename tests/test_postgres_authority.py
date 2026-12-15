@@ -75,3 +75,22 @@ class PostgresAuthorityTests(unittest.TestCase):
             request = self.item['request'] | {'connection': {'conn_type': 'smtp'}}
             self.assertIsNone(bridge.postgres_connection_lease(self.item | {'request': request}, self.policy, self.state))
             verifier.assert_not_called()
+
+    def test_native_report_renews_a_receipt_and_drift_stops_it(self):
+        for path, value in ((self.folder / 'fixture_db.issue', '42'),
+                            (self.folder.parent / 'github-read-token', 'test-reader')):
+            path.write_text(value)
+            path.chmod(0o600)
+        binding = self.binding | {'request_sha256': 'd' * 64, 'receipt_sha256': 'f' * 64}
+        marker = '<!-- postgres-status:v1 ' + 'd' * 64 + ' -->'
+        body = (marker + '\nEstado `VERIFIED` · PRE `PASS` · POST `PASS`.\n\n'
+                'SHA-256 do recibo `' + 'e' * 64 + '`\n\n'
+                '```json\n{"payload": {"issue": 42}}\n```')
+        report = {'body': body, 'user': {'login': 'github-actions[bot]'}}
+        with patch.object(bridge, 'pages', return_value=[report]) as pages:
+            effective, _ = bridge.native_receipt(self.folder, 'fixture_db', binding)
+            self.assertEqual(effective['receipt_sha256'], 'e' * 64)
+            self.assertEqual(pages.call_args.args[0], 'repos/PedroMglo/PostgresSQL-Manager/issues/42/comments')
+            report['body'] = marker + '\nEstado `DRIFT` · PRE `PASS` · POST `FAIL`.'
+            with self.assertRaisesRegex(ValueError, 'withdrawn'):
+                bridge.native_receipt(self.folder, 'fixture_db', binding)
