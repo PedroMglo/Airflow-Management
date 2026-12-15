@@ -51,6 +51,12 @@ inventário. Se o verificador recusar drift ou recursos preexistentes, preservar
 o destino e o recibo, corrigir os pré-requisitos e retomar com o hash aprovado.
 O comando preserva contentores, redes e volumes preexistentes.
 
+No modo conjunto, o Compose DEV cria a rede interna de lineage antes de o
+Compose PRD a usar como rede externa. Antes de preparar PRD, o bootstrap
+confirma no Docker que a rede continua interna e pertence ao mesmo kit. Uma
+retoma reaproveita o inventário DEV equivalente. No modo PRD separado,
+preparar a rede previamente.
+
 Restaurar depois o estado autorizado em volumes e bases isolados e verificar
 metadados, owners/GRANTs, checkpoints e artefactos. A ativação é uma etapa
 separada, com PostgreSQL, Redis e lineage verificados, pausas preservadas e
@@ -59,11 +65,24 @@ recuperada, `AIRFLOW_MANAGEMENT_STATE_DIR` pode indicar o diretório de estado
 absoluto. O [runner](../scripts/runner_state.py) valida o proprietário e as
 permissões antes de o associar ao checkout.
 
-Em ensaios locais, os kits DEV `86954b7` e PRD `6e804e4` reconstruíram os
-inventários parados e passaram a segunda aplicação. Em DEV, capturas cifradas
-separadas permitiram recuperar a base e os artefactos de Files e de Tabular,
-incluindo o checkpoint dlt de Tabular. Falta demonstrar a ativação integral, a
-custódia independente da chave e o RPO/RTO ponta a ponta num host separado.
+Pedir ao responsável do PostgreSQL o recibo da cópia cifrada e o resultado do
+restauro isolado do mesmo SHA-256. Confirmar no manifesto privado as bases de
+metadados DEV/PRD, o Marquez e as bases dos consumidores autorizados para a
+release. Registar o ponto de captura de cada base e volume. Os dumps lógicos
+têm pontos próprios. O kit, a configuração, os checkpoints e os logs mantêm
+recibos próprios, ligados à revisão recuperada. A autorização de restauro
+permanece com cada responsável. [Coordenação PostgreSQL](https://github.com/PedroMglo/postgres-ops/issues/1)
+
+Numa VM independente, o kit conjunto de `2c5f61e` preparou 17 serviços e
+recuperou seis bases. Os 15 serviços da topologia ativa passaram os checks de
+saúde, com os dois workers genéricos parados como na origem. Os três DAGs
+mantiveram-se pausados e o checkpoint dlt de Tabular e o histórico Airflow foram
+preservados. O ensaio usou credenciais e uma CA descartáveis, além de cópias Git
+locais dos SHAs autorizados. Uma cópia cifrada complementar recuperou 35 logs
+de tarefas DEV com hashes verificados. PROD tinha zero execuções sintéticas.
+Os tempos por etapa e os pontos de captura constam da evidência operacional.
+A custódia independente da chave, o acesso às
+origens e credenciais reais e o RPO/RTO ponta a ponta continuam por verificar.
 [Evidência operacional](https://github.com/PedroMglo/Airflow-Management/issues/78#issuecomment-7709377851)
 
 ## Backup e recuperação da referência legada
