@@ -110,3 +110,21 @@ substitui o isolamento e a confiança dos autores.
 
 A análise da Casa em `docs/CASA-CANDIDATE-READINESS.md` mostra uma preparação sem
 ativação, distinguindo aprovações administrativas de recursos entregues.
+
+### Preparação do protocolo de aprovação única (issue #320)
+
+O renderer e parser suportam explicitamente a identidade reservada
+`merge-only/v1`. O hash usa o prefixo de domínio
+`platform-deployment/merge-only/v1\n` antes da revisão administrativa anterior
+e do manifesto canónico. O formato histórico, incluindo o hash, permanece
+inalterado. O parser só admite o novo formato com opt-in explícito; o corpo
+integral, autor bot, manifesto e fingerprint continuam vinculados.
+
+**Esta etapa não ativa o novo lifecycle.** A descoberta, admissão de CI e
+verificação de promoção continuam a exigir o protocolo histórico. A próxima
+etapa deve ligar o novo protocolo simultaneamente à criação de PR, aos checks
+e à verificação de merge protegido; preservar os pedidos históricos sem
+reescrever corpos ou reaproveitar decisões. Antes da ativação, definir a
+rejeição/cancelamento persistente da mesma identidade, a seleção de pedidos
+legados pendentes, a recuperação de falhas de publicação e a reativação
+explícita. O opt-in no parser não confere autorização nem substitui recibos.

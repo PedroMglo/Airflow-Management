@@ -156,9 +156,17 @@ def validate_candidate(target, checkout, manifest, evidence=None):
     return sorted(failures)
 
 
-def request_body(manifest, previous, failures):
+def request_body(manifest, previous, failures, *, merge_only=False):
+    """Render a versioned immutable request without changing legacy identities.
+
+    The merge-only format is reserved for the new protocol. Its hash domain
+    cannot be confused with a historical comment-and-merge authorization.
+    """
     content = json.dumps(manifest, sort_keys=True, indent=2)
-    digest = hashlib.sha256((previous + "\n" + content).encode()).hexdigest()
+    identity = previous + "\n" + content
+    if merge_only:
+        identity = "platform-deployment/merge-only/v1\n" + identity
+    digest = hashlib.sha256(identity.encode()).hexdigest()
     marker = f"{MARKER}{manifest['project_id']} {manifest['environment']} {digest} -->"
     status = "FAIL (" + ", ".join(failures) + ")" if failures else "PASS"
     approval = (
@@ -174,11 +182,25 @@ def request_body(manifest, previous, failures):
         "A aprovação permite propor este manifesto por PR interno. Não concede recursos.\n"
         + approval
     )
+    if merge_only:
+        body = (
+            f"{marker}\n\n## Deployment · {manifest['environment']}\n\n"
+            f"Versão administrativa anterior `{previous}`\n\n```json\n{content}\n```\n\n"
+            f"Origem, estrutura, contratos, dependências e segredos · **{status}**\n\n"
+            "Protocolo de autorização · merge-only/v1.\n\n"
+            "Parsing nativo, runtime, autorizações independentes e aplicação · PENDENTES. "
+            "O merge administrativo do PR interno autoriza apenas este manifesto. "
+            "Não concede recursos.\n"
+        )
     return marker, digest, body
 
 
-def decode_deployment_request(issue):
-    """Read the exact immutable bot request; never accept arbitrary issue JSON."""
+def decode_deployment_request(issue, *, allow_merge_only=False):
+    """Read exact bot requests; legacy-only unless explicitly opted in.
+
+    Parsing a proposal is not permission to promote it. The PR admission and
+    protected-merge verifier must independently enforce the selected protocol.
+    """
     if (issue.get("user") or {}).get("login") != BOT:
         raise ValueError("Untrusted deployment request")
     body = issue.get("body") or ""
@@ -189,10 +211,13 @@ def decode_deployment_request(issue):
     manifest = json.loads(body.split("```json\n", 1)[1].split("\n```", 1)[0])
     from deployments import validate_manifest
     validate_manifest(manifest)
-    marker, digest, expected = request_body(manifest, previous[1], [])
-    if (manifest["project_id"], manifest["environment"], digest) != match.groups() or body != expected:
-        raise ValueError("Deployment request differs from the validated immutable proposal")
-    return manifest, previous[1], marker, digest
+    for merge_only in (False, True) if allow_merge_only else (False,):
+        marker, digest, expected = request_body(
+            manifest, previous[1], [], merge_only=merge_only
+        )
+        if (manifest["project_id"], manifest["environment"], digest) == match.groups() and body == expected:
+            return manifest, previous[1], marker, digest
+    raise ValueError("Deployment request differs from the validated immutable proposal")
 
 
 def mark_superseded(repo, issue, successor, reason):

@@ -1,5 +1,6 @@
 """GitHub calls are simulated. No live request, approval or deployment."""
 
+import hashlib
 import json
 import os
 import sys
@@ -246,6 +247,65 @@ class DeploymentRequestTests(unittest.TestCase):
         self.assertEqual(requests.decode_deployment_request(self.issue)[0],self.manifest)
         for changed in [self.issue|{"user":{"login":"external"}},self.issue|{"body":self.body+"edit"}]:
             with self.assertRaises(ValueError):requests.decode_deployment_request(changed)
+
+    def test_merge_only_protocol_is_distinct_and_not_enabled_by_default(self):
+        marker, digest, body = requests.request_body(
+            self.manifest, "initial", [], merge_only=True
+        )
+        self.assertNotEqual(digest, self.digest)
+        self.assertEqual(
+            self.digest,
+            hashlib.sha256(
+                ("initial\n" + json.dumps(self.manifest, sort_keys=True, indent=2)).encode()
+            ).hexdigest(),
+        )
+        self.assertNotIn("/approve-deployment", body)
+        issue = self.issue | {"body": body}
+        with self.assertRaises(ValueError):
+            requests.decode_deployment_request(issue)
+        self.assertEqual(
+            requests.decode_deployment_request(issue, allow_merge_only=True),
+            (self.manifest, "initial", marker, digest),
+        )
+        self.assertEqual(
+            requests.decode_deployment_request(self.issue, allow_merge_only=True),
+            (self.manifest, "initial", self.marker, self.digest),
+        )
+        self.open_pr.assert_not_called()
+
+    def test_merge_only_protocol_rejects_cross_mode_and_tampered_requests(self):
+        marker, digest, body = requests.request_body(
+            self.manifest, "initial", [], merge_only=True
+        )
+        _, _, failed = requests.request_body(
+            self.manifest, "initial", ["SEC-01"], merge_only=True
+        )
+        for tampered in (
+            body.replace(marker, self.marker),
+            self.body.replace(self.marker, marker),
+            body.replace("merge-only/v1", "merge-only/v2"),
+            body.replace("initial", "c" * 40),
+            body.replace("b" * 40, "a" * 40),
+            failed,
+        ):
+            with self.subTest(body=tampered):
+                with self.assertRaises(ValueError):
+                    requests.decode_deployment_request(
+                        self.issue | {"body": tampered}, allow_merge_only=True
+                    )
+        for manifest, previous in (
+            (self.manifest | {"commit_sha": "a" * 40}, "initial"),
+            (self.manifest | {"branch": "main", "environment": "production"}, "initial"),
+            (self.manifest, "c" * 40),
+        ):
+            self.assertNotEqual(
+                requests.request_body(manifest, previous, [], merge_only=True)[1], digest
+            )
+        with self.assertRaises(ValueError):
+            requests.decode_deployment_request(
+                self.issue | {"body": body, "user": {"login": "external"}},
+                allow_merge_only=True,
+            )
 
     def test_unapproved_predecessor_requires_scope_ancestry_and_no_pr(self):
         older=self.manifest|{"commit_sha":"a"*40}
