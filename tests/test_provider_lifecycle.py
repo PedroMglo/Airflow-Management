@@ -278,6 +278,22 @@ class WorkerTests(unittest.TestCase):
         )
         grant.assert_not_called()
 
+    def test_missing_postgres_receipt_blocks_connection_before_network_or_provider(self):
+        coordinator, project, _ = self.setup_reconciliation("approve")
+        check_receipt = self.enterContext(patch.object(
+            coordinator, "postgres_connection_lease", side_effect=ValueError("no matching receipt")
+        ))
+        grant = self.enterContext(patch.object(driver, "provision_connection"))
+        states = coordinator.reconcile(
+            "test", project["commit"], self.root, state_path=self.root / "state.json",
+            effective_project=project,
+        )
+        self.assertEqual(states["resources"]["test:connection:test_example"]["status"],
+                         "PENDING_POSTGRES_AUTHORITY")
+        check_receipt.assert_called_once()
+        coordinator.reconcile_network.assert_called_once_with("test", [])
+        grant.assert_not_called()
+
     def test_reject_only_withdraws_matching_effective_entry_and_retries_drift(self):
         coordinator, project, item = self.setup_reconciliation("reject")
         key = "test:connection:test_example"

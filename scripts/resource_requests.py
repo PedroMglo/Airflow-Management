@@ -483,6 +483,7 @@ RESOURCE_STATES = {
     "PENDING_NETWORK_POLICY": "Blocked",
     "PENDING_PROVIDER": "Blocked",
     "PENDING_CONTROL": "Blocked",
+    "PENDING_POSTGRES_AUTHORITY": "Blocked",
     "PENDING_AUDIT": "Blocked",
     "PENDING_SECURITY": "Blocked",
     "PROVISION_FAILED": "Failed",

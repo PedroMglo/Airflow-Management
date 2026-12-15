@@ -73,3 +73,36 @@ ambiente e valida a cadeia TLS, o nome da role e o par certificado/chave antes
 de preparar o backend Airflow. O provisionamento e a rotação do PostgreSQL
 continuam na autoridade que emite a identidade. A substituição da identidade
 existente segue a janela de migração do #263.
+
+## Gate de Connections para projetos adotados
+
+Após a aprovação e o shadow do projeto, registe-o em
+`environment_overrides.<dev|prd>.postgres_authority` da política Airflow.
+Cada entrada declara `project` e `instance` PostgreSQL, `manager_commit`
+aprovado, `issuer_key_sha256` do PEM público e `system_identifier_sha256`
+da instância. DEV e PRD têm registos independentes.
+
+Na autoridade privada do runner, disponibilize a árvore PostgreSQL imutável
+desse commit em `tools/postgres-authority/checkout` e o Python com as
+dependências fixadas em `tools/postgres-authority/bin/python`. Em
+`secrets/postgres-authority/<airflow-project>/`, entregue `issuer.pem` e
+`<conn_id>.binding.json` em modo `0600`. No modo de entrega por ficheiros,
+adicione `<conn_id>.receipt.json` com o mesmo modo.
+Os caminhos são relativos ao estado do ambiente. A emissão e atualização do
+recibo ficam no PostgreSQL Manager. A entrega pode usar ficheiros privados ou
+leitura automática dos pedidos PostgreSQL. Neste último modo, registe
+`receipt_source: "github"` no projeto, guarde o número do issue canónico em
+`<conn_id>.issue` e a credencial de leitura em
+`secrets/postgres-authority/github-read-token`. A credencial fica limitada a
+leitura de issues em `PostgresSQL-Manager`. A reconciliação usa o relatório
+nativo atual e falha quando o emissor publicar revogação ou drift. O hash do
+recibo muda com a renovação. O âmbito e o pedido permanecem fixados no binding.
+
+O Airflow compara o projeto PostgreSQL, a instância, o ambiente, a base, a
+role e a referência opaca à credencial. O verificador oficial confirma a
+assinatura, o `CONNECT` e a vigência antes de a reconciliação admitir a
+Connection. Operations mostra `Blocked` com a razão
+`PENDING_POSTGRES_AUTHORITY` quando a prova falta ou diverge. O estado só passa
+a `VERIFIED` após o teste do provider no worker. O gate Airflow aplica a
+expiração do recibo antes de admitir novas tasks. A equipa mantém a prova no
+canal privado e renova-a antes do limite de duas horas ou da expiração do grant.
