@@ -15,3 +15,7 @@ conserva a identidade dessa ligação. Uma proposta ou parecer do agente não é
 revisão administrativa. Não obter credenciais ou chaves do proprietário. A
 autorização administrativa exige a identidade humana registada e os checks e
 a revisão nativos. Ver `docs/GITHUB-SECURITY.md`.
+
+Para integrar alterações de Engineering na main, usar os locks do runner
+na ordem DEV → PRD. Respeitar os estados APPLYING e RESUMING e as janelas de rollout
+registadas no issue. Ver `docs/GITOPS-DEPLOYMENT.md`.

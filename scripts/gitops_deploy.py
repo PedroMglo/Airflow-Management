@@ -17,6 +17,7 @@ from pathlib import Path
 
 from airflow_api import active_runs, client, list_dags
 from approval_registry import approved_decision
+from dbt_profiles import DbtPostgresMetadataNotProvisioned
 from deployment_snapshot import capture, live_services
 from deployments import load_manifests, project_binding
 from generate_release import ExecutionProfileNotProvisioned, generate, write_artifacts
@@ -159,7 +160,9 @@ def prepare(output, *, receipt=None):
             raise  # A newer administrative decision is not a rejected consumer.
         except (ValueError,OSError,KeyError,TypeError,subprocess.SubprocessError) as error:
             deferred[pid]={'status':'NOT_VERIFIED','check':stage,'resources':pending,'issue':number}
-            if isinstance(error,(SourcePreparationError,ExecutionProfileNotProvisioned)):
+            if isinstance(error, DbtPostgresMetadataNotProvisioned):
+                deferred[pid]['reason'] = error.code
+            elif isinstance(error,(SourcePreparationError,ExecutionProfileNotProvisioned)):
                 deferred[pid]['reason']=str(error)
         # Reuse the already observed code version; never install the rejected/pending one.
         if request:

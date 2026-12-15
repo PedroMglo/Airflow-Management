@@ -8,6 +8,7 @@ import subprocess
 from pathlib import Path
 
 import yaml
+from dbt_profiles import DbtPostgresMetadataNotProvisioned
 from deployments import project_binding, validate_manifest
 from jsonschema import Draft202012Validator
 from open_authorization_pr import require_current_main, verified_pr
@@ -792,7 +793,7 @@ def publish_report(repo, number, matrix, *, candidate_key=None, rollout=None):
             raise ValueError("Unknown deployment rollout status")
         reason = rollout.get("reason", "")
         if (
-            reason and reason != "EXECUTION_PROFILE_NOT_PROVISIONED"
+            reason and reason not in ("EXECUTION_PROFILE_NOT_PROVISIONED", DbtPostgresMetadataNotProvisioned.code)
             and not re.fullmatch(r"SOURCE_[A-Z_]+", reason)
         ):
             raise ValueError("Unknown deployment rollout reason")
