@@ -26,6 +26,7 @@ from provision_connections import atomic_json
 from reconcile_resources import current_states, reconcile
 from reconcile_workflow import (
     PendingAdministrativeCI,
+    SourcePreparationError,
     StaleAdministrativeSnapshot,
     prepare_source,
     refresh_bundle_ui,
@@ -98,6 +99,9 @@ def prepare(output, *, receipt=None):
         stage='PRE-01'
         try:
             number=verify_promotion(manifest)
+            if number:
+                request={'manifest':manifest,'issue':number,'components':None,
+                         'proofs':{'manifest':'deployment.schema.json','approval':'protected PR'}}
             snapshots[pid]=prepare_source(p)
             sources[pid]=str(snapshots[pid].parent/'repository.git')
             stage='PRE-03'
@@ -151,17 +155,21 @@ def prepare(output, *, receipt=None):
                 continue
         except StaleAdministrativeSnapshot:
             raise  # A newer administrative decision is not a rejected consumer.
-        except (ValueError,OSError,KeyError,TypeError,subprocess.SubprocessError):
+        except (ValueError,OSError,KeyError,TypeError,subprocess.SubprocessError) as error:
             deferred[pid]={'status':'NOT_VERIFIED','check':stage,'resources':pending,'issue':number}
+            if isinstance(error,SourcePreparationError):
+                deferred[pid]['reason']=str(error)
         # Reuse the already observed code version; never install the rejected/pending one.
         if request:
             from deployment_requests import publish_report, summary
+            observed=deferred[pid]
             matrix=evidence.report(manifest,request['components'],request['proofs'],
                 revision=command('git','-C',str(ROOT),'rev-parse','HEAD'),run=deployment_run(),
                 runtime=runtime,fingerprint=manifest,
                 failures=() if pending or promotion_missing else {stage},pending={'PRE-11','PRE-12'} if pending else ())
             summary(matrix)
-            if os.environ.get('GITHUB_ACTIONS')=='true':publish_report(authority()['repository'],number,matrix)
+            if os.environ.get('GITHUB_ACTIONS')=='true':
+                publish_report(authority()['repository'],number,matrix,rollout=observed)
         old=previous.get(pid)
         if old and old['enabled']:
             if old['repository_slug']!=p['repository_slug'] or old['environment']!=p['environment']:
@@ -828,7 +836,12 @@ def apply(output, *, recover_rolled_back=None):
     plan=prepare(output, receipt=receipt)
     if plan.get('deferred_projects') and not any(p['enabled'] for p in plan['index']['projects']):
         deferred = plan['deferred_projects']
-        status = 'DEFERRED_VALIDATION' if any(p.get('promotion_checks') for p in deferred.values()) else 'PENDING_APPROVAL'
+        statuses = {p['status'] for p in deferred.values()}
+        status = 'DEFERRED_VALIDATION'
+        if statuses == {'PENDING_CREDENTIALS'}:
+            status = 'PENDING_CREDENTIALS'
+        elif statuses <= {'PENDING_APPROVAL','PENDING_CREDENTIALS'}:
+            status = 'PENDING_APPROVAL'
         return {'status': status, 'projects': deferred, 'services_changed': False}
     if plan['pending']:
         for request in plan.get('requests',{}).values():
@@ -840,7 +853,8 @@ def apply(output, *, recover_rolled_back=None):
     if recover_rolled_back is None and receipt and matches_receipt(receipt,plan,api,output):
         if reviewed_main()!=revision:raise ValueError('Main changed before confirming receipt')
         finish_publication(current,receipt,plan)
-        return {'status':'UNCHANGED','fingerprint':plan['fingerprint'],'services_changed':False}
+        return {'status':'UNCHANGED','fingerprint':plan['fingerprint'],'services_changed':False,
+                'deferred_projects':plan.get('deferred_projects',{})}
     image=build_release(plan,output)
     validation=validate_candidate(plan,image,output,revision=revision)
     if reviewed_main()!=revision:raise ValueError('Main changed during preparation; retry a fresh snapshot')

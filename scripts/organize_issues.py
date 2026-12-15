@@ -14,6 +14,7 @@ from approval_registry import record_path
 from authorization_batch import batch_scope
 from deployment_requests import (
     BOT,
+    ROLLOUT_STATUS,
     SUPERSEDED_LABEL,
     decode_deployment_request,
     merge_only_request,
@@ -160,8 +161,10 @@ def deployment_evidence(repo, issue):
         ):
             return 'Done'
         if actor == BOT:
-            observed = evidence['status']
-    return 'Failed' if observed == 'FAIL' else None
+            rollout = re.match(r'^<!-- deployment-matrix [^\n]+ -->\n<!-- deployment-rollout ([A-Z_]+) -->', body)
+            observed = ('Failed' if evidence['status'] == 'FAIL'
+                        else ROLLOUT_STATUS.get(rollout[1]) if rollout else None)
+    return observed
 
 
 def pull_status(repo, pull):

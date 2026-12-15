@@ -55,11 +55,8 @@ def close_redundant_prs(repo,marker):
     return closed
 
 
-def current_request(item,p):
-    """Only the currently declared contract is proposed; old issues keep history."""
-    if item['kind']=='security_exception':
-        commit=subprocess.check_output(['git','rev-parse','origin/main'],text=True).strip()
-    else:commit=source(p,['rev-parse','origin/'+p['branch']]).strip()
+def request_at(item,p,commit):
+    """Match one declared contract at an immutable revision, including legacy aliases."""
     paths=[item['path']]
     if item['kind']=='connection':
         paths.append(item['path'].replace('airflow/connections/','airflow/contracts/connections/')
@@ -71,6 +68,29 @@ def current_request(item,p):
         except (ValueError,subprocess.CalledProcessError):continue
         if current['request_sha256']==item['request_sha256']:return True
     return False
+
+
+def approval_revisions(p):
+    head = source(p,['rev-parse','origin/'+p['branch']]).strip()
+    desired = p['commit'] if p['enabled'] else head
+    if desired != head:
+        try:
+            source(p,['merge-base','--is-ancestor',desired,head])
+        except subprocess.CalledProcessError as error:
+            if error.returncode != 1:
+                raise
+            desired = head
+    return desired, head
+
+
+def request_priority(item,p,revisions):
+    if item['kind']=='security_exception':
+        commit = subprocess.check_output(['git','rev-parse','origin/main'],text=True).strip()
+        return 0 if request_at(item,p,commit) else None
+    for priority,commit in enumerate(dict.fromkeys(revisions)):
+        if request_at(item,p,commit):
+            return priority
+    return None
 
 
 def source_request_hashes(p,commit):
@@ -144,26 +164,34 @@ def retire_unapproved_history(p):
 
 def pending_requests(project_id,issue_number=None,decision='approve'):
     repo=authority()['repository'];p=project(project_id);found={}
+    revisions = approval_revisions(p)
     for issue in pages(f'repos/{repo}/issues?state=all'):
         if not managed_issue(issue) or not (issue.get('body') or '').startswith((MARKER,LEGACY_MARKER)):continue
         descriptor=normalized(marker_item(issue))
-        if descriptor['project_id']!=project_id or descriptor.get('environment','conformance')!=p['environment']:continue
-        # Historical exceptions are bound to their own runtime. Revalidating
-        # them against a different desired runtime would abort unrelated requests.
-        # Only an exact current exception can enter the normal strict decoder.
-        if descriptor['kind']=='security_exception' and not current_request(descriptor,p):continue
+        if (descriptor['project_id']!=project_id or descriptor.get('environment','conformance')!=p['environment']
+            or (descriptor['kind']!='security_exception' and
+                (descriptor['repository']!=p['repository_slug'] or descriptor['branch']!=p['branch']))):continue
+        # Older issues remain in history even when an unrelated artifact or
+        # exception can no longer be decoded under the current policy.
+        priority=request_priority(descriptor,p,revisions)
+        if priority is None:continue
         item=decode_issue(issue)
-        if not current_request(item,p):continue
         existing=approved_decision(item)
         if existing:continue  # Approved-but-unprovisioned is not a new approval.
         migrated=Path(__file__).resolve().parents[1]/'policies/legacy-approvals.json'
         legacy=json.loads(migrated.read_text()).get('approvals',{}).get(item['request_sha256']) if migrated.exists() else None
         if item['kind']=='security_exception' and legacy and legacy.get('migration_only'):continue
-        key=(item['kind'],item['id'])
+        key=(item['kind'],item['id'],priority)
         if key in found and found[key]['item']['request_sha256']!=item['request_sha256']:
             raise ValueError('Conflicting current requests; refuse ambiguous batch')
         if key not in found or issue['number']<found[key]['issue']:
             found[key]={'item':item,'issue':issue['number'],'decision':'approve','state':issue['state']}
+    # Prefer the desired deployment for each resource. Keep discovery for
+    # candidate-only resources and for a new hash after the desired decision.
+    entries={}
+    for key in sorted(found):
+        entries.setdefault(key[:2],found[key])
+    proposals={record_path(entry['item']):entry for entry in entries.values()}
     if issue_number:
         issue=gh('GET',f'repos/{repo}/issues/{issue_number}');item=decode_issue(issue)
         if item['project_id']!=project_id or item.get('environment','conformance')!=p['environment']:
@@ -172,10 +200,11 @@ def pending_requests(project_id,issue_number=None,decision='approve'):
         if not existing or existing['decision']!=decision:
             if decision=='approve' and existing and existing['decision']=='reject':
                 raise ValueError('Explicitly rejected request cannot be auto-approved')
-            if decision=='approve' and not current_request(item,p):raise ValueError('Superseded request cannot enter approval batch')
-            found[(item['kind'],item['id'])]={'item':item,'issue':issue_number,'decision':decision,'state':issue['state']}
-    if len(found)>200:raise ValueError('Approval batch exceeds 200 requests; split project scope explicitly')
-    return [found[key] for key in sorted(found)]
+            if decision=='approve' and request_priority(item,p,revisions) is None:
+                raise ValueError('Superseded request cannot enter approval batch')
+            proposals[record_path(item)]={'item':item,'issue':issue_number,'decision':decision,'state':issue['state']}
+    if len(proposals)>200:raise ValueError('Approval batch exceeds 200 requests; split project scope explicitly')
+    return [proposals[path] for path in sorted(proposals)]
 
 
 def batch_body(project_id,entries,environment):
@@ -185,6 +214,7 @@ def batch_body(project_id,entries,environment):
         'Este PR reúne pedidos do mesmo projeto. O merge por administrador autorizado aprova apenas '
         'os hashes e decisões abaixo; não aprova código nem faz deployment do consumidor. '
         'As issues fecham individualmente após provisionamento e validação efetivos.\n\n'
+        'O lote dá prioridade aos hashes do manifesto desejado e mantém os contratos elegíveis da branch do consumidor. '
         'Novos pedidos e atualizações da main são reconciliados nesta branch. '
         'Qualquer alteração exige novos checks e invalida reviews anteriores conforme a proteção da main. '
         'Para excluir um pedido, comente `/reject HASH` na respetiva issue: o próximo conteúdo do PR terá a decisão reject.\n\n'

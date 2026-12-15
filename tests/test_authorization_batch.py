@@ -58,38 +58,64 @@ class BatchTests(unittest.TestCase):
         self.assertEqual(preserve_decisions([{'item':record(digest='b'),'decision':'approve'}],
             [record()|{'decision':'reject'}])[0]['decision'],'approve')
 
-    @patch('open_authorization_pr.project',return_value={'id':'example','environment':'conformance'})
+    @patch('open_authorization_pr.approval_revisions',return_value=('a'*40,'b'*40))
+    @patch('open_authorization_pr.project',return_value={'id':'example','environment':'conformance','repository_slug':'owner/source','branch':'airflow'})
     @patch('open_authorization_pr.authority',return_value={'repository':'owner/manager','administrators':['operator']})
     @patch('open_authorization_pr.pages')
     @patch('open_authorization_pr.marker_item',side_effect=lambda i:i['item'])
     @patch('open_authorization_pr.managed_issue',side_effect=lambda i:i.get('user',{}).get('login')=='github-actions[bot]')
     @patch('open_authorization_pr.decode_issue',side_effect=lambda i:i['item'])
-    @patch('open_authorization_pr.current_request',side_effect=lambda i,p:i['id']!='superseded')
+    @patch('open_authorization_pr.request_priority',side_effect=lambda i,p,revisions:None if i['id']=='superseded' else 0)
     @patch('open_authorization_pr.approved_decision',side_effect=lambda i:{'decision':'approve'} if i['id']=='approved' else None)
-    def test_current_pending_only_and_duplicates_coalesced(self,approved,current,decode,managed,read,pages,authority,project):
+    def test_current_pending_only_and_duplicates_coalesced(self,approved,current,decode,managed,read,pages,authority,project,_revisions):
         def issue(number,identity,digest='a'):
-            return {'number':number,'state':'closed','body':'<!-- airflow-resource-v1 anything','user':{'login':'github-actions[bot]'},'item':record(identity,digest)}
+            return {'number':number,'state':'closed','body':'<!-- airflow-resource-v1 anything','user':{'login':'github-actions[bot]'},'item':record(identity,digest)|{'repository':'owner/source','branch':'airflow'}}
         pages.return_value=[issue(4,'new'),issue(5,'new'),issue(6,'approved'),issue(7,'superseded'),
                             issue(8,'forged')|{'user':{'login':'external'}}]
         self.assertEqual([e['issue'] for e in pending_requests('example')],[4])
         pages.return_value=[issue(4,'new'),issue(5,'new','b')]
         with self.assertRaisesRegex(ValueError,'Conflicting'):pending_requests('example')
 
-    @patch('open_authorization_pr.project',return_value={'id':'example','environment':'conformance'})
+    @patch('open_authorization_pr.approval_revisions',return_value=('a'*40,'b'*40))
+    @patch('open_authorization_pr.project',return_value={'id':'example','environment':'conformance','repository_slug':'owner/source','branch':'airflow'})
     @patch('open_authorization_pr.authority',return_value={'repository':'owner/manager','administrators':['operator']})
     @patch('open_authorization_pr.pages')
     @patch('open_authorization_pr.marker_item',side_effect=lambda i:i['item'])
     @patch('open_authorization_pr.managed_issue',side_effect=lambda i:i.get('user',{}).get('login')=='github-actions[bot]')
     @patch('open_authorization_pr.decode_issue',side_effect=lambda i:i['item'])
-    @patch('open_authorization_pr.current_request',side_effect=lambda i,p:i['id']!='old_exception')
+    @patch('open_authorization_pr.request_priority',side_effect=lambda i,p,revisions:None if i['id']=='old_exception' else 0)
     @patch('open_authorization_pr.approved_decision',return_value=None)
-    def test_historical_exception_does_not_block_current_approval_batch(self,_approved,_current,decode,_managed,_read,pages,_authority,_project):
+    def test_historical_exception_does_not_block_current_approval_batch(self,_approved,_current,decode,_managed,_read,pages,_authority,_project,_revisions):
         old=record('old_exception')|{'kind':'security_exception'}
-        current=record('new_connection','b')
+        current=record('new_connection','b')|{'repository':'owner/source','branch':'airflow'}
         pages.return_value=[{'number':n,'state':'closed','body':'<!-- airflow-resource-v1 anything','user':{'login':'github-actions[bot]'},'item':item}
                             for n,item in [(4,old),(5,current)]]
         self.assertEqual([e['issue'] for e in pending_requests('example')],[5])
         self.assertEqual([call.args[0]['number'] for call in decode.call_args_list],[5])
+
+    @patch('open_authorization_pr.approval_revisions',return_value=('d'*40,'f'*40))
+    @patch('open_authorization_pr.project',return_value={'id':'example','environment':'development','repository_slug':'owner/source','branch':'air-dev'})
+    @patch('open_authorization_pr.authority',return_value={'repository':'owner/manager'})
+    @patch('open_authorization_pr.request_at')
+    @patch('open_authorization_pr.approved_decision',return_value=None)
+    def test_pinned_rollout_approval_survives_candidate_changes(self,_approved,at,_authority,_project,_revisions):
+        def issue(number,name,digest):
+            value=record(name,digest)|{'environment':'development','repository':'owner/source','branch':'air-dev'}
+            return {'number':number,'state':'open','body':'<!-- airflow-resource-v1 fixture','item':value}
+        desired=issue(7,'same_resource','a')
+        current=issue(8,'same_resource','b')
+        addition=issue(9,'candidate_only','c')
+        obsolete=issue(10,'same_resource','e')
+        at.side_effect=lambda item,p,sha: item['request_sha256'][0] in ({'a'} if sha=='d'*40 else {'b','c'})
+        with (patch('open_authorization_pr.pages',return_value=[current,desired,addition,obsolete]),
+              patch('open_authorization_pr.managed_issue',return_value=True),
+              patch('open_authorization_pr.marker_item',side_effect=lambda issue:issue['item']),
+              patch('open_authorization_pr.decode_issue',side_effect=lambda issue:issue['item']),
+              patch('open_authorization_pr.gh',return_value=current)):
+            self.assertEqual({e['issue'] for e in pending_requests('example')},{7,9})
+            self.assertEqual({e['issue'] for e in pending_requests('example',8)},{7,8,9})
+            entries={e['issue']:e['decision'] for e in pending_requests('example',8,'reject')}
+            self.assertEqual(entries,{7:'approve',8:'reject',9:'approve'})
 
     def test_summary_links_do_not_close_resource_issues_on_merge(self):
         item=record()|{'repository':'owner/consumer','branch':'airflow','commit':'b'*40,

@@ -160,7 +160,9 @@ histórico first-parent e os gates PRE/POST e de autorização em vigor.
   supersession no issue. O reconciliador de CI fecha o PR obsoleto no seu ciclo
   seguinte, após voltar a verificar o âmbito e a revisão administrativa.
   Pedidos sem PR ou decisão podem ser encerrados quando um descendente foi
-  validado na mesma branch. Históricos e recibos continuam consultáveis nos issues originais.
+  validado na mesma branch. O reconciliador reconhece relatórios iniciais FAIL
+  para este fim e conserva a exigência de PASS na admissão e na execução.
+  Históricos e recibos continuam consultáveis nos issues originais.
 - **Reativação.** O administrador usa `Request Deployment`, com projeto, ambiente,
   SHA completo e `reactivate` para a versão do manifesto desativado. A identidade
   é vinculada ao commit que o desativou e segue o mesmo PR protegido.
@@ -205,3 +207,17 @@ originou nove runs do organizador. Os eventos nativos de issues, PR e CI, os
 janela completa depois do merge com `Platform Maintenance` e o coletor Actions
 existente. A janela após integração permanece NOT_VERIFIED até existir essa
 observação.
+
+## Rollout pendente
+
+Um run pode validar a versão efetiva e ainda ter outros projetos à espera de
+rollout. O resultado e o resumo mostram os `deferred_projects` também quando a
+versão efetiva fica `UNCHANGED`. Uma incidência de deployment existente mantém
+esse estado enquanto houver projetos diferidos. O issue canónico mostra a espera
+por autorização ou por credencial, ou a falha no gate aplicável.
+
+Quando `PRE-01` falha depois de confirmar a promoção, o relatório indica em que
+parte da preparação da fonte falhou. Os códigos distinguem identidade de leitura,
+cache, remoto, fetch, associação à branch e snapshot Git. A operação conserva os
+locks, as verificações de identidade e os snapshots. Erros do cliente Git e valores
+de configuração ficam fora dos comentários operacionais.

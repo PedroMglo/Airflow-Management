@@ -230,6 +230,7 @@ class EvidenceTests(unittest.TestCase):
             }
 
         config = {
+            "repository": "owner/manager",
             "project_profiles": {"wave": "wave", "storm": "storm"},
             "execution_profiles": {"wave": {"service": "worker-wave"}, "storm": {"service": "worker-storm"}},
         }
@@ -276,6 +277,23 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(matrix["status"], "BLOCKED")
         missing = [row["status"] for row in matrix["checks"] if row["id"] in {"PRE-08", "PRE-09", "PRE-10"}]
         self.assertEqual(missing, ["NOT_VERIFIED"] * 3)
+
+        def source_failure(project):
+            if project['id']=='wave' and project['commit']==wave['commit_sha']:
+                raise deploy.SourcePreparationError('SOURCE_IDENTITY_NOT_PROVISIONED')
+            return root / 'source'
+
+        with (patch.object(requests,'verify_promotion',side_effect=[10,11]),
+              patch.object(deploy,'prepare_source',side_effect=source_failure),
+              patch.object(requests,'publish_report') as publish,
+              patch('promotion_checks.dev_proofs',side_effect=dev_proofs),
+              patch.dict(deploy.os.environ,{'GITHUB_ACTIONS':'true'})):
+            failed_plan = deploy.prepare(output, receipt={'status':'PASS','projects':[bind(old)]})
+        self.assertEqual(failed_plan['deferred_projects']['wave']['reason'],'SOURCE_IDENTITY_NOT_PROVISIONED')
+        self.assertEqual(failed_plan['index']['projects'],[bind(old),bind(storm)])
+        self.assertEqual(publish.call_args.args[1],10)
+        self.assertEqual(publish.call_args.args[2]['checks'][0]['status'],'FAIL')
+        self.assertEqual(publish.call_args.kwargs['rollout']['check'],'PRE-01')
 
         # A successful planning readback cannot stand in for the final PRE gate.
         read_dev.side_effect = ValueError("DEV evidence changed")

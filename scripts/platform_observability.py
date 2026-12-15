@@ -448,6 +448,26 @@ def maintenance(summary, output=None):
     return not failed
 
 
+def deployment_observation(result, suffix, summary=None):
+    """A healthy effective release does not resolve a deferred desired rollout."""
+    status = result['status']
+    deferred = result.get('deferred_projects', {})
+    if status in ('DEFERRED_VALIDATION','PENDING_APPROVAL','PENDING_CREDENTIALS'):
+        deferred = result.get('projects', deferred)
+    if deferred:
+        if summary:
+            with summary.open('a') as stream:
+                stream.write('## Deployments pendentes\n\n')
+                for name, project in sorted(deferred.items()):
+                    check = project.get('check') or 'gate pendente'
+                    reason = f" · `{project['reason']}`" if project.get('reason') else ''
+                    stream.write(f"- `{name}` · `{project['status']}` · {check}{reason}\n")
+        return {'status':'DEFERRED_PROJECTS','projects':deferred,'changed':False}
+    if status in ('PASS','UNCHANGED'):
+        return reconcile_incident('deployment'+suffix,[])
+    return {'status':status,'changed':False}
+
+
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--event',choices=['health','deployment_failure','deployment_success','maintenance','repository','maintenance_incident'],default='health')
     parser.add_argument('--result-path',type=Path);args=parser.parse_args()
@@ -474,8 +494,8 @@ def main():
     elif args.event=='deployment_failure':result=reconcile_incident('deployment'+suffix,['O workflow de deployment falhou; consultar os logs oficiais do GitHub Actions.'])
     else:
         if not args.result_path or not args.result_path.is_file():raise RuntimeError('Native deployment result is required')
-        state=json.loads(args.result_path.read_text())['status']
-        result=reconcile_incident('deployment'+suffix,[]) if state in ['PASS','UNCHANGED'] else {'status':state,'changed':False}
+        summary=os.environ.get('GITHUB_STEP_SUMMARY')
+        result=deployment_observation(json.loads(args.result_path.read_text()),suffix,Path(summary) if summary else None)
     if result.get('changed'):
         gh('POST',f"repos/{authority()['repository']}/actions/workflows/issue-organization.yml/dispatches",{'ref':'main'})
     print(json.dumps(result,indent=2))

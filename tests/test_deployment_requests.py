@@ -367,6 +367,25 @@ class DeploymentRequestTests(unittest.TestCase):
             close.assert_not_called()
             self.assertEqual(requests.retire_unapproved_deployments(self.repo,self.dev|{"revision":"b"*40},self.manifest,42),[])
 
+    def test_failed_ancestor_is_history_only_after_a_reviewed_successor(self):
+        old=self.manifest|{'commit_sha':'a'*40}
+        _,_,body=requests.request_body(old,'initial',['PRE-02'])
+        issue=self.issue|{'number':41,'body':body}
+        with self.assertRaises(ValueError):
+            requests.decode_deployment_request(issue)
+        self.assertEqual(requests.decode_deployment_request(issue,allow_failed=True)[0],old)
+        self.pages.side_effect=lambda endpoint: [issue] if '/issues?' in endpoint else []
+        with (patch.object(requests,'require_current_main',return_value='c'*40),
+              patch.object(requests,'source',return_value=self.manifest['commit_sha']),
+              patch.object(requests,'approval',return_value=None),
+              patch.object(requests,'verify_promotion',side_effect=[ValueError('not verified'),42]),
+              patch.object(requests,'mark_superseded',return_value=True) as mark,
+              patch.dict(os.environ,{'GITHUB_EVENT_NAME':'schedule'})):
+            self.assertEqual(requests.retire_unapproved_deployments(self.repo,self.dev,self.manifest),[])
+            mark.assert_not_called()
+            self.assertEqual(requests.retire_unapproved_deployments(self.repo,self.dev,self.manifest),[41])
+            mark.assert_called_once_with(self.repo,issue,42,ANY)
+
     def test_applied_successor_records_supersession_with_issue_write_scope(self):
         older=self.manifest|{"commit_sha":"a"*40}
         marker,_,body=requests.request_body(older,"initial",[],merge_only=True)

@@ -591,6 +591,23 @@ class RolloutTests(unittest.TestCase):
                 ["GET", "PATCH", "GET", "POST"],
             )
 
+    def test_source_fetch_failure_has_a_fixed_reason_without_transport_details(self):
+        import reconcile_workflow as workflow
+
+        with tempfile.TemporaryDirectory() as temp:
+            state = Path(temp)
+            (state / "secrets").mkdir()
+            (state / "secrets/pdkp-git").touch()
+            (state / "secrets/known_hosts").touch()
+            (state / "resource-inputs/pdkp/repository.git").mkdir(parents=True)
+            project = {"id":"pdkp", "repository":"git@github.com:owner/pdkp.git", "branch":"air-dev"}
+            error = workflow.subprocess.CalledProcessError(128,['git','fetch'],stderr='private transport detail')
+            with (patch.object(workflow,'state_root',return_value=state),
+                  patch.object(workflow,'command',return_value=project['repository']),
+                  patch.object(workflow.subprocess,'run',side_effect=error),
+                  self.assertRaisesRegex(workflow.SourcePreparationError,'^SOURCE_FETCH_FAILED$')):
+                workflow.prepare_source(project)
+
     def test_idle_worker_preserves_operational_grants_before_rollout(self):
         import reconcile_workflow as workflow
 
