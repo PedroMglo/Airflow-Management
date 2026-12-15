@@ -12,7 +12,12 @@ from pathlib import Path
 
 from approval_registry import record_path
 from authorization_batch import batch_scope
-from deployment_requests import BOT, decode_deployment_request, merge_only_request
+from deployment_requests import (
+    BOT,
+    SUPERSEDED_LABEL,
+    decode_deployment_request,
+    merge_only_request,
+)
 from deployments import load_manifests
 from github_projects import (
     ensure_project,
@@ -209,6 +214,13 @@ def deployment_lifecycle(issues,pulls,classified,pull_classified,*,repo=None):
         if 'digest' not in c:continue
         item = issues[number]
         related = by_scope.get((number, c['project_id'], c['environment'], c['digest']), [])
+        superseded = any(label.get('name') == SUPERSEDED_LABEL for label in item.get('labels', []))
+        if item['state'] == 'closed' and superseded:
+            for pr, projection in related:
+                if not pr.get('merged_at'):
+                    projection['pr_status'] = 'Superseded'
+            c['deployment_status'] = 'Superseded'
+            continue
         merged = any(p.get('merged_at') for p,_ in related)
         observed = deployment_evidence(repo,item) if repo and (merged or item['state']=='closed') else None
         if merged:
@@ -310,7 +322,7 @@ def status_for(issue,classification,dependencies):
     resource=classification.get('resource_request',False)
     native={v.removeprefix('resource-state:').upper() for v in labels if v.startswith('resource-state:')}
     if issue['state']=='closed':
-        if 'request-lifecycle:superseded' in labels:return 'Superseded'
+        if SUPERSEDED_LABEL in labels or classification.get('pr_status') == 'Superseded':return 'Superseded'
         if 'merged_at' in issue:return 'Done' if issue['merged_at'] else 'Cancelled'
         if resource:
             if native in ({'REJECTED'},{'REVOKED'}):return 'Rejected'

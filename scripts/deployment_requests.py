@@ -30,6 +30,7 @@ from validation.standard import check_repository
 BOT = "github-actions[bot]"
 TARGETS = {"development": ("air-dev", "dev"), "production": ("main", "prd")}
 MARKER = "<!-- platform-deployment "
+SUPERSEDED_LABEL = "request-lifecycle:superseded"
 
 
 def merge_only_request(manifest, previous, digest):
@@ -251,11 +252,14 @@ def mark_superseded(repo, issue, successor, reason):
     fresh = gh("GET", prefix)
     if fresh["state"] != "open" or fresh.get("body") != issue.get("body"):
         return False
-    label = "request-lifecycle:superseded"
-    gh("POST", prefix + "/labels", {"labels": [label]})
-    gh("POST", prefix + "/comments", {"body":
-        f"Pedido de deployment substituído por #{successor}. {reason} "
-        "Não revoga aprovações, não altera manifestos nem declara esta versão aplicada."})
+    if SUPERSEDED_LABEL not in {label["name"] for label in fresh.get("labels", [])}:
+        gh("POST", prefix + "/labels", {"labels": [SUPERSEDED_LABEL]})
+    body = (f"Pedido de deployment substituído por #{successor}. {reason} "
+            "Não revoga aprovações, não altera manifestos nem declara esta versão aplicada.")
+    publishers = {BOT, *authority()["administrators"]}
+    if not any(c.get("body") == body and (c.get("user") or {}).get("login") in publishers
+               for c in pages(prefix + "/comments")):
+        gh("POST", prefix + "/comments", {"body": body})
     gh("PATCH", prefix, {"state": "closed", "state_reason": "not_planned"})
     return True
 
@@ -353,13 +357,8 @@ def retire_applied_predecessors(repo, manifest, current_issue):
         if pr["state"] == "open" and not pr.get("merged"):
             if not merge_only_request(old, previous, digest) or previous not in older | {"initial"}:
                 continue
-            # The successor already changed this manifest's administrative parent.
-            # This proposal cannot pass admission on the current protected base.
-            if require_current_main(repo) != base:
-                raise RuntimeError("Administrative snapshot changed during deployment publication")
-            gh("PATCH", f"{prefix}/pulls/{pr['number']}", {"state": "closed"})
-            if gh("GET", f"{prefix}/pulls/{pr['number']}").get("merged"):
-                continue
+            # The rollout token can record supersession on the canonical issue.
+            # CI maintenance closes the now-stale PR under its existing scope.
             reason = "O deployment sucessor foi verificado e a proposta anterior perdeu a revisão administrativa de base."
         else:
             if (merge not in older or not pr.get("merged")

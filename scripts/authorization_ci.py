@@ -50,46 +50,86 @@ def deployment_manifest(pr,files,repo,api):
     return value
 
 
-def pending_deployment_provenance(pr,files,repo,main,api):
-    """The proposed manifest is bound to the current administrative parent.
+def deployment_request_for(pr,files,repo,api):
+    """Resolve one canonical issue from a data-only deployment proposal."""
+    from deployment_requests import decode_deployment_request, merge_only_request
 
-    This is read-only admission. No decision or grant is manufactured from a
-    PR title, labels, comments by other actors or an outdated manifest.
-    """
+    proposed = deployment_manifest(pr,files,repo,api)
+    if proposed is None:
+        return None
+    match = re.match(r'^<!-- platform-deployment [^\n]+ -->\n\nRefs #([1-9][0-9]*) ', pr['body'])
+    number = int(match[1])
+    issue = api('GET', f'repos/{repo}/issues/{number}')
+    manifest,previous,marker,digest = decode_deployment_request(issue, allow_merge_only=True)
+    if issue['number'] != number or proposed != manifest or not pr['body'].startswith(marker):
+        return None
+    merge_only = merge_only_request(manifest,previous,digest)
+    if merge_only and not pr['body'].startswith(f"{marker}\n\nRefs #{number} · merge-only/v1\n"):
+        return None
+    return issue, manifest, previous, digest, merge_only
+
+
+def current_manifest_parent(main, path):
+    # Use the same first-parent history rule as verify_promotion, not
+    # the REST commits list (which can include the proposal's side branch).
+    return subprocess.check_output(
+        ['git','log','--first-parent','-1','--format=%H',main,'--',path],text=True,
+    ).strip() or 'initial'
+
+
+def pending_deployment_provenance(pr,files,repo,main,api):
+    """Admit CI against the current administrative parent without granting authorization."""
     from deployment_requests import (
         approval,
         candidate_key,
         candidate_passed,
         closed_before,
-        decode_deployment_request,
-        merge_only_request,
     )
-    proposed = deployment_manifest(pr,files,repo,api)
-    if proposed is None:return False
+
     try:
-        prefix='repos/'+repo
-        match=re.match(r'^<!-- platform-deployment [^\n]+ -->\n\nRefs #([1-9][0-9]*) ',pr['body'])
-        issue=api('GET',prefix+'/issues/'+match[1])
-        if issue.get('state')!='open':return False
-        manifest,previous,marker,digest=decode_deployment_request(issue, allow_merge_only=True)
-        if not pr['body'].startswith(marker) or proposed != manifest:return False
-        file=files[0]
-        # Use the same first-parent history rule as verify_promotion, not
-        # the REST commits list (which can include the proposal's side branch).
-        expected=subprocess.check_output(['git','log','--first-parent','-1','--format=%H',main,'--',file['filename']],text=True).strip() or 'initial'
-        if previous!=expected:return False
-        if merge_only_request(manifest,previous,digest):
-            if not pr['body'].startswith(f"{marker}\n\nRefs #{match[1]} · merge-only/v1\n"):
-                return False
+        request = deployment_request_for(pr,files,repo,api)
+        if request is None:
+            return False
+        issue,manifest,previous,digest,merge_only = request
+        if issue.get('state') != 'open' or previous != current_manifest_parent(main,files[0]['filename']):
+            return False
+        if merge_only:
             if closed_before(repo,issue['number'],api=api) or closed_before(repo,pr['number'],api=api):
                 return False
-            commit = api('GET', prefix+'/git/commits/'+pr['head']['sha'])
+            commit = api('GET',f"repos/{repo}/git/commits/{pr['head']['sha']}")
             return (commit.get('verification',{}).get('verified') is True
                     and candidate_passed(repo,issue['number'],candidate_key(manifest,main),api=api))
-        decision=approval(prefix,issue,digest)
+        decision = approval('repos/'+repo,issue,digest)
         return bool(decision and decision['decision']=='approve')
     except (ValueError,TypeError,KeyError,AttributeError,IndexError,subprocess.CalledProcessError):
         return False
+
+
+def close_superseded_deployment(pr,files,repo,main):
+    """Close an obsolete proposal after the rollout job recorded supersession."""
+    from deployment_requests import SUPERSEDED_LABEL
+
+    prefix = f'repos/{repo}'
+    path = f"{prefix}/pulls/{pr['number']}"
+    current = gh('GET',prefix+'/branches/main')
+    if not current.get('protected') or current['commit']['sha'] != main:
+        return False
+    fresh = gh('GET',path)
+    if (fresh['head']['sha'], fresh['head']['ref']) != (pr['head']['sha'], pr['head']['ref']):
+        return False
+    try:
+        request = deployment_request_for(fresh,files,repo,gh)
+        if request is None:
+            return False
+        issue,_,previous,_,merge_only = request
+        if (not merge_only or issue.get('state') != 'closed' or issue.get('state_reason') != 'not_planned'
+            or SUPERSEDED_LABEL not in {label['name'] for label in issue.get('labels', [])}
+            or previous == current_manifest_parent(main,files[0]['filename'])):
+            return False
+    except (ValueError,TypeError,KeyError,AttributeError,IndexError,subprocess.CalledProcessError):
+        return False
+    gh('PATCH',path,{'state':'closed'})
+    return True
 
 
 def check_deployment_pr(branch,head):
@@ -176,7 +216,10 @@ def reconcile():
         head=pr['head']['sha']
         # Compare immutable Git objects, never a mutable PR files response.
         comparison=gh('GET',prefix+'/compare/'+main+'...'+head)
-        if not admitted(pr,comparison,repo,main):continue
+        if not admitted(pr,comparison,repo,main):
+            if pr['head']['ref'].startswith('deployment/') and close_superseded_deployment(pr,comparison.get('files', []),repo,main):
+                results.append({'pull_request':pr['number'],'status':'SUPERSEDED_PROPOSAL_CLOSED'})
+            continue
         if comparison['merge_base_commit']['sha']!=main:
             gh('PUT',prefix+f"/pulls/{pr['number']}/update-branch",{'expected_head_sha':head})
             results.append({'pull_request':pr['number'],'status':'BRANCH_UPDATE_REQUESTED'})

@@ -367,6 +367,33 @@ class DeploymentRequestTests(unittest.TestCase):
             close.assert_not_called()
             self.assertEqual(requests.retire_unapproved_deployments(self.repo,self.dev|{"revision":"b"*40},self.manifest,42),[])
 
+    def test_applied_successor_records_supersession_with_issue_write_scope(self):
+        older=self.manifest|{"commit_sha":"a"*40}
+        marker,_,body=requests.request_body(older,"initial",[],merge_only=True)
+        issue=self.issue|{"number":41,"body":body}
+        pr={"number":43,"state":"open","body":marker+"\n\nRefs #41 · merge-only/v1\n",
+            "user":issue["user"],"base":{"ref":"main"},"head":{"repo":{"full_name":self.repo}},"changed_files":1}
+        self.pages.return_value=[pr]
+        self.gh.side_effect=[issue,pr]
+        base='c'*40
+        with (patch.object(requests,'require_current_main',return_value=base),
+              patch.object(requests.subprocess,'check_output',side_effect=[base,json.dumps(self.manifest)]),
+              patch.object(requests,'verify_promotion',return_value=42),
+              patch.object(requests,'mark_superseded',return_value=True) as mark):
+            self.assertEqual(requests.retire_applied_predecessors(self.repo,self.manifest,42),[41])
+        mark.assert_called_once_with(self.repo,issue,42,ANY)
+        self.assertTrue(all(call.args[0]=='GET' for call in self.gh.call_args_list))
+
+    def test_supersession_report_can_resume_after_issue_close_fails(self):
+        issue=self.issue|{"labels":[{"name":requests.SUPERSEDED_LABEL}]}
+        reason="Sucessor verificado."
+        body=(f"Pedido de deployment substituído por #44. {reason} "
+              "Não revoga aprovações, não altera manifestos nem declara esta versão aplicada.")
+        self.gh.side_effect=[issue,{"state":"closed"}]
+        self.pages.return_value=[{"user":{"login":requests.BOT},"body":body}]
+        self.assertTrue(requests.mark_superseded(self.repo,issue,44,reason))
+        self.assertEqual([call.args[0] for call in self.gh.call_args_list],["GET","PATCH"])
+
     @patch("deployment_requests.subprocess.check_output", return_value="c" * 40 + "\n")
     def test_merged_provenance(self, history):
         brief = {"user": self.issue["user"], "merge_commit_sha": "c" * 40, "number": 43}

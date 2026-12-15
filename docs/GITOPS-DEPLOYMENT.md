@@ -156,9 +156,11 @@ histórico first-parent e os gates PRE/POST e de autorização em vigor.
   O fecho posterior à aplicação conserva a prova histórica.
 - **Supersession.** Uma proposta já baseada numa revisão anterior perde
   elegibilidade no próximo check. A reconciliação só encerra uma proposta com
-  PR aberto após o sucessor no mesmo âmbito passar POST. Pedidos sem PR ou
-  decisão podem ser encerrados quando um descendente foi validado na mesma
-  branch. Históricos e recibos continuam consultáveis nos issues originais.
+  PR aberto após o sucessor no mesmo âmbito passar POST. O executor regista a
+  supersession no issue. O reconciliador de CI fecha o PR obsoleto no seu ciclo
+  seguinte, após voltar a verificar o âmbito e a revisão administrativa.
+  Pedidos sem PR ou decisão podem ser encerrados quando um descendente foi
+  validado na mesma branch. Históricos e recibos continuam consultáveis nos issues originais.
 - **Reativação.** O administrador usa `Request Deployment`, com projeto, ambiente,
   SHA completo e `reactivate` para a versão do manifesto desativado. A identidade
   é vinculada ao commit que o desativou e segue o mesmo PR protegido.

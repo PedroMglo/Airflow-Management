@@ -135,6 +135,19 @@ class IssueOrganizationTests(unittest.TestCase):
             self.assertEqual(pull_status('owner/repo',pr),expected)
             self.assertEqual(next_action(expected),action)
 
+    def test_superseded_proposal_keeps_its_history_during_and_after_pr_closure(self):
+        marker='<!-- platform-deployment example development '+('a'*64)+' -->'
+        request=issue(body=marker,state='closed',user={'login':'github-actions[bot]'},
+                      labels=[{'name':'request-lifecycle:superseded'}])
+        for state in ('open','closed'):
+            pr=request|{'number':100,'body':marker+'\n\nRefs #99 · merge-only/v1\n',
+                        'state':state,'merged_at':None,'labels':[]}
+            project={99:classify(request,CONFIG,{})}
+            pulls={100:classify_pr(pr,CONFIG)}
+            deployment_lifecycle({99:request},{100:pr},project,pulls)
+            self.assertEqual(status_for(request,project[99],[]),'Superseded')
+            self.assertEqual(status_for(pr,pulls[100],[]),'Superseded')
+
     def test_unrelated_engineering_reference_cannot_affect_deployment(self):
         marker='<!-- platform-deployment example development '+('a'*64)+' -->'
         request=issue(body=marker,state='closed',user={'login':'github-actions[bot]'})
