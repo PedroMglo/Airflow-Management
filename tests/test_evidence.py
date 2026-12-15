@@ -173,6 +173,15 @@ class EvidenceTests(unittest.TestCase):
             requests.publish_report("team/manager", 42, self.matrix(run="201"))
             gh.assert_called_once()
 
+    def test_rollout_report_publishes_only_recognized_reasons(self):
+        rollout = {"status": "NOT_VERIFIED", "reason": "EXECUTION_PROFILE_NOT_PROVISIONED"}
+        with patch.object(requests, "gh") as gh, patch.object(requests, "pages", return_value=[]):
+            requests.publish_report("team/manager", 42, self.matrix(failures=["PRE-03"]), rollout=rollout)
+            self.assertIn("Rollout · Blocked · `EXECUTION_PROFILE_NOT_PROVISIONED`", gh.call_args.args[2]["body"])
+            with self.assertRaisesRegex(ValueError, "Unknown deployment rollout reason"):
+                requests.publish_report("team/manager", 42, self.matrix(), rollout=rollout | {"reason": "arbitrary text"})
+            gh.assert_called_once()
+
     def test_missing_evidence_stops_rollout_and_persists_result(self):
         folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (folder / "validation.json").write_text('{"image":"id"}')
