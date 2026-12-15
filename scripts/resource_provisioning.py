@@ -64,7 +64,9 @@ class WorkerNotProvisioned(RuntimeError):
 
 def inspect_worker(project_id):
     config=authority()
-    name=config['project_profiles'][project_id]
+    name = config['project_profiles'].get(project_id)
+    if name is None:
+        raise WorkerNotProvisioned('Project awaits a reviewed execution profile')
     profile=config['execution_profiles'][name]
     if project_id not in profile['trusted_projects']:raise ValueError('Project is not assigned to execution trust group')
     ids=docker('ps','--filter','label=com.docker.compose.project='+compose_project(),

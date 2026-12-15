@@ -234,12 +234,17 @@ def rollout_scope(plan,receipt,image,previous_model=None):
     previous={p['id']:p for p in receipt.get('projects',[])}
     config=authority();projects=plan['index']['projects']
     changed={p['id'] for p in projects if p!=previous.get(p['id']) and p['id'] not in plan.get('deferred_projects',{})}
-    groups={config['execution_profiles'][config['project_profiles'][pid]]['service'] for pid in changed}
+    project_services = {
+        p['id']: config['execution_profiles'][config['project_profiles'][p['id']]]['service']
+        for p in projects
+        if p['enabled'] or previous.get(p['id'], {}).get('enabled')
+    }
+    groups = {project_services[pid] for pid in changed & project_services.keys()}
     hard=set()
     model=json.loads((Path(plan['output'])/'workloads.json').read_text()) if plan.get('output') else None
     for p in projects:
-        if p['id'] not in changed:continue
-        service=config['execution_profiles'][config['project_profiles'][p['id']]]['service']
+        if p['id'] not in changed or p['id'] not in project_services:continue
+        service = project_services[p['id']]
         if runtime_signature(p)!=runtime_signature(previous.get(p['id'],{})):
             hard.add(service)
         if model is not None and (previous_model or {}).get('services',{}).get(service)!=model['services'].get(service):
@@ -249,8 +254,8 @@ def rollout_scope(plan,receipt,image,previous_model=None):
     control_reload=bundles(projects)!=bundles(receipt.get('projects',[]))
     platform_change=receipt.get('image')!=image or control_reload
     if platform_change:
-        groups={config['execution_profiles'][config['project_profiles'][p['id']]]['service'] for p in projects if p['enabled']}
-    drain=None if platform_change else [p['id'] for p in projects if config['execution_profiles'][config['project_profiles'][p['id']]]['service'] in hard]
+        groups = {project_services[p['id']] for p in projects if p['enabled']}
+    drain = None if platform_change else [p['id'] for p in projects if project_services.get(p['id']) in hard]
     desired=set(plan.get('worker_images',groups))
     retired={name for name in (previous_model or {}).get('services',{}) if name.startswith('worker') and name not in desired}
     if model is not None:groups=desired & set(model.get('services',{})) if platform_change else groups & desired

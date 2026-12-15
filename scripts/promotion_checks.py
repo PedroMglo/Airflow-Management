@@ -81,9 +81,9 @@ def dev_proofs(project,runtime):
     state=state_root('dev',root=ROOT)
     receipt=json.loads((state/'deployments/current.json').read_text())
     if receipt.get('status')!='PASS':raise ValueError('DEV rollout must finish first')
-    prior=next(p for p in receipt['projects'] if p['id']==project['id'])
-    if (prior['environment']!='development' or not prior['enabled']
-        or any(prior[k]!=project[k] for k in ['commit','repository_slug','requirements_lock_sha256','components'])
+    current_dev = next(p for p in receipt['projects'] if p['id'] == project['id'])
+    if (current_dev['environment']!='development' or not current_dev['enabled']
+        or any(current_dev[k]!=project[k] for k in ['commit','repository_slug','requirements_lock_sha256','components'])
         or validation_tree(receipt['manager_commit'])!=validation_tree('HEAD')
         or receipt['deployment_checks'][project['id']]['status']!='PASS'):
         raise ValueError('DEV evidence does not match code, dependencies or validation policy')
@@ -94,6 +94,8 @@ def dev_proofs(project,runtime):
     worker=json.loads(docker('inspect',ids[0]))[0]
     hosts={worker['Config']['Hostname']:worker['Image']}
     history=receipt
+    # Production grants are checked separately from DEV worker provenance.
+    historical_fields = ('repository_slug', 'commit', 'requirements_lock_sha256', 'components', 'resource_requirements')
     for _ in range(32):
         location=history.get('previous_snapshot')
         if not location:break
@@ -107,7 +109,8 @@ def dev_proofs(project,runtime):
         history=json.loads(prior_receipt.read_text())
         if history.get('status')!='PASS':break
         old=next((p for p in history['projects'] if p['id']==project['id']),None)
-        if (not old or any(old[k]!=project[k] for k in ['commit','requirements_lock_sha256','components','resource_requirements'])
+        if (not old or not old.get('enabled') or old.get('environment') != 'development'
+            or any(old.get(k) != current_dev[k] for k in historical_fields)
             or validation_tree(history['manager_commit'])!=validation_tree('HEAD')):continue
         model=json.loads(path.read_text())['services'].get(service,{})
         if model.get('image')==history.get('worker_images',{}).get(service) and model.get('hostname'):
@@ -134,9 +137,9 @@ def dev_proofs(project,runtime):
                 or any(task['hostname'] not in compatible for task in executed)):continue
             selected=run;break
         if selected is None:raise ValueError('No successful run with a proved runtime')
-        root=str(Path(project['artifact_dir'])/str(uuid.uuid5(uuid.NAMESPACE_URL,selected['dag_run_id'])))
-        payload={'artifacts':root,'components':project['components'],
-            'state':str(Path(project['dlt_state_dir'])/'development') if 'dlt' in project['components'] else None}
+        root=str(Path(current_dev['artifact_dir'])/str(uuid.uuid5(uuid.NAMESPACE_URL,selected['dag_run_id'])))
+        payload={'artifacts':root,'components':current_dev['components'],
+            'state':str(Path(current_dev['dlt_state_dir'])/'development') if 'dlt' in current_dev['components'] else None}
         result=subprocess.run(['docker','exec','-i',worker['Id'],'python','-c',ARTIFACTS],
             input=json.dumps(payload),text=True,capture_output=True,timeout=30,check=True)
         lines=[line[19:] for line in result.stdout.splitlines() if line.startswith('NATIVE_OBSERVATION ')]

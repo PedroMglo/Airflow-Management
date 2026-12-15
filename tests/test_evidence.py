@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import deployment_requests as requests
 import gitops_deploy as deploy
+import promotion_checks as promotion
 
 from validation.evidence import CHECKS, markdown, report, requirements, static_checks
 
@@ -42,6 +43,65 @@ class EvidenceTests(unittest.TestCase):
         return report(
             self.manifest, self.components, self.proofs, **(self.inputs | kwargs)
         )
+
+    def test_retained_worker_evidence_uses_the_effective_dev_scope(self):
+        state = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        deployments = state / "deployments"
+        snapshot = deployments / "previous"
+        snapshot.mkdir(parents=True)
+        dev = {
+            "id": "wave", "environment": "development", "enabled": True,
+            "commit": self.manifest["commit_sha"], "repository_slug": "owner/wave",
+            "requirements_lock_sha256": "lock", "components": ["airflow", "dbt"],
+            "resource_requirements": ["dev-grant"], "artifact_dir": "/dev-artifacts",
+        }
+        candidate = dev | {
+            "environment": "production", "resource_requirements": ["prd-grant"],
+            "artifact_dir": "/prd-artifacts",
+        }
+        receipt = {
+            "status": "PASS", "projects": [dev], "manager_commit": "current",
+            "previous_snapshot": str(snapshot / "compose.json"),
+            "deployment_checks": {"wave": {"status": "PASS"}},
+            "observed_versions": {"wave.run": dev["commit"]},
+        }
+        history = receipt | {"manager_commit": "retained", "previous_snapshot": None,
+                             "worker_images": {"worker": "retained-image"}}
+        (deployments / "current.json").write_text(json.dumps(receipt))
+        (snapshot / "compose.json").write_text(json.dumps({
+            "services": {"worker": {"image": "retained-image", "hostname": "retained-host"}},
+        }))
+
+        def docker(operation, *_arguments):
+            if operation == "ps":
+                return "current-worker"
+            if operation == "inspect":
+                return json.dumps([{"Id": "current-worker", "Config": {"Hostname": "current-host"}, "Image": "current-image"}])
+            self.assertEqual(operation, "image")
+            return json.dumps([{"RootFS": {"Layers": ["approved-layer"]}}])
+
+        def api(path):
+            if "?state=success" in path:
+                return {"dag_runs": [{"dag_run_id": "past", "bundle_version": dev["commit"], "dag_versions": []}]}
+            return {"task_instances": [{"state": "success", "hostname": "retained-host"}], "total_entries": 1}
+
+        config = {"project_profiles": {"wave": "group"}, "execution_profiles": {"group": {"service": "worker"}}}
+        artifact = SimpleNamespace(stdout='NATIVE_OBSERVATION {"dbt":{"tests":1}}\n')
+        with (
+            patch.object(promotion, "state_root", return_value=state),
+            patch.object(promotion, "validation_tree", return_value="same-tree"),
+            patch.object(promotion, "authority", return_value=config),
+            patch.object(promotion, "docker", side_effect=docker),
+            patch.object(promotion, "client", return_value=api),
+            patch.object(promotion.subprocess, "run", return_value=artifact) as read_artifact,
+        ):
+            (snapshot / "receipt.json").write_text(json.dumps(history))
+            self.assertIn("dbt_quality", promotion.dev_proofs(candidate, self.inputs["runtime"]))
+            self.assertTrue(json.loads(read_artifact.call_args.kwargs["input"])["artifacts"].startswith("/dev-artifacts/"))
+            different = dev | {"resource_requirements": candidate["resource_requirements"]}
+            (snapshot / "receipt.json").write_text(json.dumps(history | {"projects": [different]}))
+            with self.assertRaisesRegex(ValueError, "No successful run with a proved runtime"):
+                promotion.dev_proofs(candidate, self.inputs["runtime"])
 
     def test_consumers_profiles_and_post(self):
         dev = self.matrix()

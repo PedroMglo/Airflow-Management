@@ -13,6 +13,7 @@ from jsonschema import Draft202012Validator
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import gitops_deploy as deploy
+import resource_provisioning
 
 
 class RolloutTests(unittest.TestCase):
@@ -136,6 +137,31 @@ class RolloutTests(unittest.TestCase):
             self.assertIsNone(scope['drain_projects'])
             self.assertEqual(scope['worker_services'],['worker'])
             self.assertEqual(scope['retire_worker_services'],[])
+
+    def test_worker_drain_skips_deferred_project_without_profile(self):
+        config = self.config | {"execution_profiles": {"group": {"service": "worker-alpha"}}}
+        plan = {
+            "index": {"projects": [
+                self.project | {"requirements_lock_sha256": "next-lock"},
+                {"id": "pending", "enabled": False},
+            ]},
+            "deferred_projects": {"pending": {"status": "NOT_VERIFIED"}},
+        }
+        receipt = {"image": "same-image", "projects": [self.project]}
+        with patch.object(deploy, "authority", return_value=config):
+            scope = deploy.rollout_scope(plan, receipt, "same-image")
+        self.assertEqual(scope["changed_projects"], ["alpha"])
+        self.assertEqual(scope["worker_services"], ["worker-alpha"])
+        self.assertEqual(scope["drain_projects"], ["alpha"])
+
+    def test_worker_resolution_waits_for_missing_profile(self):
+        with (
+            patch.object(resource_provisioning, "authority", return_value=self.config),
+            patch.object(resource_provisioning, "docker") as docker,
+            self.assertRaises(resource_provisioning.WorkerNotProvisioned),
+        ):
+            resource_provisioning.inspect_worker("pending")
+        docker.assert_not_called()
 
     def test_selected_tools_require_their_actual_audited_environments(self):
         for component in ['dbt','dlt']:
