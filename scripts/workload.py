@@ -258,6 +258,18 @@ def overlay(projects,policy,*,target_environment=None):
         profile=group['profile']
         worker=part['services'].pop('worker')
         backend=state+'/'+worker_backend(group['projects'][0]['id'],policy).relative_to(state_root(selected['id'])).as_posix()
+        routes = [item['bindings']['https_proxy'] for project in group['projects']
+                  for item in project['resource_envelopes'] if 'https_proxy' in item.get('bindings', {})]
+        if routes:
+            if profile['scope'] != 'project':
+                raise ValueError('HTTPS proxy requires a dedicated project worker')
+            pid = group['projects'][0]['id']
+            name = pid + '-https-proxy'
+            network = selected['compose_project'] + '_' + name
+            if any(route['worker_network'] != network for route in routes):
+                raise ValueError('HTTPS proxy network belongs to another project or environment')
+            worker['networks'] = [name]
+            model.setdefault('networks', {})[name] = {'name': network, 'external': True}
         worker['volumes'].extend([
             {'type':'bind','source':backend,'target':'/run/airflow-connections','read_only':True,'bind':{'create_host_path':False,'selinux':'z'}},
             {'type':'bind','source':state+'/generated/runtime-config/'+service,'target':'/opt/airflow/runtime-config','read_only':True,'bind':{'create_host_path':False,'selinux':'z'}},
@@ -266,6 +278,14 @@ def overlay(projects,policy,*,target_environment=None):
         worker['mem_limit']=profile['max_memory_mb']*1024**2
         worker['cpus']=profile['max_cpu']
         worker['environment'].update(AIRFLOW__CELERY__WORKER_CONCURRENCY=str(profile['max_concurrent_tasks']))
+        if selected['id']=='prd' and any(
+            item['kind']=='security_exception'
+            and item['request']['security_exception']['artifact']=='pkg:pypi/orjson@3.13.0'
+            for project in group['projects'] for item in project['resource_envelopes']
+        ):
+            if profile['scope']!='project':
+                raise ValueError('Production JSON mitigation requires a dedicated project worker')
+            worker['environment']['DLT_USE_JSON']='simplejson'
         if service!='worker':
             worker['extends']={'file':'compose.production.base.yaml' if selected['id']=='prd' else 'compose.airflow.yaml','service':'worker'}
             for kind,path in [('bundles','dag_bundles'),('logs','logs'),('lineage-events','lineage-events')]:

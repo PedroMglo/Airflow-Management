@@ -305,8 +305,64 @@ class RolloutTests(unittest.TestCase):
                     deploy.apply(folder / "new")
             prepare.assert_not_called()
 
+    def test_explicit_recovery_keeps_rollback_receipt_while_gates_are_pending(self):
+        failed, recovered, reviewed = '1' * 40, '2' * 40, '3' * 40
+        beta = self.project | {'id': 'beta'}
+        observed = {'alpha.job.run': self.project['commit'], 'beta.job.run': beta['commit']}
+        receipt = {'status': 'PASS', 'manager_commit': recovered, 'projects': [self.project, beta],
+                   'observed_versions': observed, 'image': 'img'}
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            state = root / '.local/deployments'
+            previous = state / failed / 'previous'
+            previous.mkdir(parents=True)
+            (previous / 'compose.json').write_text('{}')
+            (previous / 'receipt.json').write_text(json.dumps(receipt))
+            (previous.parent / 'failure.json').write_text(json.dumps({
+                'status': 'ROLLED_BACK_PAUSED', 'manager_commit': failed}))
+            transition = receipt | {'status': 'ROLLED_BACK_PAUSED', 'target_manager': failed,
+                                    'previous_snapshot': str(previous / 'compose.json'),
+                                    'paused_intent': dict.fromkeys(observed, True)}
+            current = state / 'current.json'
+            current.write_text(json.dumps(transition))
+            dags = [{'dag_id': name, 'bundle_version': sha, 'is_paused': True, 'tags':
+                     ['deployment:disabled'] if name.startswith('alpha.') else []}
+                    for name, sha in observed.items()]
+
+            def api(path):
+                if 'dagRuns' in path or 'importErrors' in path:
+                    return {'total_entries': 0}
+                return {'dags': dags, 'total_entries': len(dags)}
+
+            manifests = [{'project_id': 'alpha', 'enabled': False}, {'project_id': 'beta', 'enabled': True}]
+            with (
+                patch.object(deploy, 'ROOT', root),
+                patch.object(deploy, 'reviewed_main', return_value=reviewed),
+                patch.object(deploy, 'command', return_value=''),
+                patch.object(deploy, 'load_manifests', return_value=manifests),
+                patch.object(deploy, 'client', return_value=api),
+                patch.object(deploy, 'current_states', return_value={'projects': {'alpha': {'enabled': False}}}) as states,
+                patch.object(deploy, 'verify_live') as verify_live,
+                patch.object(deploy, 'prepare', return_value={'pending': ['beta']}) as prepare,
+                patch.object(deploy, 'capture') as capture,
+            ):
+                target = state / reviewed
+                self.assertEqual(deploy.apply(target, recover_rolled_back=failed)['status'], 'PENDING_APPROVAL')
+                prepare.assert_called_once_with(target, receipt=receipt)
+                verify_live.assert_called_once_with('img', previous, receipt['projects'],
+                                                    worker_images=None, selected={'beta'})
+                states.return_value['projects']['alpha']['enabled'] = True
+                with self.assertRaisesRegex(RuntimeError, 'already be blocked'):
+                    deploy.apply(target, recover_rolled_back=failed)
+                states.return_value['projects']['alpha']['enabled'] = False
+                dags[0]['is_paused'] = False
+                with self.assertRaisesRegex(RuntimeError, 'must remain paused'):
+                    deploy.apply(target, recover_rolled_back=failed)
+                capture.assert_not_called()
+                self.assertEqual(json.loads(current.read_text()), transition)
+
     def test_failed_rollout_vs_post_commit_failure(self):
-        for failure in ("worker", "resume", "notification"):
+        for failure in ("worker", "checks", "resume", "notification"):
             with (
                 self.subTest(failure=failure),
                 tempfile.TemporaryDirectory() as temp,
@@ -397,6 +453,15 @@ class RolloutTests(unittest.TestCase):
                         None,
                         None,
                     ]
+                elif failure == "checks":
+                    mocks["rollout_scope"].return_value["worker_services"].append(
+                        "worker-candidate"
+                    )
+                    stack.enter_context(
+                        patch.object(
+                            deploy, "rollout_checks", side_effect=RuntimeError("checks")
+                        )
+                    )
                 elif failure == "resume":
                     stack.enter_context(
                         patch.object(
@@ -407,7 +472,8 @@ class RolloutTests(unittest.TestCase):
                     mocks["gh"].side_effect = RuntimeError("notification")
                 with self.assertRaisesRegex(RuntimeError, failure):
                     deploy.apply(output)
-                if failure == "worker":
+                rolled_back = failure in ("worker", "checks")
+                if rolled_back:
                     self.assertEqual(
                         json.loads(current.read_text())["status"], "ROLLED_BACK_PAUSED"
                     )
@@ -417,17 +483,28 @@ class RolloutTests(unittest.TestCase):
                         ],
                         "PASS",
                     )
+                if failure == "checks":
+                    mocks["stage_resources"].assert_called_once()
+                    stop_calls = [
+                        call.args
+                        for call in mocks["compose"].call_args_list
+                        if call.args[1] == "stop"
+                    ]
+                    self.assertEqual(
+                        stop_calls,
+                        [(output / "release.env", "stop", "worker-candidate")],
+                    )
                 if failure == "resume":
                     self.assertEqual(
                         json.loads(current.read_text())["status"], "RESUMING"
                     )
-                version = "old" if failure == "worker" else "new"
+                version = "old" if rolled_back else "new"
                 self.assertEqual(
                     json.loads(current.read_text())["fingerprint"], version
                 )
                 self.assertEqual((local / "generated/airflow.cfg").read_text(), version)
                 self.assertEqual(
-                    (output / "failure.json").exists(), failure == "worker"
+                    (output / "failure.json").exists(), rolled_back
                 )
 
     def test_retry_publication_checks_identity_without_redeploying(self):
@@ -495,9 +572,15 @@ class RolloutTests(unittest.TestCase):
             "commit": "a" * 40,
             "resource_envelopes": [{"kind": "runtime"}],
         }
-        with ExitStack() as stack:
+        with tempfile.TemporaryDirectory() as temp, ExitStack() as stack:
+            state = Path(temp)
+            (state / "deployments").mkdir()
+            (state / "deployments/current.json").write_text(
+                json.dumps({"status": "PASS", "projects": [old]})
+            )
             stack.enter_context(patch.dict(deploy.os.environ))
             for fn, result in [
+                ("state_root", state),
                 ("reviewed_main", "head"),
                 ("load_manifests", [{"environment": "conformance"}]),
                 ("project_binding", self.project),
@@ -525,3 +608,54 @@ class RolloutTests(unittest.TestCase):
             reconcile.assert_called_once_with(
                 "alpha", old["commit"], "effective", effective_project=old
             )
+
+    def test_candidate_worker_does_not_authorize_an_unpublished_release(self):
+        import reconcile_workflow as workflow
+
+        with tempfile.TemporaryDirectory() as temp, ExitStack() as stack:
+            state = Path(temp)
+            (state / "deployments").mkdir()
+            receipt = state / "deployments/current.json"
+            for name, result in {
+                "state_root": state,
+                "reviewed_main": "head",
+                "load_manifests": [{"environment": "development"}],
+                "project_binding": self.project,
+                "prepare_source": "candidate",
+                "current_states": {"resources": {}},
+            }.items():
+                stack.enter_context(patch.object(workflow, name, return_value=result))
+            stack.enter_context(patch("deployment_requests.verify_promotion"))
+            stack.enter_context(
+                patch("resource_provisioning.inspect_worker", return_value=({}, {"Id": "worker"}))
+            )
+            stack.enter_context(
+                patch("resource_provisioning.read_worker_index", return_value={"projects": [self.project]})
+            )
+            reconcile = stack.enter_context(
+                patch.object(workflow, "reconcile", return_value={"resources": {}})
+            )
+            save = stack.enter_context(patch.object(workflow, "atomic_json"))
+            for status, projects in (
+                ("ROLLED_BACK_PAUSED", []),
+                ("PASS", [self.project | {"commit": "a" * 40}]),
+            ):
+                receipt.write_text(json.dumps({"status": status, "projects": projects}))
+                self.assertEqual(
+                    workflow.run()["projects"][0].get("status"), "AWAITING_ROLLOUT"
+                )
+            reconcile.assert_not_called()
+            save.assert_not_called()
+
+            receipt.write_text(json.dumps({"status": "ROLLED_BACK_PAUSED", "projects": [self.project]}))
+            self.assertEqual(workflow.run()["projects"][0]["status"], "AWAITING_ROLLOUT")
+            reconcile.assert_called_once_with(
+                "alpha", self.project["commit"], "candidate", effective_project=self.project
+            )
+            save.assert_not_called()
+            reconcile.reset_mock()
+
+            receipt.write_text(json.dumps({"status": "PASS", "projects": [self.project]}))
+            workflow.run()
+            reconcile.assert_called_once_with("alpha", self.project["commit"], "candidate")
+            save.assert_called_once()

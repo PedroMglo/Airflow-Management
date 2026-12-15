@@ -31,7 +31,17 @@
       "repository_slug": "PedroMglo/home-infrastructure",
       "dbt_connection_id": "casa_inteligente_test_dbt",
       "dbt_schema": "staging",
-      "dbt_password_env": "DBT_ENV_SECRET_CASA_PASSWORD"
+      "dbt_password_env": "DBT_ENV_SECRET_CASA_PASSWORD",
+      "deployment_environments": [
+        "production"
+      ],
+      "environments": {
+        "prd": {
+          "runtime_id": "casa-inteligente-py312-v2",
+          "dbt_connection_id": "casa_inteligente_postgres_dbt",
+          "dbt_schema": "casa_migration_staging"
+        }
+      }
     },
     "conformance-tabular": {
       "repository_slug": "PedroMglo/de-conformance-tabular",
@@ -98,6 +108,58 @@
       "dbt_connection_id": "conformance_files_dbt",
       "dbt_schema": "staging",
       "dbt_password_env": "DBT_ENV_SECRET_PASSWORD"
+    },
+    "pdkp": {
+      "repository_slug": "PedroMglo/personal-document-knowledge-platform",
+      "source_key_secret": "PDKP_SOURCE_READ_KEY",
+      "git_conn_id": "pdkp_git",
+      "deployment_environments": [
+        "development"
+      ],
+      "criticality": "medium",
+      "components": [
+        "airflow",
+        "dlt",
+        "dbt",
+        "openlineage"
+      ],
+      "dag_types": [
+        "ingestion",
+        "transformation"
+      ],
+      "runtime_id": "pdkp-py312-v1",
+      "runtime": "/opt/airflow/runtimes/dbt",
+      "dlt_runtime": "/opt/airflow/runtimes/dlt",
+      "dlt_state_dir": "/opt/airflow/project-state/pdkp",
+      "artifact_dir": "/opt/airflow/artifacts/pdkp",
+      "allowed_connections": [
+        "pdkp_postgres_raw",
+        "pdkp_postgres_archive",
+        "pdkp_home_inventory",
+        "pdkp_home_dbt",
+        "pdkp_home_index_writer",
+        "pdkp_home_activate",
+        "pdkp_home_index_control",
+        "pdkp_personal_inventory",
+        "pdkp_personal_dbt",
+        "pdkp_personal_index_writer",
+        "pdkp_personal_activate",
+        "pdkp_personal_index_control"
+      ],
+      "allowed_pools": [
+        "pdkp_intake",
+        "pdkp_home_reconcile",
+        "pdkp_personal_reconcile",
+        "pdkp_home_index",
+        "pdkp_personal_index"
+      ],
+      "max_state_mib": 2048,
+      "max_artifact_retention_days": 14,
+      "max_active_runs": 1,
+      "max_task_seconds": 11100,
+      "dbt_connection_id": "pdkp_home_dbt",
+      "dbt_schema": "pdkp_models",
+      "dbt_password_env": "DBT_ENV_SECRET_PDKP_PASSWORD"
     }
   }
 }

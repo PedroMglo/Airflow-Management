@@ -3,6 +3,7 @@
 Only trusted manager code calls these after immutable administrative approval.
 No shell evaluation, plugins, consumer code, host mounts or privileged workloads.
 """
+import hashlib
 import ipaddress
 import json
 import re
@@ -14,6 +15,13 @@ from airflow_api import client
 from network_policy import apply as apply_network
 from platform_environment import compose_project
 from resource_requests import ROOT, authority, gh
+from runtime_policy import (
+    production_exception_matches,
+    production_image_accepted,
+    production_image_exception_matches,
+)
+
+from validation.https_egress import https_proxy_binding
 
 
 def github_git_endpoints():
@@ -79,7 +87,10 @@ def provision_runtime(item):
     attestation=json.loads(approved.read_text()).get('images',{}).get(value['image']) if approved.exists() else None
     if not attestation or item['bindings'].get('dependencies_sha256') not in attestation.get('dependency_locks_sha256',[attestation['dependencies_sha256']]):
         return 'PENDING_AUDIT',{'reason':'Immutable image/lock audit attestation required'}
-    if item['request'].get('request',{}).get('project_id') and item.get('environment')=='production' and not attestation.get('production_allowed'):
+    if (item.get('environment')=='production'
+            and (not attestation.get('production_allowed') or attestation.get('image_audit_matches',0)!=0)
+            and not production_image_accepted(item['project_id'],item['id'],attestation,
+                                              value['image'],item['bindings']['dependencies_sha256'])):
         return 'PENDING_SECURITY',{'reason':'Runtime audit findings are not approved for production'}
     profile,worker=inspect_worker(item['project_id'])
     base=json.loads(docker('image','inspect',value['image']))[0]
@@ -142,9 +153,25 @@ def provision_access(item):
 
 def provision_exception(item):
     value=item['request']['security_exception']
-    if item.get('environment')!='conformance' or value['environment']!='conformance' or value['policy_id']!='DEPS-SECURITY':
-        return 'PENDING_CONTROL',{'reason':'Only the explicitly authorized synthetic dependency exception is enabled'}
-    if value['artifact']!='pkg:pypi/orjson@3.13.0':return 'PENDING_CONTROL',{'reason':'Artifact outside authorized exception scope'}
+    environment=item.get('environment')
+    if environment!=value['environment'] or environment not in {'conformance','production'} or value['policy_id'] not in {'DEPS-SECURITY','IMAGE-SECURITY'}:
+        return 'PENDING_CONTROL',{'reason':'Security exception outside the authorized environment or policy'}
+    if value['policy_id']=='DEPS-SECURITY' and value['artifact']!='pkg:pypi/orjson@3.13.0':return 'PENDING_CONTROL',{'reason':'Artifact outside authorized exception scope'}
+    if value['policy_id']=='IMAGE-SECURITY' and environment!='production':
+        return 'PENDING_CONTROL',{'reason':'Image acceptance is production-scoped only'}
+    if environment=='production':
+        runtime=item['bindings']['runtime']
+        image=runtime['image']
+        attestation=json.loads((ROOT/'policies/runtime-images.json').read_text())['images'].get(image,{})
+        match=production_image_exception_matches if value['policy_id']=='IMAGE-SECURITY' else production_exception_matches
+        if not match(item,attestation,image,runtime['dependencies_sha256']):
+            return 'PENDING_SECURITY',{'reason':'Production exception differs from the authorized fingerprint'}
+        if ((not attestation.get('production_allowed') or attestation.get('image_audit_matches',0)!=0)
+                and not production_image_accepted(item['project_id'],value['runtime_id'],attestation,image,runtime['dependencies_sha256'])):
+            return 'PENDING_SECURITY',{'reason':'Independent production image audit gate is pending'}
+        profile,worker=inspect_worker(item['project_id'])
+        if profile['scope']!='project' or 'DLT_USE_JSON=simplejson' not in worker['Config']['Env']:
+            return 'DRIFT',{'reason':'Dedicated worker does not have the required official dlt JSON backend'}
     return 'VERIFIED',{'artifact':value['artifact'],'environment':value['environment'],'runtime':item['bindings']['runtime'],
         'mitigation':'DLT_USE_JSON=simplejson; orjson must not be imported by dlt workload'}
 
@@ -154,12 +181,57 @@ def worker_identity(container_id):
         "import json,os; from resource_gate import worker_boot_id; print(json.dumps({'network_namespace':os.readlink('/proc/self/ns/net'),'worker_boot_id':worker_boot_id()}))"))
 
 
+def verified_https_proxy(item, profile, worker, policy):
+    expected = https_proxy_binding(item['request'], policy)
+    if expected != item.get('bindings', {}).get('https_proxy'):
+        raise ValueError('HTTPS proxy differs from the immutable approval')
+    if expected is None:
+        return None
+
+    project = item['project_id']
+    namespace = compose_project()
+    front = f'{namespace}_{project}-https-proxy'
+    outbound = f'{namespace}_{project}-https-outbound'
+    if (profile['scope'] != 'project' or profile['trusted_projects'] != [project]
+            or (expected['worker_network'], expected['outbound_network']) != (front, outbound)):
+        raise ValueError('HTTPS proxy requires independent project networks')
+
+    proxy, = json.loads(docker('inspect', expected['container']))
+    config = proxy['HostConfig']
+    networks = proxy['NetworkSettings']['Networks']
+    safety = config.get('SecurityOpt') or []
+    if (proxy['Name'] != '/' + expected['container'] or not proxy['State']['Running']
+            or proxy['Image'] != expected['image'] or proxy['Config']['User'] != '1000:0'
+            or config['Privileged'] or config.get('CapAdd') or config.get('CapDrop') != ['ALL']
+            or not any(option in safety for option in ('no-new-privileges', 'no-new-privileges:true'))
+            or not config['ReadonlyRootfs'] or config.get('PortBindings') or config.get('PublishAllPorts')
+            or any(mount['Type'] != 'tmpfs' or mount['Destination'] != '/tmp' for mount in proxy.get('Mounts', []))
+            or set(networks) != {front, outbound}
+            or set(networks) & worker['NetworkSettings']['Networks'].keys() != {front}
+            or expected['host'] not in (networks[front].get('Aliases') or [])):
+        raise ValueError('Running HTTPS proxy differs from the approved topology')
+
+    for name, internal, members in ((front, True, {worker['Id'], proxy['Id']}), (outbound, False, {proxy['Id']})):
+        network, = json.loads(docker('network', 'inspect', name))
+        if (network['Name'] != name or network['Driver'] != 'bridge' or network['Internal'] != internal
+                or set(network['Containers']) != members):
+            raise ValueError('HTTPS proxy network membership differs from the approved topology')
+
+    observed = subprocess.check_output(
+        ['docker', 'exec', proxy['Id'], '/usr/bin/cat', '/etc/squid/squid.conf'], timeout=15,
+    )
+    if hashlib.sha256(observed).hexdigest() != expected['config_sha256']:
+        raise ValueError('Running HTTPS proxy configuration differs from the approval')
+    return str(ipaddress.IPv4Address(networks[front]['IPAddress'])), expected['port']
+
+
 def reconcile_network(project_id,approved_items):
     profile,worker=inspect_worker(project_id)
+    policy=authority()
     before=worker_identity(worker['Id'])
     endpoints=set();warnings=[]
     for service,port in [('api',8080),('redis',6379),('marquez',5000)]:
-        owner=authority().get('platform_service_projects',{}).get(service,compose_project())
+        owner=policy.get('platform_service_projects',{}).get(service,compose_project())
         ids=docker('ps','--filter','label=com.docker.compose.project='+owner,
             '--filter','label=com.docker.compose.service='+service,'--format','{{.ID}}').splitlines()
         if not ids and service=='marquez':
@@ -177,18 +249,24 @@ def reconcile_network(project_id,approved_items):
         elif kind=='access' and item['request']['access']['type']=='network':
             value=item['request']['access'];host=value['host'];port=value['port']
             if value['protocol']!='tcp':raise ValueError('UDP access has not been centrally enabled')
+            proxy = verified_https_proxy(item, profile, worker, policy)
+            if proxy is not None:
+                endpoints.add(proxy)
+                continue
         else:continue
-        target=authority().get('network_destinations',{}).get(host)
+        target=policy.get('network_destinations',{}).get(host)
         if not target or port not in target['ports']:raise ValueError('Network endpoint is not centrally enabled')
         if 'dns_name' in target:
             endpoints.update(public_https_endpoints(host,port,target))
             continue
+        if 'container' not in target:
+            raise ValueError('Network endpoint is missing an approved route for this project')
         info=json.loads(docker('inspect',target['container']))[0]
         addresses={network['IPAddress'] for name,network in info['NetworkSettings']['Networks'].items()
                    if network['IPAddress'] and name in worker['NetworkSettings']['Networks']}
         if not addresses:raise ValueError('Approved destination unavailable on worker networks')
         endpoints.update((address,port) for address in addresses)
-    control=authority()['network_control_image']
+    control=policy['network_control_image']
     state=apply_network(worker['Id'],control,sorted(endpoints))
     after=worker_identity(worker['Id'])
     if before!=after:raise RuntimeError('Worker restarted during network reconciliation; retry without admitting tasks')

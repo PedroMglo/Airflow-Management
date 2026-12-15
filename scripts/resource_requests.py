@@ -135,7 +135,8 @@ def git_file(p,commit,path):
 
 def manager_file(commit,path):
     if not re.fullmatch('[0-9a-f]{40}',commit):raise ValueError('Immutable manager commit required')
-    allowed=['policies/resource-authority.json','policies/runtime-images.json']
+    allowed=['policies/resource-authority.json','policies/runtime-images.json',
+             'docs/evidence/CASA-CANDIDATE-READINESS.json']
     if path not in allowed and not re.fullmatch(r'policies/security-exceptions/[a-z][a-z0-9_-]+\.yml',path):
         raise ValueError('Unauthorized administrative source path')
     command=['git','-C',str(ROOT)]
@@ -164,7 +165,11 @@ def security_bindings(p,commit,value):
     if not audited or resolved['dependencies_sha256'] not in audited.get(
             'dependency_locks_sha256',[audited.get('dependencies_sha256')]):
         raise ValueError('Exception requires the exact audited image and dependency lock')
-    return bindings('security_exception',value,None,{runtime_id:{'image':image,**resolved}})
+    administrative=None
+    if value['security_exception'].get('policy_id')=='IMAGE-SECURITY':
+        from validation.governance import image_audit_binding
+        administrative={'image_audit':image_audit_binding(audited,lambda path:manager_file(commit,path))}
+    return bindings('security_exception',value,None,{runtime_id:{'image':image,**resolved}},administrative=administrative)
 
 
 

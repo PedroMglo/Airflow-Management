@@ -1,0 +1,55 @@
+contract_version: 1
+security_exception:
+  id: casa_image_production_v2
+  policy_id: IMAGE-SECURITY
+  artifact: sha256:e873bf1173b10742ac88dce714282566af49cc740daaad1b3e280661e7447965
+  advisory_ids:
+  - GHSA-5gvw-p9qm-jgwh
+  - GHSA-5jmj-h7xm-6q6v
+  - GHSA-685w-q87j-wqw3
+  - GHSA-7hhh-6rmp-j9qf
+  - GHSA-c38w-74pg-36hr
+  - GHSA-cxp5-3px4-pw24
+  - GHSA-fpmh-frq8-7rj8
+  - GHSA-gx83-3vf8-gh7j
+  - GHSA-mhm7-754m-9p8w
+  - GHSA-p6pp-m3f8-5c89
+  - GHSA-q4xh-88c3-wmh7
+  - GHSA-q7gw-24fr-5p69
+  - GHSA-qv9r-c865-cp47
+  - GHSA-vvgp-rfg2-7rr6
+  - GHSA-wjgm-6hv5-3cvf
+  - GHSA-wv8q-qhhj-9h54
+  - GHSA-xxph-c9ww-hj94
+  - GO-2026-6809
+  - GO-2026-6859
+  - GO-2026-6860
+  - GO-2026-6888
+  - GO-2026-7037
+  - GO-2026-7039
+  - GO-2026-7049
+  - GO-2026-7051
+  - GO-2026-7052
+  - GO-2026-7077
+  runtime_id: casa-inteligente-py312-v2
+  environment: production
+  expires_at: '2026-12-20T23:59:59Z'
+request:
+  project_id: casa-inteligente
+  required_by:
+  - casa-inteligente.iot.ingest_recorder
+  - casa-inteligente.iot.reconcile_recorder
+  - casa-inteligente.iot.build_models
+  - casa-inteligente.iot.archive_legacy
+  - casa-inteligente.iot.build_legacy_models
+  - casa-inteligente.iot.ingest_catalog
+  - casa-inteligente.iot.build_native_models
+  - casa-inteligente.energy.ingest_originals
+  - casa-inteligente.energy.build_archive
+  justification: 'O proprietário aprovou expressamente o adiamento exato dos 31 matches
+    da imagem e873, vinculados ao relatório original de 14/12/2026, apenas para Casa
+    production até 20/12/2026. A remediação pertence à milestone futura do proprietário.
+    Preservar contagens/findings e distribuições oficiais, sem repack ou audit limpo
+    artificial. Não transferir a outros projetos, ambientes, imagens, relatórios ou
+    control plane; a exceção orjson e os restantes gates/recursos continuam independentes.
+    Refs #238 e #235.'

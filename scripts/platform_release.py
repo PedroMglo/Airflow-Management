@@ -15,13 +15,19 @@ from contextlib import ExitStack
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from .runtime_policy import checked_runtime
-from .workload import overlay
+from platform_environment import scoped_policy
+from runtime_policy import checked_runtime, control_runtime
 
 ROOT = Path(__file__).resolve().parents[1]
-AIRFLOW = {"api", "worker", "dag-processor", "scheduler", "triggerer"}
+CONTROL = {"api", "dag-processor", "scheduler", "triggerer"}
+SETUP = {"init", "volume-init"}
 IMAGE = r"sha256:[0-9a-f]{64}"
 LABEL = "io.airflow-management.cold-release"
+CENTRAL = {"marquez", "marquez-web"}
+OCI_INDEX = {"application/vnd.oci.image.index.v1+json",
+             "application/vnd.docker.distribution.manifest.list.v2+json"}
+OCI_MANIFEST = {"application/vnd.oci.image.manifest.v1+json",
+                "application/vnd.docker.distribution.manifest.v2+json"}
 
 
 def require(condition, message):
@@ -47,26 +53,106 @@ def sha(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def validate_archive(path, ids, expected=None):
+def validate_oci_images(archive, members, rows, ids, platform):
+    require(platform and re.fullmatch(r"[a-z0-9]+/[a-z0-9]+", platform), "Native OCI platform required")
+    layout = json.load(archive.extractfile("oci-layout"))
+    require(layout.get("imageLayoutVersion") == "1.0.0", "Invalid OCI layout version")
+    index = json.load(archive.extractfile("index.json"))
+    require(index["schemaVersion"] == 2, "Invalid OCI index")
+    verified = set()
+    runnable = set()
+
+    def blob_path(descriptor):
+        value = descriptor["digest"]
+        require(re.fullmatch(IMAGE, value), "Invalid OCI descriptor digest")
+        return "blobs/" + value.replace(":", "/", 1)
+
+    def blob(descriptor, *, document=False):
+        name = blob_path(descriptor)
+        entry = members.get(name)
+        require(entry is not None and entry.isfile() and entry.size == descriptor["size"],
+                "OCI blob missing or wrong size")
+        with archive.extractfile(entry) as stream:
+            if document:
+                require(entry.size <= 16 * 1024 * 1024, "Oversized OCI document")
+                data = stream.read()
+                digest = hashlib.sha256(data).hexdigest()
+            elif name not in verified:
+                digest = hashlib.file_digest(stream, "sha256").hexdigest()
+            else:
+                return name
+        require(digest == name.rsplit("/", 1)[1], "OCI blob digest mismatch")
+        verified.add(name)
+        return json.loads(data) if document else name
+
+    def inspect(descriptor, parents):
+        name = blob_path(descriptor)
+        require(name not in parents, "Recursive OCI index")
+        metadata = descriptor.get("annotations", {})
+        require(not {"org.opencontainers.image.ref.name", "io.containerd.image.name"} & metadata.keys(),
+                "Named OCI images are not portable")
+        value = blob(descriptor, document=True)
+        kind = descriptor["mediaType"]
+        require(value["schemaVersion"] == 2, "Invalid OCI manifest schema")
+        if kind in OCI_INDEX:
+            native = set()
+            for child in value["manifests"]:
+                if blob_path(child) not in members:
+                    variant = child.get("platform", {})
+                    declared = variant.get("os", "") + "/" + variant.get("architecture", "")
+                    require(variant.get("os") and variant.get("architecture") and declared != platform,
+                            "Native OCI manifest missing")
+                    continue
+                native.update(inspect(child, parents | {name}))
+            return native
+        require(kind in OCI_MANIFEST, "Unexpected OCI manifest type")
+        config = blob(value["config"], document=True)
+        config_path = blob_path(value["config"])
+        layers = tuple(blob(layer) for layer in value["layers"])
+        operating_system, architecture = config.get("os"), config.get("architecture")
+        if operating_system not in (None, "unknown") and architecture not in (None, "unknown"):
+            runnable.add((config_path, layers))
+        return {value["config"]["digest"]} if f"{operating_system}/{architecture}" == platform else set()
+
+    roots = set()
+    native_configs = set()
+    for descriptor in index["manifests"]:
+        # Docker records distribution provenance on digest-only exports, without creating an image reference.
+        require(all(re.fullmatch(r"containerd\.io/distribution\.source\.[a-z0-9][a-z0-9.:-]*", key)
+                    for key in descriptor.get("annotations", {})), "Named OCI images are not portable")
+        require(descriptor["digest"] not in roots, "Repeated OCI image")
+        roots.add(descriptor["digest"])
+        native = inspect(descriptor, set())
+        require(native, "Native OCI manifest missing")
+        native_configs.update(native)
+    require(roots == ids or (native_configs == ids and len(roots) == len(ids)), "Image inventory differs from archive")
+    require({(row["Config"], tuple(row["Layers"])) for row in rows} == runnable,
+            "Docker and OCI image inventories differ")
+    require({name for name, entry in members.items() if entry.isfile()}
+            <= verified | {"manifest.json", "index.json", "oci-layout"}, "Unexpected OCI archive content")
+
+
+def validate_archive(path, ids, expected=None, *, platform=None):
     digest = sha(path)
     require(expected is None or digest == expected, "Image archive checksum mismatch")
     with tarfile.open(path, "r:") as archive:
+        entries = archive.getmembers()
+        members = {entry.name: entry for entry in entries}
+        require(len(entries) == len(members), "Repeated archive member")
+        require("repositories" not in members, "Named legacy archive refused")
         rows = json.load(archive.extractfile("manifest.json"))
         found = set()
         for row in rows:
             require(not row.get("RepoTags"), "Refuse to replace image tags")
-            config = archive.extractfile(row["Config"])
-            found.add("sha256:" + hashlib.file_digest(config, "sha256").hexdigest())
-        require(found == ids and ids, "Image inventory differs from archive")
-        if "index.json" in archive.getnames():
-            index = json.load(archive.extractfile("index.json"))
-            for entry in index["manifests"]:
-                require(
-                    not entry.get("annotations"), "Named OCI images are not portable"
-                )
-        require(
-            "repositories" not in archive.getnames(), "Named legacy archive refused"
-        )
+            if "index.json" not in members:
+                with archive.extractfile(row["Config"]) as config:
+                    found.add("sha256:" + hashlib.file_digest(config, "sha256").hexdigest())
+        require(ids, "Image inventory differs from archive")
+        if "index.json" in members:
+            require(all(entry.isfile() or entry.isdir() for entry in entries), "Unexpected OCI archive member type")
+            validate_oci_images(archive, members, rows, ids, platform)
+        else:
+            require(found == ids, "Image inventory differs from archive")
 
     return digest
 
@@ -83,11 +169,11 @@ def inventory():
     )
 
 
-def image_transfer(kit, ids, expected, *, verify, dry_run):
+def image_transfer(kit, ids, expected, *, verify, dry_run, platform):
     require(all(re.fullmatch(IMAGE, i) for i in ids), "Full image IDs required")
     archive = kit / "images.tar"
     require(re.fullmatch(r"[a-f0-9]{64}", expected), "Invalid expected checksum")
-    validate_archive(archive, ids, expected)
+    validate_archive(archive, ids, expected, platform=platform)
     missing = ids - inventory()
     if missing and not dry_run and not verify:
         command("docker", "image", "load", "--input", archive)
@@ -104,7 +190,7 @@ def paths(root, env):
 
 
 def compose(root, env, *args, override=None):
-    state, model = paths(root, env)
+    state, _ = paths(root, env)
     # The release file is data, never shell input. Prevent exported variables
     # or a developer .env file from overriding its two immutable references.
     lines = (state / "release.env").read_text().splitlines()
@@ -119,7 +205,10 @@ def compose(root, env, *args, override=None):
         and re.fullmatch(r"[a-z0-9./:_-]+@" + IMAGE, values["REDIS_IMAGE"]),
         "Invalid release.env",
     )
-    options = ["-f", model]
+    base = root / ("compose.production.base.yaml" if env == "prd" else "compose.airflow.yaml")
+    options = ["-f", base, "-f", state / "generated/workloads.json"]
+    portable = "--no-path-resolution" in args
+    state_input = "./" + state.relative_to(root).as_posix() if portable else state.resolve()
     if override is not None:
         options.extend(["-f", "-"])
     return command(
@@ -127,6 +216,7 @@ def compose(root, env, *args, override=None):
         "-i",
         "PATH=" + os.environ["PATH"],
         "HOME=" + str(Path.home()),
+        "AIRFLOW_STATE_DIR=" + str(state_input),
         *[
             key + "=" + os.environ[key]
             for key in (
@@ -177,54 +267,47 @@ def describe(root, env, revision):
         receipt["status"] == "PASS" and receipt["manager_commit"] == revision,
         f"{env}: successful receipt matching checkout required",
     )
-    runtime = receipt["runtime_image"]
     policy = json.loads((root / "policies/runtime-images.json").read_text())["images"]
-    require(runtime in policy and re.fullmatch(IMAGE, runtime), "Unreviewed runtime")
     allowed = {"production"} if env == "prd" else {"development", "conformance"}
     require(
         all(p["environment"] in allowed for p in receipt["projects"]),
         "Wrong release environment",
     )
-    if env == "prd":
-        require(
-            policy[runtime].get("production_allowed") is True,
-            "Production runtime blocked",
-        )
-    authority = json.loads((root / "policies/resource-authority.json").read_text())
+    authority = scoped_policy(
+        json.loads((root / "policies/resource-authority.json").read_text()), env
+    )
+    approved, _ = control_runtime(authority, receipt, policy, production=env == "prd")
+    require(receipt["runtime_image"] == approved, "Control runtime receipt drift")
+    runtimes = {approved}
     for project in receipt["projects"]:
-        if project["enabled"]:
-            if project["environment"] != "conformance":
-                require(
-                    receipt.get("deployment_checks", {})
-                    .get(project["id"], {})
-                    .get("status")
-                    == "PASS",
-                    "Missing successful environment checks",
-                )
+        if not project["enabled"]:
+            continue
+        if project["environment"] != "conformance":
             require(
-                checked_runtime(project, authority, policy) == runtime,
-                "Runtime receipt drift",
+                receipt.get("deployment_checks", {}).get(project["id"], {}).get("status")
+                == "PASS",
+                "Missing successful environment checks",
             )
-    if env == "dev" and (root / "compose.airflow.yaml").exists():
-        mounts = state / "generated/workloads.json"
-        sha(mounts)
-        require(
-            json.loads(mounts.read_text()) == overlay(receipt["projects"], authority),
-            "Workload mounts differ from receipt",
-        )
-    elif env == "prd":
-        require(
-            not any(p["enabled"] for p in receipt["projects"]),
-            "PRD workloads require dedicated bindings",
-        )
+        runtimes.add(checked_runtime(project, authority, policy))
+    mounts = state / "generated/workloads.json"
+    mounts_digest = sha(mounts)
     config = json.loads(
         compose(root, env, "config", "--format", "json", "--no-path-resolution")
     )
     services = config["services"]
-    require(AIRFLOW | {"redis"} <= services.keys(), "Incomplete Airflow stack")
+    workers = receipt["worker_images"]
+    live = CONTROL | {"redis"} | (CENTRAL if env == "dev" else set())
     require(
-        all(services[s]["image"] == receipt["image"] for s in AIRFLOW),
-        "Airflow image drift",
+        live <= services.keys()
+        and workers
+        and all(re.fullmatch(r"worker(?:-[a-z0-9][a-z0-9-]*)?", name) for name in workers),
+        "Incomplete Airflow stack",
+    )
+    require(
+        all(services[name]["image"] == receipt["image"] for name in CONTROL)
+        and all(name in services and services[name]["image"] == image for name, image in workers.items())
+        and services.keys() - live - SETUP - {"worker"} <= workers.keys(),
+        "Airflow image or worker drift",
     )
     private = state.resolve()
     require(
@@ -274,7 +357,9 @@ def describe(root, env, revision):
     ).hexdigest()
     return config, {
         "project": config["name"],
-        "runtime": runtime,
+        "runtimes": sorted(runtimes),
+        "workloads_sha256": mounts_digest,
+        "active_services": sorted(live | workers.keys()),
         "network_control": control,
         "compose_sha256": fingerprint,
         "cfg_sha256": sha(state / "generated/airflow.cfg"),
@@ -384,29 +469,30 @@ def pack(kit, models, records, revision, architecture, dry_run, root):
     for env, model in models.items():
         active = containers(model["name"])
         expected = hashes(root, env)
+        running = {name for name, obj in active.items() if obj["State"]["Running"]}
+        record = records[env]
+        require(running == set(record["active_services"]), f"{env}: live service inventory drift")
         services = {}
         for name, value in model["services"].items():
-            obj = active.get(name)
-            require(
-                obj
-                and obj["State"]["Running"]
-                and obj["State"].get("Health", {}).get("Status", "healthy")
-                == "healthy",
-                f"{env}: service unavailable: {name}",
-            )
-            require(
-                obj["Image"] == image_id(value["image"]), f"{env}: image drift: {name}"
-            )
-            require(
-                obj["Config"]["Labels"].get("com.docker.compose.config-hash")
-                == expected[name],
-                f"{env}: Compose drift: {name}",
-            )
-            check_limits(value, obj)
-            services[name] = obj["Image"]
-        record = records[env]
+            expected_image = image_id(value["image"])
+            if name in running:
+                obj = active[name]
+                require(
+                    obj["State"].get("Health", {}).get("Status") == "healthy"
+                    and obj["Image"] == expected_image,
+                    f"{env}: service unavailable or image drift: {name}",
+                )
+                require(
+                    obj["Config"]["Labels"].get("com.docker.compose.config-hash") == expected[name],
+                    f"{env}: Compose drift: {name}",
+                )
+                attached = set(obj["NetworkSettings"]["Networks"])
+                declared = {model["networks"][key]["name"] for key in value.get("networks", {})}
+                require(attached == declared, f"{env}: live network attachment drift: {name}")
+                check_limits(value, obj)
+            services[name] = expected_image
         record["services"] = services
-        ids.update([*services.values(), record["runtime"], record["network_control"]])
+        ids.update([*services.values(), *record["runtimes"], record["network_control"]])
     size = sum(
         int(command("docker", "image", "inspect", "--format", "{{.Size}}", i))
         for i in ids
@@ -420,12 +506,12 @@ def pack(kit, models, records, revision, architecture, dry_run, root):
     kit.mkdir(mode=0o700)
     archive = kit / "images.tar"
     command("docker", "image", "save", "--output", archive, *sorted(ids))
-    digest = validate_archive(archive, ids)
+    digest = validate_archive(archive, ids, platform=architecture)
     manifest = kit / "manifest.json"
     manifest.write_text(
         json.dumps(
             {
-                "format": 1,
+                "format": 2,
                 "manager_commit": revision,
                 "platform": architecture,
                 "environments": records,
@@ -512,7 +598,7 @@ def recover(args, root, models, records, revision, architecture):
         expected = data["files"]["images.tar"]["sha256"]
     else:
         require(
-            data["format"] == 1 and data["platform"] == architecture,
+            data["format"] == 2 and data["platform"] == architecture,
             "Incompatible release format or platform",
         )
         require(
@@ -531,7 +617,7 @@ def recover(args, root, models, records, revision, architecture):
                 records[env] = record
             ids.update(
                 [
-                    record["runtime"],
+                    *record["runtimes"],
                     record["network_control"],
                     *record["services"].values(),
                 ]
@@ -550,7 +636,8 @@ def recover(args, root, models, records, revision, architecture):
         env: inspect_target(model, records[env], args.sha256, checks[env])
         for env, model in models.items()
     }
-    missing = image_transfer(kit, ids, expected, verify=verify, dry_run=args.dry_run)
+    missing = image_transfer(kit, ids, expected, verify=verify,
+                             dry_run=args.dry_run, platform=architecture)
     if args.dry_run:
         return {
             "status": "PLAN",
@@ -606,11 +693,7 @@ def execute(args):
                 state / "release.env",
                 state / "generated/airflow.cfg",
                 state / "secrets",
-                *(
-                    [state / "generated/workloads.json"]
-                    if env == "dev" and (root / "compose.airflow.yaml").exists()
-                    else []
-                ),
+                state / "generated/workloads.json",
             ):
                 if not path.exists():
                     missing.append(str(path.relative_to(root)))
@@ -642,7 +725,7 @@ def execute(args):
     )
     command("docker", "compose", "version")
     with ExitStack() as locks:
-        if not args.images_only and not args.dry_run and args.operation != "verify":
+        if not args.images_only:
             for env in selected(args.environment):
                 state, _ = paths(root, env)
                 lock = state / "deploy.lock"
@@ -683,6 +766,7 @@ def main():
     try:
         print(json.dumps(execute(parser.parse_args()), sort_keys=True))
     except (
+        RuntimeError,
         AttributeError,
         ValueError,
         TypeError,
@@ -697,3 +781,7 @@ def main():
             file=sys.stderr,
         )
         raise SystemExit(1) from None
+
+
+if __name__ == "__main__":
+    main()

@@ -93,6 +93,89 @@ class DeploymentRequestTests(unittest.TestCase):
             self.repo, self.dev, self.manifest, "initial", failures or []
         )["status"]
 
+    def test_explicit_reactivation_targets_one_environment_and_sha(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "policies").mkdir()
+            (root / "policies/project-bindings.json").write_text(
+                json.dumps({"projects": {"sample": self.binding}})
+            )
+            inputs = {
+                "PROJECT_ID": "sample",
+                "TARGET_ENVIRONMENT": "development",
+                "COMMIT_SHA": self.manifest["commit_sha"],
+                "GITHUB_EVENT_NAME": "workflow_dispatch",
+                "REACTIVATE_PROJECT": "true",
+            }
+            with patch.object(requests, "ROOT", root), patch.dict(os.environ, inputs, clear=True):
+                self.assertEqual(
+                    requests.plan(),
+                    [self.dev | {"revision": self.manifest["commit_sha"], "reactivate": True}],
+                )
+                for missing in ("PROJECT_ID", "TARGET_ENVIRONMENT", "COMMIT_SHA"):
+                    with patch.dict(os.environ, {missing: ""}), self.assertRaises(ValueError):
+                        requests.plan()
+                with patch.dict(os.environ, {"GITHUB_EVENT_NAME": "schedule"}), self.assertRaises(ValueError):
+                    requests.plan()
+
+    def test_disabled_project_requires_exact_reactivation_bound_to_disabling_merge(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "contracts/v1").mkdir(parents=True)
+            (root / "contracts/v1/deployment.schema.json").write_bytes(
+                (ROOT / "contracts/v1/deployment.schema.json").read_bytes()
+            )
+            path = root / self.dev["path"]
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps(self.manifest | {"enabled": False}))
+            event = root / "event.json"
+            disabled_merge = "d" * 40
+            env = {
+                "GITHUB_ACTIONS": "true",
+                "GITHUB_REF": "refs/heads/main",
+                "GITHUB_SHA": disabled_merge,
+                "GITHUB_ACTOR": "operator",
+                "GITHUB_RUN_ID": "123",
+                "RESOURCE_SOURCE_REPOSITORY": folder,
+                "GITHUB_EVENT_PATH": str(event),
+                "GITHUB_EVENT_NAME": "workflow_dispatch",
+            }
+            sha = self.manifest["commit_sha"]
+            target = self.dev | {"revision": sha}
+            self.gh.side_effect = lambda method, api: (
+                {"protected": True, "commit": {"sha": disabled_merge}}
+                if api.endswith("branches/main")
+                else {"permission": "admin"}
+            )
+            with (
+                patch.object(requests, "ROOT", root), patch.dict(os.environ, env, clear=True),
+                patch.object(requests, "require_current_main"), patch.object(requests, "source", return_value=sha),
+                patch.object(requests.subprocess, "check_output", return_value=disabled_merge),
+                patch.object(requests, "validate_candidate", return_value=[]) as validate,
+                patch.object(requests, "summary"),
+                patch.object(requests, "reconcile_request", return_value={"status": "REQUESTED"}) as reconcile,
+            ):
+                self.assertEqual(requests.process(target), {"status": "DISABLED"})
+                validate.assert_not_called()
+                with patch.dict(os.environ, {"GITHUB_ACTOR": "unapproved"}), self.assertRaises(ValueError):
+                    requests.process(target | {"reactivate": True})
+                with patch.object(requests, "source", return_value="c" * 40), self.assertRaises(ValueError):
+                    requests.process(target | {"reactivate": True})
+                reconcile.assert_not_called()
+                self.assertEqual(requests.process(target | {"reactivate": True}), {"status": "REQUESTED"})
+                reconcile.assert_called_once_with(
+                    self.repo, target | {"reactivate": True}, self.manifest, disabled_merge, []
+                )
+                reconcile.reset_mock()
+                with patch.dict(os.environ, {"GITHUB_EVENT_NAME": "issue_comment"}):
+                    event.write_text(json.dumps({"issue": self.issue}))
+                    self.assertEqual(requests.process(target), {"status": "DISABLED"})
+                    reconcile.assert_not_called()
+                    _, _, body = requests.request_body(self.manifest, disabled_merge, [])
+                    event.write_text(json.dumps({"issue": self.issue | {"body": body}}))
+                    self.assertEqual(requests.process(target), {"status": "REQUESTED"})
+                    reconcile.assert_called_once_with(self.repo, target, self.manifest, disabled_merge, [])
+
     def test_creation_and_retry(self):
         self.pages.side_effect = [[], [self.issue], []]
         self.gh.return_value = self.issue

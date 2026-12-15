@@ -83,8 +83,15 @@
       "image_audit_matches": 31,
       "audit_date": "2026-12-14",
       "production_allowed": false,
+      "production_security_exception_sha256": "a54a88b6c48f84873da0c59eded8d67c51eeea719a76821ab74f26340bd2fab9",
       "validation": "docs/evidence/CASA-CANDIDATE-READINESS.json",
-      "security_follow_up": "https://github.com/PedroMglo/Airflow-Management/issues/163"
+      "security_follow_up": "https://github.com/PedroMglo/Airflow-Management/issues/163",
+      "production_image_exception_sha256": "719046b0b3fd4dad799d04dabf2a802f0c76008decf47df60b1ddbfd11cf9d34",
+      "production_image_exception_audit": {
+        "report_sha256": "781dafd8ae6dc74713d3c9037eb884dbc37094139892910b61505a62705810ea",
+        "findings_sha256": "03811c8bd79a700532f63bf45133864608e1f7a4309640232bbf63a6ccf6efcf",
+        "matches": 31
+      }
     },
     "sha256:3e52a5bd795e4d1bc6a4dbdbc436af79c6f142a9b4632521417dc028cc611a73": {
       "dependencies_sha256": "1a1096b241d0a566718ce217a2ff3ec714b3615cd785315411f590934e101f0f",
@@ -108,6 +115,20 @@
       "production_allowed": true,
       "validation": "docs/evidence/OFFICIAL-RUNTIMES.json",
       "image_audit": "docs/evidence/OFFICIAL-RUNTIMES.json"
+    },
+    "sha256:88ec77005fb5562787842d846d5651ddecdb8c6b39359f44c7199cd5277ce605": {
+      "dependencies_sha256": "69effe68c374d048fff83e3da3d15f514fb5cbcd8fef9d38d45f51c00035fb1b",
+      "locks": {
+        "/tmp/airflow.lock": "fcc4152933393ab92c4c48ca3b67a8d6a670d78f10579a2aaa158499439a6ffd",
+        "/tmp/dbt.lock": "c57ed39c1db9224e9874e6bc56a6c8d1915faa6f079bc0eef49e8cc5c8270933",
+        "/tmp/dlt.lock": "69effe68c374d048fff83e3da3d15f514fb5cbcd8fef9d38d45f51c00035fb1b"
+      },
+      "audit_findings": [],
+      "image_audit_matches": 0,
+      "audit_date": "2026-12-14",
+      "production_allowed": false,
+      "validation": "docs/evidence/DOCUMENT-HARDENED-RUNTIME-VALIDATION.json",
+      "image_audit": "docs/evidence/DOCUMENT-HARDENED-RUNTIME-VALIDATION.json"
     }
   }
 }

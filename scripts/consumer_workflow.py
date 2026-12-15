@@ -197,7 +197,12 @@ def validate_app_scope(repo, *, bootstrap=False):
         raise ValueError("Update token must be restricted to the registered consumer")
 
 
-def bootstrap(repo, project, description, components, bot, *, dry_run=False):
+OWNER_PREPARATION = b"\n<!-- Airflow-Management: repository prepared by its owner -->\n"
+
+
+def bootstrap(repo, project, description, components, bot, *, dry_run=False, prepared_seed=None):
+    if prepared_seed is not None and not re.fullmatch(r"[a-f0-9]{40}", prepared_seed):
+        raise ValueError("An exact prepared seed SHA is required")
     defaults = {}
     with tempfile.TemporaryDirectory() as temp:
         for environment, (branch, _) in TARGETS.items():
@@ -210,6 +215,8 @@ def bootstrap(repo, project, description, components, bot, *, dry_run=False):
     owner, name = repo.split("/")
     api = "repos/" + repo
     existing = optional(api)
+    if prepared_seed and existing is None:
+        raise ValueError("The prepared private repository is outside this installation")
     account = gh("GET",f"users/{owner}") if not existing else None
     if account is not None and (account.get("login","").lower()!=owner.lower() or account.get("type") not in ("User","Organization")):
         raise ValueError("Unexpected repository owner")
@@ -230,6 +237,7 @@ def bootstrap(repo, project, description, components, bot, *, dry_run=False):
             "Expected private, independent repository with main as default"
         )
     marker = f"Consumer {info['id']} / {project} / {__version__}"
+    owner_marker = f"Consumer {info['id']} / {project} / seed {__version__}"
     readme = Path("README.md")
     if not existing:
         gh(
@@ -243,22 +251,32 @@ def bootstrap(repo, project, description, components, bot, *, dry_run=False):
 
     def owned(branch):
         head = gh("GET", api + "/commits/heads/" + branch)
-        if (
-            not head["commit"]["verification"]["verified"]
-            or (head.get("author") or {}).get("login") != bot
-            or head["commit"]["message"]
-            not in [marker + " / " + branch, marker + " / seed"]
-        ):
-            raise ValueError(
-                "Not a verified bootstrap. Existing repository left intact"
-            )
+        author = (head.get("author") or {}).get("login")
+        message = head["commit"]["message"]
+        app_seed = author == bot and message in [marker + " / " + branch, marker + " / seed"]
+        owner_seed = (
+            branch == "main" and prepared_seed is not None and head["sha"] == prepared_seed
+            and message == owner_marker and author in authority()["administrators"]
+        )
+        if not head["commit"]["verification"]["verified"] or not (app_seed or owner_seed):
+            raise ValueError("Not a verified bootstrap. Existing repository left intact")
         return head
 
     main = owned("main")
-    if main["commit"]["message"] == marker + " / seed":
+    message = main["commit"]["message"]
+    if message == owner_marker:
+        if len(main["parents"]) != 1 or optional(api + "/git/ref/heads/air-dev"):
+            raise ValueError("Prepared repository must contain only the initial seed on main")
+        parent = gh("GET", api + "/commits/" + main["parents"][0]["sha"])
+        if parent["parents"]:
+            raise ValueError("Prepared seed must directly follow the initial README")
+        check_tree(api, parent, {readme: defaults["main"][readme]})
+        check_tree(api, main, {readme: defaults["main"][readme] + OWNER_PREPARATION})
+    elif message == marker + " / seed":
         if main["parents"]:
             raise ValueError("Expected initial seed only")
         check_tree(api, main, {readme: defaults["main"][readme]})
+    if message in (owner_marker, marker + " / seed"):
         commit = commit_tree(api, main, defaults["main"], marker + " / main")
         gh(
             "PATCH",
@@ -298,13 +316,13 @@ def update(target, root, *, dry_run=False, include_harness=False):
     if (
         m["project_id"] != target["id"]
         or m["ownership"]["repository"] != target["repository"]
-        or m["environment"] != target["environment"]
+        or m["environment"] not in (None, target["environment"])
     ):
         raise ValueError("Unexpected consumer identity or environment")
     defaults = render(
         target["id"],
         target["repository"],
-        target["environment"],
+        m["environment"],
         m["components"],
         m.get("description"),
         include_harness=include_harness or harness_installed(root),
@@ -385,7 +403,8 @@ if __name__ == "__main__":
     elif action == "bootstrap":
         env = os.environ
         dry_run=env.get("APPLY")!="true"
-        if not dry_run:validate_app_scope(env["REPOSITORY"],bootstrap=True)
+        prepared_seed=env.get("PREPARED_SEED") or None
+        if not dry_run:validate_app_scope(env["REPOSITORY"],bootstrap=prepared_seed is None)
         print(
             bootstrap(
                 env["REPOSITORY"],
@@ -393,7 +412,7 @@ if __name__ == "__main__":
                 env["DESCRIPTION"],
                 [k for k in ("dlt", "dbt") if env[k.upper()] == "true"],
                 env.get("BOT",""),
-                dry_run=dry_run,
+                dry_run=dry_run, prepared_seed=prepared_seed,
             )
         )
     elif action == "update":

@@ -1,3 +1,4 @@
+import configparser
 import importlib.util
 import json
 import pathlib
@@ -16,11 +17,14 @@ class CatalogueTests(unittest.TestCase):
         data=catalog.load(ROOT/'projects')
         with tempfile.TemporaryDirectory() as temp:
             output=pathlib.Path(temp)/'airflow.cfg';catalog.render(data,output)
-            self.assertIn('GitDagBundle',output.read_text())
-            self.assertIn(data['projects'][0]['commit'],output.read_text())
+            config=configparser.ConfigParser();config.read(output)
+            bundles=json.loads(config['dag_processor']['dag_bundle_config_list'])
+            self.assertEqual({b['name']:b['kwargs']['tracking_ref'] for b in bundles},
+                             {p['id']:p['commit'] for p in data['projects'] if p['enabled']})
+            self.assertTrue(all(b['classpath']=='airflow.providers.git.bundles.git.GitDagBundle' for b in bundles))
 
     def test_eight_fields_only_and_disabled_bundle_omitted(self):
-        value=json.loads((ROOT/'projects/casa-inteligente.json').read_text())
+        value=json.loads((ROOT/'projects/dev/casa-inteligente.json').read_text())
         self.assertEqual(len(value),8)
         for field,invalid in [('commit_sha','airflow'),('bundle_path','airflow/dags'),('repository','https://user:token@github.com/x/y'),('enabled','yes')]:
             with tempfile.TemporaryDirectory() as temp:
