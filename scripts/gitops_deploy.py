@@ -19,7 +19,7 @@ from airflow_api import active_runs, client, list_dags
 from approval_registry import approved_decision
 from deployment_snapshot import capture, live_services
 from deployments import load_manifests, project_binding
-from generate_release import generate, write_artifacts
+from generate_release import ExecutionProfileNotProvisioned, generate, write_artifacts
 from platform_environment import compose_project, environment, state_root
 from project_maintenance import maintenance_path
 from provision_connections import atomic_json
@@ -104,6 +104,8 @@ def prepare(output, *, receipt=None):
                          'proofs':{'manifest':'deployment.schema.json','approval':'protected PR'}}
             snapshots[pid]=prepare_source(p)
             sources[pid]=str(snapshots[pid].parent/'repository.git')
+            if request:
+                request['proofs']['origin'] = 'registration + Git'
             stage='PRE-03'
             p=generate({pid:sources[pid]},output/'candidates'/pid,manifests=[manifest])['projects'][0]
             os.environ['RESOURCE_SOURCE_REPOSITORY']=sources[pid]
@@ -157,7 +159,7 @@ def prepare(output, *, receipt=None):
             raise  # A newer administrative decision is not a rejected consumer.
         except (ValueError,OSError,KeyError,TypeError,subprocess.SubprocessError) as error:
             deferred[pid]={'status':'NOT_VERIFIED','check':stage,'resources':pending,'issue':number}
-            if isinstance(error,SourcePreparationError):
+            if isinstance(error,(SourcePreparationError,ExecutionProfileNotProvisioned)):
                 deferred[pid]['reason']=str(error)
         # Reuse the already observed code version; never install the rejected/pending one.
         if request:

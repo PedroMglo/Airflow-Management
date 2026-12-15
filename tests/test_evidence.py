@@ -295,6 +295,26 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(publish.call_args.args[2]['checks'][0]['status'],'FAIL')
         self.assertEqual(publish.call_args.kwargs['rollout']['check'],'PRE-01')
 
+        generate = deploy.generate.side_effect
+
+        def missing_profile(*args, manifests):
+            if manifests[0] == wave:
+                raise deploy.ExecutionProfileNotProvisioned('EXECUTION_PROFILE_NOT_PROVISIONED')
+            return generate(*args, manifests=manifests)
+
+        with (patch.object(requests,'verify_promotion',side_effect=[10,11]),
+              patch.object(deploy,'generate',side_effect=missing_profile),
+              patch.object(requests,'publish_report') as publish,
+              patch('promotion_checks.dev_proofs',side_effect=dev_proofs),
+              patch.dict(deploy.os.environ,{'GITHUB_ACTIONS':'true'})):
+            failed_plan = deploy.prepare(output, receipt={'status':'PASS','projects':[bind(old)]})
+        self.assertEqual(failed_plan['index']['projects'],[bind(old),bind(storm)])
+        self.assertEqual(failed_plan['deferred_projects']['wave']['reason'],'EXECUTION_PROFILE_NOT_PROVISIONED')
+        checks = {row['id']: row['status'] for row in publish.call_args.args[2]['checks']}
+        self.assertEqual(checks['PRE-01'],'PASS')
+        self.assertEqual(checks['PRE-03'],'FAIL')
+        self.assertEqual(checks['POST-01'],'PENDING')
+
         # A successful planning readback cannot stand in for the final PRE gate.
         read_dev.side_effect = ValueError("DEV evidence changed")
         (output / "validation.json").write_text("{}")
