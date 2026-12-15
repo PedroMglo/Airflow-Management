@@ -70,6 +70,19 @@ workflows externos que usem o runner administrativo. O consumidor mantém-se pri
 O runner administrativo tem autoridade Docker do operador e executa apenas
 código revisto do gestor em main; PRs validam em runners GitHub-hosted.
 
+## Integrar um novo consumidor
+
+1. No repositório consumidor, aplicar o template `airflow/`, declarar os recursos
+   necessários e publicar o primeiro candidato na branch `air-dev`.
+2. No Airflow-Management, pedir ao operador o registo do projeto e a configuração
+   do acesso de leitura. O runner local e o Airflow usam uma deploy key SSH
+   dedicada por consumidor e ambiente para obter o código aprovado. O operador
+   regista apenas a chave pública no repositório consumidor e guarda a privada
+   no estado local. É um passo de integração, reutilizado nas releases seguintes.
+3. O workflow `Request Deployment` abre o PR de deployment. O merge protegido
+   autoriza a versão e a reconciliação confirma o resultado no ambiente. Consultar
+   [o guia de onboarding, incluindo onde instalar a chave e como verificar o acesso](INTEGRATION.md).
+
 ## Primeira instalação e operação
 
 Ver [OPERATIONS.md](OPERATIONS.md), [INTEGRATION.md](INTEGRATION.md) e
