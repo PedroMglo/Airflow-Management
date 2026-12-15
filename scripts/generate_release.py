@@ -22,13 +22,20 @@ from validation.governance import discover_security, fingerprint, load
 ROOT=Path(__file__).resolve().parents[1]
 
 
+class ExecutionProfileNotProvisioned(ValueError):
+    """The environment has no usable execution profile assignment."""
+
+
 def generate(sources,output,*,manifests=None,index_only=False):
     projects=[]
     for manifest in load_manifests() if manifests is None else manifests:
         validate_manifest(manifest)
         p=project_binding(manifest)
         policy=authority()
-        assigned=policy['execution_profiles'][policy['project_profiles'][p['id']]]
+        profile_id = policy['project_profiles'].get(p['id'])
+        assigned = policy['execution_profiles'].get(profile_id)
+        if assigned is None:
+            raise ExecutionProfileNotProvisioned('EXECUTION_PROFILE_NOT_PROVISIONED')
         p['execution_queue']=assigned['queue']
         if not p['enabled']:
             projects.append(p);continue

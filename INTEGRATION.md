@@ -76,8 +76,11 @@ As releases reutilizam as chaves até rotação ou revogação.
 
 Se o relatório de deployment indicar `SOURCE_IDENTITY_NOT_PROVISIONED` no PRE-01,
 verificar os dois ficheiros locais do ambiente, a chave e o `known_hosts`. A
-reconciliação seguinte pode retomar após a correção. A confirmação de onboarding é
-o SHA efetivo com os gates PRE/POST concluídos e o resultado registado no Operations.
+reconciliação seguinte pode retomar após a correção. Se PRE-03 indicar
+`EXECUTION_PROFILE_NOT_PROVISIONED`, o operador tem de registar o perfil de
+execução do projeto nesse ambiente em `policies/resource-authority.json` por PR.
+O perfil determina o isolamento, a fila e os limites do worker. Confirmar o
+onboarding pelo SHA efetivo, pelos gates PRE/POST e pelo resultado no Operations.
 
 O consumidor declara as necessidades PostgreSQL no Airflow-Management. A
 [interface com o PostgresSQL-Manager](docs/POSTGRES-MANAGER-INTERFACE.md) descreve
