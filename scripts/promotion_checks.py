@@ -13,6 +13,8 @@ from airflow_api import client
 from platform_environment import compose_project, state_root
 from resource_requests import ROOT, authority
 
+from validation.evidence import requirements
+
 ARTIFACTS = r'''
 import json,sys
 from pathlib import Path
@@ -55,6 +57,23 @@ def docker(*args):
 def validation_tree(revision):
     return subprocess.check_output(['git','-C',str(ROOT),'ls-tree','-r',revision,'--',
         'validation','contracts','infrastructure/airflow','runtime'],text=True)
+
+
+def observe_dev_proofs(project, runtime):
+    try:
+        return dev_proofs(project, runtime)
+    except (ValueError, OSError, KeyError, TypeError, StopIteration, subprocess.SubprocessError):
+        return {}
+
+
+def missing_dev_checks(components, proofs):
+    """Find PRE requirements unique to promotion, using the active catalogue."""
+    development = requirements('development', components)
+    production = requirements('production', components)
+    return [
+        check for check, required in production.items()
+        if check.startswith('PRE') and (set(required) - set(development[check])) - proofs.keys()
+    ]
 
 
 def dev_proofs(project,runtime):

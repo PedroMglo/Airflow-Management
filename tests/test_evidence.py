@@ -138,6 +138,94 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(result["image"], "id")
         self.assertFalse(result["deployment_checks"]["wave"]["pre_ready"])
 
+    def test_prepare_defers_only_the_candidate_without_dev_evidence(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        output = root / "release"
+        output.mkdir()
+        (root / "policies").mkdir()
+        (root / "policies/legacy-approvals.json").write_text('{"approvals":{}}')
+        runtime = self.inputs["runtime"]
+        (root / "policies/runtime-images.json").write_text(json.dumps({
+            "images": {runtime: {"locks": {"/tmp/airflow.lock": "core"}}},
+        }))
+
+        wave = self.manifest | {
+            "environment": "production", "branch": "main", "enabled": True,
+            "contract_version": 1, "repository": "owner/wave", "bundle_path": "airflow",
+        }
+        storm = wave | {"project_id": "storm", "repository": "owner/storm"}
+        old = wave | {"commit_sha": "d" * 40}
+
+        def bind(manifest):
+            return {
+                "id": manifest["project_id"],
+                "environment": manifest["environment"],
+                "branch": manifest["branch"],
+                "commit": manifest["commit_sha"],
+                "enabled": manifest["enabled"],
+                "repository_slug": manifest["repository"],
+                "subdir": manifest["bundle_path"],
+                "resource_envelopes": [],
+                "components": ["airflow", "dlt", "dbt"] if manifest["project_id"] == "wave" else ["airflow"],
+            }
+
+        config = {
+            "project_profiles": {"wave": "wave", "storm": "storm"},
+            "execution_profiles": {"wave": {"service": "worker-wave"}, "storm": {"service": "worker-storm"}},
+        }
+
+        def dev_proofs(project, _runtime):
+            if project["id"] == "wave":
+                raise ValueError("DEV rollout must finish first")
+            return {"integration": "DEV API", "regression": "DEV API", "quality": "DEV artifacts"}
+
+        self.enterContext(patch.dict(deploy.os.environ, {"GITHUB_ACTIONS": "false"}))
+        for name, result in {
+            "authority": config,
+            "load_manifests": [wave, storm],
+            "prepare_source": root / "source",
+            "check_repository": None,
+            "source": "airflow\0",
+            "check_project": [],
+            "checked_runtime": runtime,
+            "control_runtime": (runtime, "core"),
+            "inputs_digest": "plan",
+            "command": self.inputs["revision"],
+            "deployment_run": self.inputs["run"],
+        }.items():
+            self.enterContext(patch.object(deploy, name, return_value=result))
+        self.enterContext(patch.object(deploy, "ROOT", root))
+        self.enterContext(patch.object(deploy, "project_binding", side_effect=bind))
+        self.enterContext(patch.object(
+            deploy, "generate", side_effect=lambda *a, manifests: {"projects": [bind(manifests[0])]}
+        ))
+        self.enterContext(patch.object(
+            deploy, "write_artifacts", side_effect=lambda projects, *a: {"projects": projects}
+        ))
+        self.enterContext(patch.object(requests, "verify_promotion", side_effect=[10, 11]))
+        summary = self.enterContext(patch.object(requests, "summary"))
+        read_dev = self.enterContext(patch("promotion_checks.dev_proofs", side_effect=dev_proofs))
+
+        plan = deploy.prepare(output, receipt={"status": "PASS", "projects": [bind(old)]})
+        self.assertEqual(plan["index"]["projects"], [bind(old), bind(storm)])
+        self.assertEqual(set(plan["requests"]), {"storm"})
+        self.assertNotIn("integration", plan["requests"]["storm"]["proofs"])
+        self.assertEqual(plan["deferred_projects"]["wave"]["status"], "NOT_VERIFIED")
+        self.assertEqual(plan["deferred_projects"]["wave"]["promotion_checks"], ["PRE-08", "PRE-09", "PRE-10"])
+        matrix = summary.call_args.args[0]
+        self.assertEqual(matrix["status"], "BLOCKED")
+        missing = [row["status"] for row in matrix["checks"] if row["id"] in {"PRE-08", "PRE-09", "PRE-10"}]
+        self.assertEqual(missing, ["NOT_VERIFIED"] * 3)
+
+        # A successful planning readback cannot stand in for the final PRE gate.
+        read_dev.side_effect = ValueError("DEV evidence changed")
+        (output / "validation.json").write_text("{}")
+        with self.assertRaisesRegex(RuntimeError, "Incomplete mandatory"):
+            deploy.rollout_checks(plan, [], self.inputs["revision"], output)
+        self.assertEqual(read_dev.call_count, 3)
+        final = json.loads((output / "validation.json").read_text())["deployment_checks"]["storm"]
+        self.assertFalse(final["pre_ready"])
+
     def test_isolated_unit_command_no_empty_success(self):
         import subprocess
 
