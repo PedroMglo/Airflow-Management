@@ -12,7 +12,7 @@ usa os contratos e recibos do PostgresSQL-Manager na revisão integrada
 
 ```mermaid
 flowchart LR
-  C[Consumidor declara a necessidade no Airflow Manager] --> S[Airflow encaminha pedido físico idempotente]
+  C[Consumidor declara a necessidade no mesmo repositório] --> S[Manifesto Airflow fixa ambiente e SHA]
   S --> P[PostgresSQL-Manager cria o pedido canónico]
   P --> Q[Decisão protegida e leitura do estado físico]
   Q --> R[Recibo Ed25519 e binding privado]
@@ -29,18 +29,15 @@ PostgreSQL cria o issue canónico, gere a aprovação e aplica a decisão no seu
 repositório. O Airflow mostra o vínculo e o estado da dependência no pedido
 original. O mesmo pedido conserva a identidade e o vínculo nas reexecuções.
 
-1. O Airflow traduz a necessidade declarada mediante o binding privado e publica
-   apenas o contrato de proposta em `requests/<project>/<id>.json`, na branch
-   de origem registada pelo PostgreSQL Manager. A identidade idempotente liga
-   projeto PostgreSQL, instância, ambiente, operação e hash canónico do contrato.
-   Uma repetição reutiliza a proposta existente e a relação nativa com o issue
-   PostgreSQL quando este já existe. Uma alteração de conteúdo passa pela
-   governação PostgreSQL. O token de encaminhamento é dedicado ao repositório
-   e ao fluxo de propostas, com as refs de decisão e a main protegidas. O
-   binding, os perfis e o allowlist validam o âmbito antes de publicar. Pedidos
-   sem binding ou sem operação declarativa suportada ficam bloqueados para
-   intervenção. O Airflow conserva a sua autorização independente e continua a
-   verificar o uso no worker. O valor da credencial nunca transita neste canal.
+1. A proposta de descoberta em [PostgresSQL-Manager #21](https://github.com/PedroMglo/PostgresSQL-Manager/pull/21)
+   usa o manifesto Airflow da main protegida e assinada como vínculo de
+   ambiente e revisão. O consumidor declara a necessidade física em
+   `requests/<projeto-postgresql>/<id>.json` no seu repositório normal. O
+   PostgreSQL Manager lê o contrato na revisão selecionada, confere a
+   ancestralidade e cria ou reutiliza o pedido pelo hash canónico. O seu
+   registo administrativo fixa projeto, ambiente, instância e repositórios.
+   A descoberta periódica usa leitura e as decisões continuam no fluxo
+   protegido do PostgreSQL Manager. Segredos ficam no armazenamento privado.
 2. A integração lê o binding e o recibo assinado com identidade de leitura
    limitada ao âmbito. Reutiliza o `verify` upstream com a chave pública fixada,
    a revisão emissora autorizada, o binding confiável e o ambiente explícito.
@@ -65,3 +62,14 @@ passou. A matriz de adoção real, emissão para todos os bindings e exclusivida
 do executor dependem do catálogo privado, do runner e da janela autorizada
 no #263. Esta interface conserva a autoridade operacional Airflow até essa
 transição e requer uma decisão separada para a ativação do novo caminho.
+
+## Identidade dos metadados Airflow
+
+O bootstrap aceita `--postgres-identity-dir` com a identidade já entregue ao
+Airflow pela autoridade PostgreSQL. O diretório privado contém `identity.json`
+com `environment`, `database` e `role`, além de `database-password`, `ca.crt`,
+`client.crt` e `client.key`. O bootstrap confere a correspondência com o
+ambiente e valida a cadeia TLS, o nome da role e o par certificado/chave antes
+de preparar o backend Airflow. O provisionamento e a rotação do PostgreSQL
+continuam na autoridade que emite a identidade. A substituição da identidade
+existente segue a janela de migração do #263.
