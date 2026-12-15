@@ -1,7 +1,9 @@
 name: Validate management release
 on:
   push:
-    branches-ignore: ["resource-authorization/**", "deployment/**"]
+    # A branch with a proposal is validated by pull_request. Only the protected
+    # main revision needs a second validation to authorize reconciliation.
+    branches: [main]
   pull_request:
   workflow_dispatch:
     inputs:

@@ -202,11 +202,19 @@ A conclusão por run distingue disparos, skips e falhas. A comparação por job
 usa os endpoints de jobs e passos para contar validações iniciadas, incluindo
 runs que acabam cancelados, e as provas reutilizadas no summary. A alteração
 retira o trigger de comentário do organizador. Na janela anterior, esse evento
-originou nove runs do organizador. Os eventos nativos de issues, PR e CI, os
-`dispatches` explícitos e a agenda continuam a manter a projeção. Use a mesma
-janela completa depois do merge com `Platform Maintenance` e o coletor Actions
-existente. A janela após integração permanece NOT_VERIFIED até existir essa
-observação.
+originou nove runs do organizador. Na janela posterior de 15-12-2026,
+12:39–13:39 UTC, o número total de runs do organizador caiu de 35 para 12 e os
+disparos por comentário de 9 para 0. No conjunto dos workflows, houve 70 e 46
+runs, respetivamente. A carga variou entre janelas. Os eventos nativos de issues,
+PR e CI, os `dispatches` explícitos e a agenda mantêm a projeção. As janelas
+podem ser repetidas com o coletor `Platform Maintenance`.
+
+A validação de engenharia corre ao abrir ou atualizar o PR. O evento `push`
+fica reservado à `main`, cuja validação autoriza a reconciliação do commit
+integrado. No #325, o `push` da branch e o evento `pull_request` iniciaram o
+mesmo workflow para o mesmo HEAD. O cancelamento da primeira execução bloqueou
+o merge apesar do check de PR aprovado. Os PRs gerados conservam a recuperação
+via `workflow_dispatch` se o evento nativo faltar, com verificação do HEAD exato.
 
 ## Rollout pendente
 
