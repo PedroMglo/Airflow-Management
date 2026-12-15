@@ -4,6 +4,7 @@ import hashlib
 import html
 import json
 import os
+import re
 import shutil
 import subprocess
 from datetime import UTC, datetime, timedelta
@@ -200,16 +201,21 @@ def backup_check(state):
         return "NOT_VERIFIED"
     latest = captures[-1]
     receipt = latest / "receipt.json"
-    archive = latest / (latest.name + ".tar.gpg")
-    if (
-        latest.is_symlink()
-        or receipt.is_symlink()
-        or archive.is_symlink()
-        or not archive.is_file()
-    ):
+    if latest.is_symlink() or receipt.is_symlink() or not receipt.is_file():
         return "BLOCKED"
     record = json.loads(receipt.read_text())
     if record.get("status") != "LOCAL_CAPTURE_PASS":
+        return "BLOCKED"
+    # Historical receipts can name a different capture timestamp. Use only the
+    # basename from the receipt, so verification stays inside the selected backup.
+    recorded_archive = record.get("archive", latest.name + ".tar.gpg")
+    if not isinstance(recorded_archive, str):
+        return "BLOCKED"
+    archive_name = Path(recorded_archive).name
+    if not re.fullmatch(r"platform-[0-9]{8}T[0-9]{6}Z\.tar\.gpg", archive_name):
+        return "BLOCKED"
+    archive = latest / archive_name
+    if archive.is_symlink() or not archive.is_file():
         return "BLOCKED"
     with archive.open("rb") as stream:
         actual = hashlib.file_digest(stream, "sha256").hexdigest()
