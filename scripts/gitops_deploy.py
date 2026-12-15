@@ -77,6 +77,7 @@ def previous_manifest(project):
 def prepare(output, *, receipt=None):
     """Validate desired projects independently; retain an approved effective version on pending."""
     from deployment_requests import verify_promotion
+    from promotion_checks import missing_dev_checks, observe_dev_proofs
     output=Path(output);sources={};snapshots={};requests={};effective=[];deferred={};images={}
     if receipt is None:
         current=state_root(root=ROOT)/'deployments/current.json'
@@ -91,6 +92,7 @@ def prepare(output, *, receipt=None):
         raise ValueError('Disable a permanent manifest and drain before removing its registration')
     for manifest in manifests:
         pid=manifest['project_id'];p=project_binding(manifest);number=None;pending=[];request=None;runtime=None
+        promotion_missing = []
         if not p['enabled']:
             effective.append(p);continue
         stage='PRE-01'
@@ -132,7 +134,18 @@ def prepare(output, *, receipt=None):
             if pending:
                 state='PENDING_CREDENTIALS' if all(v.startswith('credentials:') for v in pending) else 'PENDING_APPROVAL'
                 deferred[pid]={'status':state,'check':stage,'resources':pending,'issue':number}
-            else:
+            elif request and p['environment'] == 'production':
+                # Defer this candidate before worker staging. The PRE gate
+                # will observe DEV again for the projects selected for rollout.
+                observations = observe_dev_proofs(p, runtime)
+                promotion_missing = missing_dev_checks(components, observations)
+                if promotion_missing:
+                    request['proofs'].update(observations)
+                    deferred[pid] = {
+                        'status': 'NOT_VERIFIED', 'check': promotion_missing[0],
+                        'promotion_checks': promotion_missing, 'resources': [], 'issue': number,
+                    }
+            if pid not in deferred:
                 effective.append(p);images[pid]=runtime
                 if request:requests[pid]=request
                 continue
@@ -146,7 +159,7 @@ def prepare(output, *, receipt=None):
             matrix=evidence.report(manifest,request['components'],request['proofs'],
                 revision=command('git','-C',str(ROOT),'rev-parse','HEAD'),run=deployment_run(),
                 runtime=runtime,fingerprint=manifest,
-                failures=() if pending else {stage},pending={'PRE-11','PRE-12'} if pending else ())
+                failures=() if pending or promotion_missing else {stage},pending={'PRE-11','PRE-12'} if pending else ())
             summary(matrix)
             if os.environ.get('GITHUB_ACTIONS')=='true':publish_report(authority()['repository'],number,matrix)
         old=previous.get(pid)
@@ -575,9 +588,8 @@ def rollout_checks(plan, validation, revision, output, *, observed=None, api=Non
         if project['environment']=='production':
             recorded=plan.setdefault('promotion_observations',{})
             if name not in recorded:
-                from promotion_checks import dev_proofs
-                try:recorded[name]=dev_proofs(project,project_runtime(plan,project))
-                except (ValueError,OSError,KeyError,TypeError,StopIteration,subprocess.SubprocessError):recorded[name]={}
+                from promotion_checks import observe_dev_proofs
+                recorded[name] = observe_dev_proofs(project, project_runtime(plan, project))
             proofs.update(recorded[name])
         failed = set()
         if not image:
@@ -810,7 +822,9 @@ def apply(output, *, recover_rolled_back=None):
                verify_rolled_back_release(output, initial, recover_rolled_back, revision, api))
     plan=prepare(output, receipt=receipt)
     if plan.get('deferred_projects') and not any(p['enabled'] for p in plan['index']['projects']):
-        return {'status':'PENDING_APPROVAL','projects':plan['deferred_projects'],'services_changed':False}
+        deferred = plan['deferred_projects']
+        status = 'DEFERRED_VALIDATION' if any(p.get('promotion_checks') for p in deferred.values()) else 'PENDING_APPROVAL'
+        return {'status': status, 'projects': deferred, 'services_changed': False}
     if plan['pending']:
         for request in plan.get('requests',{}).values():
             from deployment_requests import summary
