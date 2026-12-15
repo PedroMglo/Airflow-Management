@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 sys.path[:0]=[str(Path(__file__).resolve().parents[1]/'scripts')]
-from dbt_profiles import profile
+from dbt_profiles import DbtPostgresMetadataNotProvisioned, profile
 
 
 class DbtProfilesTests(unittest.TestCase):
@@ -29,7 +29,8 @@ class DbtProfilesTests(unittest.TestCase):
             with self.subTest(change=change),self.assertRaises(ValueError):
                 profile(self.project|change,'profile: native_alpha',self.policy)
         policy=copy.deepcopy(self.policy);policy['credential_refs']['alpha_sql']['project_id']='beta'
-        with self.assertRaises(ValueError):profile(self.project,'profile: native_alpha',policy)
+        with self.assertRaises(DbtPostgresMetadataNotProvisioned):
+            profile(self.project, 'profile: native_alpha', policy)
         with self.assertRaises(ValueError):profile(self.project,'profile: "{{ env_var(\'PROFILE\') }}"',self.policy)
 
 

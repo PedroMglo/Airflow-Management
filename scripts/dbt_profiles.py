@@ -16,6 +16,10 @@ from validation.connections import public_connection
 from validation.governance import load
 
 
+class DbtPostgresMetadataNotProvisioned(ValueError):
+    code = 'DBT_POSTGRES_METADATA_NOT_PROVISIONED'
+
+
 def profile(project,project_yml,policy):
     value=load(project_yml)
     name=value.get('profile') if isinstance(value,dict) else None
@@ -28,8 +32,10 @@ def profile(project,project_yml,policy):
     contracts=[v['request'] for v in project['resource_envelopes'] if v['kind']=='connection' and v['id']==conn_id]
     if len(contracts)!=1:raise ValueError('dbt Connection must be declared once by this project')
     connection=public_connection(contracts[0],policy)
-    if connection['conn_type']!='postgres' or any(connection[k] is None for k in ('host','port','schema','login')):
-        raise ValueError('Incomplete approved PostgreSQL metadata for dbt')
+    if connection['conn_type'] != 'postgres':
+        raise ValueError('dbt requires a PostgreSQL Connection')
+    if any(connection[k] is None for k in ('host','port','schema','login')):
+        raise DbtPostgresMetadataNotProvisioned('Incomplete approved PostgreSQL metadata for dbt')
     extra=connection.get('extra') or {}
     if extra.get('sslmode')!='verify-full':raise ValueError('dbt requires authenticated TLS')
     password_env=project.get('dbt_password_env','DBT_ENV_SECRET_PASSWORD')

@@ -269,6 +269,21 @@ projeto. O gate recusa ausência de artefactos, de runtime histórico comprováv
 ou de evidência nativa; um documento enviado pelo consumidor não preenche gates.
 Aprovações e controlos PRD continuam independentes e são reconciliados de novo.
 
+Para DAGs com produtores separados, o binding administrativo do projeto em
+`policies/project-bindings.json` pode declarar `promotion_artifact_tasks`. Este
+mapa associa cada DAG efetivo a `tasks`, com os IDs das tarefas produtoras de
+`dbt` ou `dlt`, e a `run_key`, com `uuid` para a forma canónica com hífen ou
+`hex` para a forma hexadecimal sem hífen.
+O mapa tem de cobrir todos os DAGs efetivos e todos os componentes aplicáveis,
+e coincidir entre o recibo DEV e o candidato PRD. O gate usa a tarefa
+bem-sucedida e a tentativa da API para ler o diretório
+`UUIDv5(NAMESPACE_URL, dag_id + run_id)/task_id/try_number/{dbt,dlt}`
+no volume do projeto, no formato declarado pelo binding. Um produtor dlt pode
+declarar `state_subdir`, um único subdiretório no diretório de estado DEV do
+projeto. O gate lê o checkpoint da pipeline indicada pelo `LoadInfo`.
+Uma tarefa em falta, mapeada ou sem artefactos da tentativa observada bloqueia
+a qualificação. A ligação não altera os oito campos do manifesto.
+
 Rollouts apenas de código reconciliam o projeto alterado; os restantes mantêm
 os grants vigentes e a sua identidade efetiva é confirmada sem repetir testes
 de Connections ou provisionamento. Uma mudança do control plane continua a
