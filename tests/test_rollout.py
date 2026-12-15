@@ -362,7 +362,7 @@ class RolloutTests(unittest.TestCase):
                 self.assertEqual(json.loads(current.read_text()), transition)
 
     def test_failed_rollout_vs_post_commit_failure(self):
-        for failure in ("worker", "resume", "notification"):
+        for failure in ("worker", "checks", "resume", "notification"):
             with (
                 self.subTest(failure=failure),
                 tempfile.TemporaryDirectory() as temp,
@@ -453,6 +453,15 @@ class RolloutTests(unittest.TestCase):
                         None,
                         None,
                     ]
+                elif failure == "checks":
+                    mocks["rollout_scope"].return_value["worker_services"].append(
+                        "worker-candidate"
+                    )
+                    stack.enter_context(
+                        patch.object(
+                            deploy, "rollout_checks", side_effect=RuntimeError("checks")
+                        )
+                    )
                 elif failure == "resume":
                     stack.enter_context(
                         patch.object(
@@ -463,7 +472,8 @@ class RolloutTests(unittest.TestCase):
                     mocks["gh"].side_effect = RuntimeError("notification")
                 with self.assertRaisesRegex(RuntimeError, failure):
                     deploy.apply(output)
-                if failure == "worker":
+                rolled_back = failure in ("worker", "checks")
+                if rolled_back:
                     self.assertEqual(
                         json.loads(current.read_text())["status"], "ROLLED_BACK_PAUSED"
                     )
@@ -473,17 +483,28 @@ class RolloutTests(unittest.TestCase):
                         ],
                         "PASS",
                     )
+                if failure == "checks":
+                    mocks["stage_resources"].assert_called_once()
+                    stop_calls = [
+                        call.args
+                        for call in mocks["compose"].call_args_list
+                        if call.args[1] == "stop"
+                    ]
+                    self.assertEqual(
+                        stop_calls,
+                        [(output / "release.env", "stop", "worker-candidate")],
+                    )
                 if failure == "resume":
                     self.assertEqual(
                         json.loads(current.read_text())["status"], "RESUMING"
                     )
-                version = "old" if failure == "worker" else "new"
+                version = "old" if rolled_back else "new"
                 self.assertEqual(
                     json.loads(current.read_text())["fingerprint"], version
                 )
                 self.assertEqual((local / "generated/airflow.cfg").read_text(), version)
                 self.assertEqual(
-                    (output / "failure.json").exists(), failure == "worker"
+                    (output / "failure.json").exists(), rolled_back
                 )
 
     def test_retry_publication_checks_identity_without_redeploying(self):

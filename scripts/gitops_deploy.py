@@ -853,6 +853,7 @@ def apply(output, *, recover_rolled_back=None):
                         'previous_snapshot':str(snapshot),'paused_intent':resume_intent}
     atomic_json(current,transition)
     env=output/'release.env'
+    staging_started=False
     try:
         for dag_id,paused in intended.items():
             if not paused:
@@ -867,6 +868,7 @@ def apply(output, *, recover_rolled_back=None):
         if '@sha256:' not in redis:raise ValueError('Pinned Redis digest required')
         env=output/'release.env';env.write_text('AIRFLOW_RUNTIME_IMAGE='+image+'\nREDIS_IMAGE='+redis+'\n')
         compose(env,'config','--quiet')
+        staging_started=True
         stage_resources(plan,output,env,scope,revision)
         rollout_checks(plan,validation,revision,output,api=api,image=image)
         if scope.get('retire_worker_services'):
@@ -971,6 +973,10 @@ def apply(output, *, recover_rolled_back=None):
         restore_admission(output/'previous')
         restore_generated_configuration(output/'previous')
         old_services=json.loads(snapshot.read_text())['services']
+        new_workers=sorted(set(scope['worker_services'])-old_services.keys())
+        if staging_started and new_workers:
+            # The prior model cannot stop workers that only exist in the candidate.
+            compose(env,'stop',*new_workers)
         rollback_services=[name for name in ['api','scheduler','dag-processor','triggerer',*scope['worker_services'],*scope.get('retire_worker_services',[]) ] if name in old_services]
         rollback_env=env if env.exists() else state_root(root=ROOT)/'release.env'
         compose(rollback_env,'up','-d','--no-deps','--wait','--wait-timeout','180',*rollback_services,model=snapshot)
