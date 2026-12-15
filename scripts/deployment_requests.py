@@ -31,6 +31,8 @@ BOT = "github-actions[bot]"
 TARGETS = {"development": ("air-dev", "dev"), "production": ("main", "prd")}
 MARKER = "<!-- platform-deployment "
 SUPERSEDED_LABEL = "request-lifecycle:superseded"
+ROLLOUT_STATUS = {"PENDING_APPROVAL": "Awaiting approval", "PENDING_CREDENTIALS": "Awaiting credentials",
+                  "NOT_VERIFIED": "Blocked"}
 
 
 def merge_only_request(manifest, previous, digest):
@@ -220,7 +222,12 @@ def request_body(manifest, previous, failures, *, merge_only=False):
     return marker, digest, body
 
 
-def decode_deployment_request(issue, *, allow_merge_only=False):
+def reported_failures(body):
+    match = re.search(r"· \*\*FAIL \(([A-Z0-9,-]+(?: [A-Z0-9,-]+)*)\)\*\*", body)
+    return match[1].split(", ") if match else []
+
+
+def decode_deployment_request(issue, *, allow_merge_only=False, allow_failed=False):
     """Read exact bot requests; legacy-only unless explicitly opted in.
 
     Parsing a proposal is not permission to promote it. The PR admission and
@@ -237,9 +244,10 @@ def decode_deployment_request(issue, *, allow_merge_only=False):
     if len(parts) != 2 or "\n```" not in parts[1] or "pull_request" in issue:
         raise ValueError("Invalid deployment request body")
     manifest = validate_manifest(json.loads(parts[1].split("\n```", 1)[0]))
+    failures = reported_failures(body) if allow_failed else []
     for merge_only in (False, True) if allow_merge_only else (False,):
         marker, digest, expected = request_body(
-            manifest, previous[1], [], merge_only=merge_only
+            manifest, previous[1], failures, merge_only=merge_only
         )
         if (manifest["project_id"], manifest["environment"], digest) == match.groups() and body == expected:
             return manifest, previous[1], marker, digest
@@ -264,7 +272,7 @@ def mark_superseded(repo, issue, successor, reason):
     return True
 
 
-def retire_unapproved_deployments(repo, target, manifest, current_issue):
+def retire_unapproved_deployments(repo, target, manifest, current_issue=None):
     """Retire only older never-approved requests on normal forward discovery."""
     if target.get("revision") or os.environ.get("GITHUB_EVENT_NAME") == "issue_comment":
         return []
@@ -280,7 +288,7 @@ def retire_unapproved_deployments(repo, target, manifest, current_issue):
         if "pull_request" in issue or issue["number"] == current_issue:
             continue
         try:
-            old, previous, marker, digest = decode_deployment_request(issue, allow_merge_only=True)
+            old, previous, marker, digest = decode_deployment_request(issue, allow_merge_only=True, allow_failed=True)
         except (ValueError, KeyError, IndexError, TypeError):
             continue
         if any(old[k] != manifest[k] for k in ("project_id", "environment", "repository", "branch")):
@@ -302,6 +310,11 @@ def retire_unapproved_deployments(repo, target, manifest, current_issue):
             continue
         if any((pr.get("body") or "").startswith(marker) for pr in pages(prefix + "/pulls?state=all&base=main")):
             continue
+        if current_issue is None:
+            try:
+                current_issue = verify_promotion(manifest)
+            except ValueError:
+                return closed
         if mark_superseded(repo, issue, current_issue, "Nova revisão validada na mesma branch; não havia decisão administrativa nem PR."):
             closed.append(issue["number"])
     return closed
@@ -570,8 +583,8 @@ def propose_merge_only(repo, target, manifest, previous, failures, issue, title)
     if issue["body"] != passed:
         # The bot can promote a canonical FAIL report to PASS after validator
         # inputs change. Preserve the same issue and immutable request identity.
-        match = re.search(r"· \*\*FAIL \(([A-Z0-9,-]+(?: [A-Z0-9,-]+)*)\)\*\*", issue["body"])
-        if not match or issue["body"] != request_body(manifest, previous, match[1].split(", "), merge_only=True)[2]:
+        prior_failures = reported_failures(issue["body"])
+        if not prior_failures or issue["body"] != request_body(manifest, previous, prior_failures, merge_only=True)[2]:
             raise ValueError("Edited deployment request requires administrative review")
         path = f"{prefix}/issues/{number}"
         if gh("GET", path)["body"] != issue["body"]:
@@ -664,7 +677,7 @@ def process(target):
     if target.get("reactivate") and not disabled:
         raise ValueError("Reactivation requires a disabled manifest")
     if current == manifest:
-        return {"status": "UNCHANGED"}
+        return record_supersession(repo, target, manifest, {"status": "UNCHANGED"})
     if disabled and not (
         target.get("reactivate") or os.environ.get("GITHUB_EVENT_NAME") == "issue_comment"
     ):
@@ -701,7 +714,10 @@ def process(target):
     if issue and candidate_passed(repo, issue["number"], key):
         validate_source_revision(target, manifest)
         require_current_main(repo)
-        return reconcile_request(repo, target, manifest, previous, [], request=request) | {"candidate_validation": "REUSED"}
+        result = reconcile_request(repo, target, manifest, previous, [], request=request)
+        if result["status"] in {"OPENED_PR", "EXISTING_PR", "NOT_APPROVED"} and result.get("issue"):
+            record_supersession(repo, target, manifest, result)
+        return result | {"candidate_validation": "REUSED"}
     evidence = {}
     try:
         failures = validate_candidate(target, checkout, manifest, evidence)
@@ -730,10 +746,7 @@ def process(target):
     result = reconcile_request(repo, target, manifest, previous, failures, request=request,
                                matrix=matrix, validation_key=key)
     if not failures and result.get("issue") and result["status"] in {"OPENED_PR", "EXISTING_PR", "NOT_APPROVED"}:
-        retired = retire_unapproved_deployments(repo, target, manifest, result["issue"])
-        if retired:
-            result["historical_deployments_closed"] = retired
-            gh("POST", f"repos/{repo}/dispatches", {"event_type": "issue-organization"})
+        record_supersession(repo, target, manifest, result)
     if not merge_only and result.get("issue") and result["status"] in {
         "REQUESTED",
         "INVALID",
@@ -744,24 +757,43 @@ def process(target):
     return result
 
 
+def record_supersession(repo, target, manifest, result):
+    retired = retire_unapproved_deployments(repo, target, manifest, result.get("issue"))
+    if retired:
+        result["historical_deployments_closed"] = retired
+        gh("POST", f"repos/{repo}/dispatches", {"event_type": "issue-organization"})
+    return result
+
+
 def summary(matrix):
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
             print(markdown(matrix), file=out)
 
 
-def publish_report(repo, number, matrix, *, candidate_key=None):
+def publish_report(repo, number, matrix, *, candidate_key=None, rollout=None):
     # Keep mutable evidence outside the immutable approval body. A comment
     # cannot authorize anything. Retain one durable record per distinct result.
     prefix = f"repos/{repo}/issues/{number}/comments"
     payload = json.dumps(matrix, sort_keys=True, separators=(",", ":"))
-    digest = hashlib.sha256(
-        json.dumps(matrix | {"run": None}, sort_keys=True).encode()
-    ).hexdigest()
+    identity = matrix | {"run": None}
+    if rollout:
+        identity["rollout"] = rollout
+    digest = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
     marker = f"<!-- deployment-matrix {digest} -->"
     if candidate_key:
         marker = f"<!-- deployment-candidate-pass {candidate_key} -->\n{marker}"
     if any(c["user"]["login"] == BOT and (c["body"] or "").startswith(marker) for c in pages(prefix)):
         return
-    body = f"{marker}\n{markdown(matrix)}\n<details><summary>JSON</summary>\n\n```json\n{payload}\n```\n</details>"
+    rollout_summary = ""
+    if rollout:
+        status = rollout["status"]
+        if status not in ROLLOUT_STATUS:
+            raise ValueError("Unknown deployment rollout status")
+        reason = rollout.get("reason", "")
+        if reason and not re.fullmatch(r"SOURCE_[A-Z_]+", reason):
+            raise ValueError("Unknown deployment source reason")
+        reason_display = f" · `{reason}`" if reason else ""
+        rollout_summary = f"<!-- deployment-rollout {status} -->\n\nRollout · {ROLLOUT_STATUS[status]}{reason_display}\n\n"
+    body = f"{marker}\n{rollout_summary}{markdown(matrix)}\n<details><summary>JSON</summary>\n\n```json\n{payload}\n```\n</details>"
     gh("POST", prefix, {"body": body})

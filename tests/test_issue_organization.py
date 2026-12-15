@@ -119,6 +119,22 @@ class IssueOrganizationTests(unittest.TestCase):
         pages.return_value=[evidence(receipt,'unrelated-author')]
         self.assertIsNone(deployment_evidence('owner/repo',local))
 
+    @patch('organize_issues.pages')
+    def test_deferred_rollout_projects_resource_or_credential_action(self,pages):
+        manifest={'project_id':'example','contract_version':1,'repository':'owner/project',
+                  'commit_sha':'a'*40,'environment':'development','branch':'air-dev',
+                  'bundle_path':'airflow','enabled':True}
+        _,_,body=request_body(manifest,'initial',[],merge_only=True)
+        request=issue(body=body,user={'login':'github-actions[bot]'})
+        pending=report(manifest,['airflow'],{},revision='b'*40,run='100',pending={'PRE-11'})
+        for status,expected in [('PENDING_APPROVAL','Awaiting approval'),('PENDING_CREDENTIALS','Awaiting credentials')]:
+            comment=(f'<!-- deployment-matrix sample -->\n<!-- deployment-rollout {status} -->\n'
+                     f'```json\n{json.dumps(pending)}\n```')
+            pages.return_value=[{'user':{'login':'github-actions[bot]'},'body':comment}]
+            self.assertEqual(deployment_evidence('owner/repo',request),expected)
+            pages.return_value=[{'user':{'login':'external'},'body':comment}]
+            self.assertIsNone(deployment_evidence('owner/repo',request))
+
     @patch('organize_issues.gh')
     def test_ci_on_exact_head_and_mergeable_state_drive_next_action(self, api):
         sha='a'*40

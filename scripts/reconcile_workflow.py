@@ -115,38 +115,62 @@ def verify_snapshot(folder, tree):
         raise ValueError('Missing source file in archive or cache')
 
 
+class SourcePreparationError(ValueError):
+    """Fixed operational reason suitable for rollout logs and issue evidence."""
+
+
 def prepare_source(p):
     parent=state_root(root=ROOT)/'resource-inputs'/p['id'];parent.mkdir(parents=True,exist_ok=True)
     cache=parent/'repository.git'
     key=state_root(root=ROOT)/'secrets'/(p['id']+'-git');hosts=state_root(root=ROOT)/'secrets/known_hosts'
-    if not key.is_file() or not hosts.is_file():raise ValueError('Read-only source identity is not provisioned')
-    if not cache.exists():
-        subprocess.run(['git','init','--bare',str(cache)],check=True,capture_output=True)
-        subprocess.run(['git','-C',str(cache),'remote','add','origin',p['repository']],check=True)
-    if command('git','-C',str(cache),'remote','get-url','origin')!=p['repository']:
-        raise ValueError('Source cache remote differs from administrative registration')
+    if not key.is_file() or not hosts.is_file():
+        raise SourcePreparationError('SOURCE_IDENTITY_NOT_PROVISIONED')
+    try:
+        if not cache.exists():
+            subprocess.run(['git','init','--bare',str(cache)],check=True,capture_output=True)
+            subprocess.run(['git','-C',str(cache),'remote','add','origin',p['repository']],check=True,capture_output=True)
+        remote=command('git','-C',str(cache),'remote','get-url','origin')
+    except (OSError,subprocess.SubprocessError):
+        raise SourcePreparationError('SOURCE_CACHE_UNAVAILABLE') from None
+    if remote!=p['repository']:
+        raise SourcePreparationError('SOURCE_REPOSITORY_MISMATCH')
     ssh=shlex.join(['ssh','-F','/dev/null','-i',str(key),'-o','IdentitiesOnly=yes',
         '-o','BatchMode=yes','-o','ForwardAgent=no','-o','StrictHostKeyChecking=yes','-o','UserKnownHostsFile='+str(hosts)])
-    subprocess.run(['git','-c','core.sshCommand='+ssh,'-C',str(cache),'fetch','origin',
-        '+refs/heads/'+p['branch']+':refs/remotes/origin/'+p['branch']],check=True,capture_output=True)
-    subprocess.run(['git','-C',str(cache),'merge-base','--is-ancestor',p['commit'],'origin/'+p['branch']],check=True,capture_output=True)
+    try:
+        subprocess.run(['git','-c','core.sshCommand='+ssh,'-C',str(cache),'fetch','origin',
+            '+refs/heads/'+p['branch']+':refs/remotes/origin/'+p['branch']],check=True,capture_output=True)
+    except (OSError,subprocess.SubprocessError):
+        raise SourcePreparationError('SOURCE_FETCH_FAILED') from None
+    try:
+        subprocess.run(['git','-C',str(cache),'merge-base','--is-ancestor',p['commit'],'origin/'+p['branch']],check=True,capture_output=True)
+    except (OSError,subprocess.SubprocessError):
+        raise SourcePreparationError('SOURCE_REVISION_UNAVAILABLE') from None
     os.environ['RESOURCE_SOURCE_REPOSITORY']=str(cache)
     target=parent/p['commit']
     marker=target/'.immutable-source.json'
-    tree=bundle_tree(cache,p['commit'])
-    if marker.is_symlink():raise ValueError('Invalid snapshot receipt')
-    if not marker.exists():
-        if target.exists():raise ValueError('Incomplete source snapshot; inspect before retrying')
-        payload=subprocess.check_output(['git','-C',str(cache),'archive',p['commit'],'airflow'])
-        temporary=Path(tempfile.mkdtemp(prefix='.extract-',dir=parent))
-        with tarfile.open(fileobj=io.BytesIO(payload)) as archive:
-            archive.extractall(temporary,filter='data')
-        verify_snapshot(temporary,tree)
-        atomic_json(temporary/'.immutable-source.json',{'repository':p['repository_slug'],'commit_sha':p['commit']})
-        temporary.replace(target)
-    else:verify_snapshot(target,tree)
     expected={'repository':p['repository_slug'],'commit_sha':p['commit']}
-    if json.loads(marker.read_text())!=expected:raise ValueError('Immutable source receipt mismatch')
+    try:
+        tree=bundle_tree(cache,p['commit'])
+        if target.is_symlink() or marker.is_symlink():
+            raise ValueError('Invalid snapshot receipt')
+        if marker.is_file():
+            verify_snapshot(target,tree)
+            if json.loads(marker.read_text())!=expected:
+                raise ValueError('Immutable source receipt mismatch')
+        else:
+            if target.exists():
+                raise ValueError('Incomplete source snapshot')
+            payload=subprocess.check_output(['git','-C',str(cache),'archive',p['commit'],'airflow'])
+            with tempfile.TemporaryDirectory(prefix='.extract-',dir=parent) as temporary:
+                snapshot=Path(temporary)/'snapshot'
+                snapshot.mkdir()
+                with tarfile.open(fileobj=io.BytesIO(payload),mode='r:') as archive:
+                    archive.extractall(snapshot,filter='data')
+                verify_snapshot(snapshot,tree)
+                atomic_json(snapshot/'.immutable-source.json',expected)
+                snapshot.replace(target)
+    except (OSError,ValueError,subprocess.SubprocessError,tarfile.TarError):
+        raise SourcePreparationError('SOURCE_SNAPSHOT_INVALID') from None
     return target
 
 

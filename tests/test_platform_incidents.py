@@ -31,6 +31,16 @@ class PlatformIncidentTests(unittest.TestCase):
             result=platform_observability.reconcile_incident('health',[])
             self.assertTrue(result['incident_closed']);self.assertEqual(issues[0]['state'],'closed')
 
+    def test_successful_effective_release_keeps_deferred_rollout_visible(self):
+        deferred={'pdkp':{'status':'NOT_VERIFIED','check':'PRE-01','reason':'SOURCE_FETCH_FAILED'}}
+        with patch.object(platform_observability,'reconcile_incident') as incident:
+            for status in ('PASS','UNCHANGED'):
+                observed=platform_observability.deployment_observation({'status':status,'deferred_projects':deferred},'')
+                self.assertEqual(observed,{'status':'DEFERRED_PROJECTS','projects':deferred,'changed':False})
+                incident.assert_not_called()
+            platform_observability.deployment_observation({'status':'UNCHANGED','deferred_projects':{}},':prd')
+            incident.assert_called_once_with('deployment:prd',[])
+
     def test_delivery_failure_keeps_issue_pending_without_retrying_data(self):
         issue={'number':99,'html_url':'https://example.test/99','body':'<!-- airflow-platform-alert:health -->',
             'labels':[{'name':'platform:incident'},{'name':'alert:pending'}],'user':{'login':'github-actions[bot]'}}

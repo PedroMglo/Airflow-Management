@@ -10,12 +10,18 @@ conjunto e fazer um merge. Não usar `Closes` nas referências: cada issue só f
 quando o recurso foi provisionado e verificado; uma falha mantém-na pendente.
 Aprovar recursos não promove código nem altera o commit de deployment.
 
-A descoberta usa os contratos imutáveis das issues existentes que ainda
-correspondem à declaração atual da branch autorizada. Fechar uma issue manualmente
+A descoberta compara as issues com os contratos imutáveis no manifesto desejado
+na main protegida e na ponta da branch autorizada. O manifesto desejado tem
+prioridade por identidade quando a ponta já mudou e o seu hash ainda aguarda
+uma decisão. A ponta continua elegível para contratos adicionais ou para um novo
+hash após a decisão sobre o hash desejado. O manifesto só é elegível quando a
+revisão desejada continua na história da branch registada. Uma decisão explícita
+sobre outro hash elegível ou uma revogação conserva o seu próprio registo.
+Fechar uma issue manualmente
 não aprova nem rejeita o contrato permanente; a proposta continua elegível e a
 issue é reaberta quando o novo PR estiver publicado. Pedidos aprovados ou
 rejeitados na main não são novamente propostos, mesmo que aguardem credenciais
-ou provisionamento. Pedidos antigos preservam histórico; não entram no lote.
+ou provisionamento. Pedidos ausentes das duas revisões preservam o histórico e ficam fora das aprovações automáticas.
 As duas localizações de Connections são reconhecidas sem duplicar o hash.
 
 Novos pedidos entram no mesmo PR na reconciliação seguinte. Uma mudança do
