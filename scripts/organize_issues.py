@@ -12,7 +12,7 @@ from pathlib import Path
 
 from approval_registry import record_path
 from authorization_batch import batch_scope
-from deployment_requests import BOT, decode_deployment_request
+from deployment_requests import BOT, decode_deployment_request, merge_only_request
 from deployments import load_manifests
 from github_projects import (
     ensure_project,
@@ -26,11 +26,14 @@ from resource_requests import (
     LEGACY_MARKER,
     MARKER,
     RESOURCE_STATES,
+    authority,
     gh,
     marker_item,
     normalized,
     pages,
 )
+
+from validation.evidence import wire_validator
 
 ROOT=Path(__file__).resolve().parents[1]
 CONFIG=ROOT/'policies/issue-organization.json'
@@ -119,7 +122,7 @@ def deployment_classification(item):
 def deployment_evidence(repo, issue):
     """Display reports from the native publisher in their exact request scope."""
     try:
-        manifest, _, _, _ = decode_deployment_request(issue, allow_merge_only=True)
+        manifest, previous, _, digest = decode_deployment_request(issue, allow_merge_only=True)
     except (ValueError, KeyError, TypeError):
         return None
     match_scope = {
@@ -128,18 +131,31 @@ def deployment_evidence(repo, issue):
     }
     prefix = f"repos/{repo}/issues/{issue['number']}"
     observed = None
+    # Before all publication moved to Actions, completed local rollouts could
+    # publish the same receipt under the registered human administrator.
+    historical_publishers = set()
+    if (issue['state']=='closed' and issue.get('state_reason')=='completed'
+        and not merge_only_request(manifest,previous,digest)):
+        historical_publishers.update(authority()['administrators'])
     for comment in pages(prefix+'/comments'):
         body = comment.get('body') or ''
-        if (comment.get('user') or {}).get('login') != BOT or not body.startswith('<!-- deployment-matrix '):
+        actor = (comment.get('user') or {}).get('login')
+        if actor != BOT and actor not in historical_publishers:
+            continue
+        if not body.startswith('<!-- deployment-matrix '):
             continue
         try:
             evidence = json.loads(body.split('\n```json\n', 1)[1].split('\n```', 1)[0])
         except (ValueError, IndexError):
             continue
-        if isinstance(evidence, dict) and all(evidence.get(k) == v for k,v in match_scope.items()):
-            observed = evidence.get('status')
-            if observed == 'PASS':
-                return 'Done'
+        if not wire_validator().is_valid(evidence) or any(evidence.get(k) != v for k,v in match_scope.items()):
+            continue
+        if evidence['status']=='PASS' and evidence['pre_ready'] and all(
+            check['status']=='PASS' for check in evidence['checks'] if check['id'].startswith('POST-')
+        ):
+            return 'Done'
+        if actor == BOT:
+            observed = evidence['status']
     return 'Failed' if observed == 'FAIL' else None
 
 

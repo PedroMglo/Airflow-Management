@@ -7,11 +7,13 @@ from unittest.mock import patch
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'scripts'))
+from deployment_requests import request_body
 from organize_issues import (
     PARENT_MARKER,
     await_projection,
     classify,
     classify_pr,
+    deployment_evidence,
     deployment_lifecycle,
     engineering_parents,
     next_action,
@@ -24,6 +26,8 @@ from organize_issues import (
     verify_projection,
 )
 from resource_requests import body
+
+from validation.evidence import report, requirements
 
 CONFIG=json.loads((ROOT/'policies/issue-organization.json').read_text())
 
@@ -93,6 +97,27 @@ class IssueOrganizationTests(unittest.TestCase):
         pr=value|{'body':value['body']+'\n\nRefs #99 · deployment','state':'closed','merged_at':'2026-01-01'}
         lifecycle=deployment_lifecycle({99:value},{100:pr},{99:cls},{100:classify_pr(pr,CONFIG)})
         self.assertEqual(status_for(value,lifecycle[99],[]),'Awaiting rollout')
+
+    @patch('organize_issues.pages')
+    def test_completed_legacy_local_receipt_is_preserved_in_exact_scope(self, pages):
+        manifest={'project_id':'example','contract_version':1,'repository':'owner/project',
+                  'commit_sha':'a'*40,'environment':'development','branch':'air-dev',
+                  'bundle_path':'airflow','enabled':True}
+        _,_,legacy=request_body(manifest,'initial',[])
+        _,_,modern=request_body(manifest,'initial',[],merge_only=True)
+        proofs={key:'observed' for group in requirements('development',['airflow']).values() for key in group}
+        receipt=report(manifest,['airflow'],proofs,revision='b'*40,run='local-'+'b'*40,
+                       fingerprint=manifest,runtime='sha256:'+'c'*64,post=True)
+        def evidence(value, actor):
+            return {'user':{'login':actor},'body':'<!-- deployment-matrix sample -->\n```json\n'+json.dumps(value)+'\n```'}
+        local=issue(body=legacy,state='closed',state_reason='completed',user={'login':'github-actions[bot]'})
+        pages.return_value=[evidence(receipt,CONFIG['owner'])]
+        self.assertEqual(deployment_evidence('owner/repo',local),'Done')
+        self.assertIsNone(deployment_evidence('owner/repo',local|{'body':modern}))
+        pages.return_value=[evidence(receipt|{'environment':'production'},CONFIG['owner'])]
+        self.assertIsNone(deployment_evidence('owner/repo',local))
+        pages.return_value=[evidence(receipt,'unrelated-author')]
+        self.assertIsNone(deployment_evidence('owner/repo',local))
 
     @patch('organize_issues.gh')
     def test_ci_on_exact_head_and_mergeable_state_drive_next_action(self, api):
