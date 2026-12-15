@@ -151,7 +151,7 @@
       "max_concurrent_tasks": 1,
       "runtime_image": "sha256:2d2f3e7b37af7eaf7a5c2e024b01c012a2f058de88afa597fe2e51c2d256f579",
       "network_mode": "restricted-private",
-      "production_enabled": false
+      "production_enabled": true
     },
     "prd-casa-inteligente": {
       "service": "worker-casa-inteligente",
