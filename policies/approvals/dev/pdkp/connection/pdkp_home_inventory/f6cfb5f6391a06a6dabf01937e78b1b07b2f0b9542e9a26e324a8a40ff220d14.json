@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "pdkp_home_inventory",
+  "issue_number": 336,
+  "kind": "connection",
+  "project_id": "pdkp",
+  "request_sha256": "f6cfb5f6391a06a6dabf01937e78b1b07b2f0b9542e9a26e324a8a40ff220d14",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "7d83834b571df2bbd4157aacb8970b4ee27ede42",
+    "path": "airflow/contracts/connections/pdkp_home_inventory.yml",
+    "repository": "PedroMglo/personal-document-knowledge-platform"
+  }
+}
