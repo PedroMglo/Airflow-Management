@@ -24,13 +24,15 @@ A PIF está descontinuada e não integra a arquitetura.
    separada, com menor privilégio e testes negativos. Exceções de segurança só
    existem no manager, temporárias e limitadas ao artefacto/ambiente aprovados.
 5. Publicar o commit na branch autorizada e registar a origem/ownership,
-   componentes, perfil de execução e recursos permitidos no catálogo administrativo.
-   Instalar deploy key SSH read-only por repositório e ambiente autorizado.
-   O workflow **Request Deployment** importa a origem sem executar código,
-   cria o pedido imutável e, após `/approve-deployment <hash>`, propõe o manifesto
-   por PR. Também pode ser proposto diretamente em `projects/dev/<project_id>.json`
-   ou `projects/prd/<project_id>.json`, sujeito à mesma aprovação vinculada:
-   apenas
+   componentes, perfil de execução e recursos permitidos no catálogo administrativo
+   e em `policies/project-bindings.json`. O operador configura primeiro o
+   [acesso de leitura do consumidor](#acesso-de-leitura-do-consumidor).
+   O workflow **Request Deployment** valida a origem e abre um PR com a proposta
+   imutável do manifesto em `projects/dev/<project_id>.json` ou
+   `projects/prd/<project_id>.json`. Para pedidos novos, o merge desse PR na main
+   protegida é a única aprovação do deployment. O comando `/approve-deployment`
+   aplica-se apenas aos pedidos históricos no protocolo anterior.
+   O manifesto tem oito campos:
    contract_version, project_id, repository, branch, commit_sha, bundle_path,
    environment e enabled. O bundle_path é airflow; usar SHA completo imutável.
    Não editar o JSON técnico GitDagBundle nem copiar código para o manager.
@@ -47,6 +49,40 @@ A PIF está descontinuada e não integra a arquitetura.
    opt-in. Confirmar paths relativos ao bundle e artefactos por run. Ativar schedule
    ou alterar pausa apenas conforme a intenção operacional revista do projeto.
    Rollback propõe o SHA anterior por PR; não reverte dados, schemas ou checkpoints.
+
+## Acesso de leitura do consumidor
+
+O operador configura o acesso uma vez por consumidor e ambiente autorizado.
+As releases reutilizam as chaves até rotação ou revogação.
+
+1. **Workflows alojados no GitHub.** Configurar no Airflow-Management o secret
+   indicado por `source_key_secret` no registo do projeto, com a credencial de
+   leitura da origem. `Request Deployment` usa este secret para ler o repositório
+   consumidor e preparar a proposta automática.
+2. **Runner local e Airflow.** Na máquina do runner self-hosted, confirmar o
+   diretório de estado usado pelo serviço, definido por `AIRFLOW_MANAGEMENT_STATE_DIR`
+   ou, por defeito, `~/Projects/Airflow-Management/.local` na conta do runner.
+   Nesse diretório, instalar a chave privada DEV em `secrets/<project_id>-git`.
+   Para um PRD autorizado, usar uma chave distinta em
+   `environments/prd/secrets/<project_id>-git`. Reutilizar a chave existente quando
+   válida. Garantir que pertence à conta do runner e tem permissões `0600`.
+3. **Registo e verificação.** No repositório consumidor, registar apenas a chave
+   pública correspondente em **Settings → Deploy keys**, com **Allow write access**
+   desativado. No mesmo diretório `secrets` da chave, confirmar que `known_hosts`
+   contém as chaves oficiais do GitHub. Na conta do runner, testar a leitura por
+   SSH da branch autorizada com a chave e o `known_hosts` do ambiente. A chave
+   privada fica no estado protegido do anfitrião. O GitDagBundle usa esse acesso
+   para obter o SHA aprovado no ambiente Airflow correspondente.
+
+Se o relatório de deployment indicar `SOURCE_IDENTITY_NOT_PROVISIONED` no PRE-01,
+verificar os dois ficheiros locais do ambiente, a chave e o `known_hosts`. A
+reconciliação seguinte pode retomar após a correção. A confirmação de onboarding é
+o SHA efetivo com os gates PRE/POST concluídos e o resultado registado no Operations.
+
+O consumidor declara as necessidades PostgreSQL no Airflow-Management. A
+[interface com o PostgresSQL-Manager](docs/POSTGRES-MANAGER-INTERFACE.md) descreve
+o encaminhamento automático a ativar no #263 e a autorização independente de
+Connections no Airflow.
 
 ## dlt OSS
 
