@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "pdkp_index_gpu",
+  "issue_number": 293,
+  "kind": "access",
+  "project_id": "pdkp",
+  "request_sha256": "c3873b98bd47d3c5c8ef3e7b4c2020fdcee79680ca262ba73607e7b997e505a5",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "dde7ca78f1bbf2a5658ecaaa62ce94ae1877e05a",
+    "path": "airflow/contracts/access/pdkp_index_gpu.yml",
+    "repository": "PedroMglo/personal-document-knowledge-platform"
+  }
+}
