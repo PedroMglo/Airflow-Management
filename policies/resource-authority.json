@@ -138,6 +138,21 @@
       "network_mode": "restricted-private",
       "production_enabled": false
     },
+    "dev-pdkp": {
+      "service": "worker-pdkp",
+      "scope": "project",
+      "trusted_projects": [
+        "pdkp"
+      ],
+      "queue": "pdkp",
+      "max_cpu": 2,
+      "max_memory_mb": 2048,
+      "max_gpu_count": 0,
+      "max_concurrent_tasks": 2,
+      "runtime_image": "sha256:88ec77005fb5562787842d846d5651ddecdb8c6b39359f44c7199cd5277ce605",
+      "network_mode": "restricted-private",
+      "production_enabled": false
+    },
     "prd-conformance-files": {
       "service": "worker-conformance-files",
       "scope": "project",
@@ -251,7 +266,8 @@
       },
       "project_profiles": {
         "conformance-tabular": "dev-conformance-tabular",
-        "conformance-files": "dev-conformance-files"
+        "conformance-files": "dev-conformance-files",
+        "pdkp": "dev-pdkp"
       },
       "volumes": {
         "conformance-tabular": {
