@@ -83,6 +83,12 @@ código revisto do gestor em main; PRs validam em runners GitHub-hosted.
    autoriza a versão e a reconciliação confirma o resultado no ambiente. Consultar
    [o guia de onboarding, incluindo onde instalar a chave e como verificar o acesso](INTEGRATION.md).
 
+Num projeto integrado com o PostgreSQL Manager, declare as necessidades de
+bases, schemas, roles e grants no repositório consumidor. O manifesto Airflow
+encaminha os pedidos declarados para aprovação e execução no PostgreSQL
+Manager. O consumidor acompanha as Connections no Airflow.
+[Interface e ativação PostgreSQL](docs/POSTGRES-MANAGER-INTERFACE.md)
+
 ## Primeira instalação e operação
 
 Ver [OPERATIONS.md](OPERATIONS.md), [INTEGRATION.md](INTEGRATION.md) e
