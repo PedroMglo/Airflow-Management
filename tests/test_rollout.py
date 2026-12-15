@@ -551,9 +551,15 @@ class RolloutTests(unittest.TestCase):
             "commit": "a" * 40,
             "resource_envelopes": [{"kind": "runtime"}],
         }
-        with ExitStack() as stack:
+        with tempfile.TemporaryDirectory() as temp, ExitStack() as stack:
+            state = Path(temp)
+            (state / "deployments").mkdir()
+            (state / "deployments/current.json").write_text(
+                json.dumps({"status": "PASS", "projects": [old]})
+            )
             stack.enter_context(patch.dict(deploy.os.environ))
             for fn, result in [
+                ("state_root", state),
                 ("reviewed_main", "head"),
                 ("load_manifests", [{"environment": "conformance"}]),
                 ("project_binding", self.project),
@@ -581,3 +587,54 @@ class RolloutTests(unittest.TestCase):
             reconcile.assert_called_once_with(
                 "alpha", old["commit"], "effective", effective_project=old
             )
+
+    def test_candidate_worker_does_not_authorize_an_unpublished_release(self):
+        import reconcile_workflow as workflow
+
+        with tempfile.TemporaryDirectory() as temp, ExitStack() as stack:
+            state = Path(temp)
+            (state / "deployments").mkdir()
+            receipt = state / "deployments/current.json"
+            for name, result in {
+                "state_root": state,
+                "reviewed_main": "head",
+                "load_manifests": [{"environment": "development"}],
+                "project_binding": self.project,
+                "prepare_source": "candidate",
+                "current_states": {"resources": {}},
+            }.items():
+                stack.enter_context(patch.object(workflow, name, return_value=result))
+            stack.enter_context(patch("deployment_requests.verify_promotion"))
+            stack.enter_context(
+                patch("resource_provisioning.inspect_worker", return_value=({}, {"Id": "worker"}))
+            )
+            stack.enter_context(
+                patch("resource_provisioning.read_worker_index", return_value={"projects": [self.project]})
+            )
+            reconcile = stack.enter_context(
+                patch.object(workflow, "reconcile", return_value={"resources": {}})
+            )
+            save = stack.enter_context(patch.object(workflow, "atomic_json"))
+            for status, projects in (
+                ("ROLLED_BACK_PAUSED", []),
+                ("PASS", [self.project | {"commit": "a" * 40}]),
+            ):
+                receipt.write_text(json.dumps({"status": status, "projects": projects}))
+                self.assertEqual(
+                    workflow.run()["projects"][0].get("status"), "AWAITING_ROLLOUT"
+                )
+            reconcile.assert_not_called()
+            save.assert_not_called()
+
+            receipt.write_text(json.dumps({"status": "ROLLED_BACK_PAUSED", "projects": [self.project]}))
+            self.assertEqual(workflow.run()["projects"][0]["status"], "AWAITING_ROLLOUT")
+            reconcile.assert_called_once_with(
+                "alpha", self.project["commit"], "candidate", effective_project=self.project
+            )
+            save.assert_not_called()
+            reconcile.reset_mock()
+
+            receipt.write_text(json.dumps({"status": "PASS", "projects": [self.project]}))
+            workflow.run()
+            reconcile.assert_called_once_with("alpha", self.project["commit"], "candidate")
+            save.assert_called_once()
