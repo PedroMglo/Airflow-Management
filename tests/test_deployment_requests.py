@@ -7,7 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -58,6 +58,7 @@ class DeploymentRequestTests(unittest.TestCase):
             patch("deployment_requests.gh", return_value={"permission": "admin"})
         )
         self.pages = self.enterContext(patch("deployment_requests.pages"))
+        self.enterContext(patch("deployment_requests.project_binding"))
         self.open_pr = self.enterContext(
             patch(
                 "deployment_requests.verified_pr", return_value={"status": "OPENED_PR"}
@@ -154,6 +155,7 @@ class DeploymentRequestTests(unittest.TestCase):
                 patch.object(requests.subprocess, "check_output", return_value=disabled_merge),
                 patch.object(requests, "validate_candidate", return_value=[]) as validate,
                 patch.object(requests, "summary"),
+                patch.object(requests, "find_request", return_value=(None, True)) as find,
                 patch.object(requests, "reconcile_request", return_value={"status": "REQUESTED"}) as reconcile,
             ):
                 self.assertEqual(requests.process(target), {"status": "DISABLED"})
@@ -165,7 +167,8 @@ class DeploymentRequestTests(unittest.TestCase):
                 reconcile.assert_not_called()
                 self.assertEqual(requests.process(target | {"reactivate": True}), {"status": "REQUESTED"})
                 reconcile.assert_called_once_with(
-                    self.repo, target | {"reactivate": True}, self.manifest, disabled_merge, []
+                    self.repo, target | {"reactivate": True}, self.manifest, disabled_merge, [],
+                    request=(None, True), matrix=ANY, validation_key=ANY,
                 )
                 reconcile.reset_mock()
                 with patch.dict(os.environ, {"GITHUB_EVENT_NAME": "issue_comment"}):
@@ -173,19 +176,53 @@ class DeploymentRequestTests(unittest.TestCase):
                     self.assertEqual(requests.process(target), {"status": "DISABLED"})
                     reconcile.assert_not_called()
                     _, _, body = requests.request_body(self.manifest, disabled_merge, [])
-                    event.write_text(json.dumps({"issue": self.issue | {"body": body}}))
+                    legacy = self.issue | {"body": body}
+                    find.return_value = (legacy, False)
+                    event.write_text(json.dumps({"issue": legacy}))
                     self.assertEqual(requests.process(target), {"status": "REQUESTED"})
-                    reconcile.assert_called_once_with(self.repo, target, self.manifest, disabled_merge, [])
+                    reconcile.assert_called_once_with(self.repo, target, self.manifest, disabled_merge, [],
+                                                      request=(legacy, False), matrix=ANY, validation_key=ANY)
 
     def test_creation_and_retry(self):
-        self.pages.side_effect = [[], [self.issue], []]
-        self.gh.return_value = self.issue
-        with patch.dict(os.environ, {"GITHUB_EVENT_NAME": "schedule"}):
-            self.assertEqual(self.request(), "REQUESTED")
-            self.assertEqual(self.request(), "NOT_APPROVED")
+        marker, digest, body = requests.request_body(self.manifest, "initial", [], merge_only=True)
+        issue = self.issue | {"body": body}
+        pr = {"number": 43, "state": "open", "body": marker, "user": issue["user"],
+              "head": {"ref": f"deployment/development/sample/{digest}-abcdef01", "repo": {"full_name": self.repo}}}
+        self.pages.side_effect = [[], [], [], [issue], [], [pr], []]
+        self.gh.return_value = issue
+        with patch.dict(os.environ, {"GITHUB_EVENT_NAME": "schedule"}), patch.object(requests, "approval") as approval:
+            self.assertEqual(self.request(), "OPENED_PR")
+            self.assertEqual(self.request(), "EXISTING_PR")
+            approval.assert_not_called()
         self.gh.assert_called_once()
-        self.assertEqual(self.gh.call_args.args[2]["body"], self.body)
+        self.assertEqual(self.gh.call_args.args[2]["body"], body)
+        self.open_pr.assert_called_once()
+        self.assertIn("Refs #42 · merge-only/v1", self.open_pr.call_args.args[5])
+
+    def test_cancelled_and_rejected_proposals_are_terminal(self):
+        marker, digest, body = requests.request_body(self.manifest, "initial", [], merge_only=True)
+        issue = self.issue | {"body": body}
+        pr = {"number": 43, "state": "closed", "body": marker, "user": issue["user"],
+              "head": {"ref": f"deployment/development/sample/{digest}-abcdef01", "repo": {"full_name": self.repo}}}
+        for responses, status in [
+            ([[issue | {"state": "closed"}]], "CANCELLED"),
+            ([[issue], [{"event": "closed"}]], "CANCELLED"),
+            ([[issue], [], [pr]], "REJECTED"),
+            ([[issue], [], [pr | {"state": "open"}], [{"event": "closed"}]], "REJECTED"),
+        ]:
+            self.pages.side_effect = responses
+            self.assertEqual(self.request(), status)
         self.open_pr.assert_not_called()
+        self.gh.assert_not_called()
+
+    def test_static_proof_reuse_is_exact_and_bot_only(self):
+        body = "<!-- deployment-candidate-pass " + "a" * 64 + " -->\n"
+        approved = {"body": body, "user": self.issue["user"]}
+        self.pages.return_value = [approved]
+        self.assertTrue(requests.candidate_passed(self.repo, 42, "a" * 64))
+        self.assertFalse(requests.candidate_passed(self.repo, 42, "b" * 64))
+        self.pages.return_value = [approved | {"user": {"login": "operator"}}]
+        self.assertFalse(requests.candidate_passed(self.repo, 42, "a" * 64))
 
     def test_invalid_is_report_only(self):
         self.pages.return_value = []
@@ -228,7 +265,6 @@ class DeploymentRequestTests(unittest.TestCase):
         self.assertEqual(self.request(), "OPENED_PR")
         call = self.open_pr.call_args
         self.assertEqual(call.args[2:4], ("projects/dev/sample.json", self.manifest))
-        self.assertEqual(call.kwargs["mode"], "validate")
         self.assertEqual(len(call.args[3]), 8)
         existing = {
             "head": {
@@ -288,11 +324,10 @@ class DeploymentRequestTests(unittest.TestCase):
             body.replace("b" * 40, "a" * 40),
             failed,
         ):
-            with self.subTest(body=tampered):
-                with self.assertRaises(ValueError):
-                    requests.decode_deployment_request(
-                        self.issue | {"body": tampered}, allow_merge_only=True
-                    )
+            with self.subTest(body=tampered), self.assertRaises(ValueError):
+                requests.decode_deployment_request(
+                    self.issue | {"body": tampered}, allow_merge_only=True
+                )
         for manifest, previous in (
             (self.manifest | {"commit_sha": "a" * 40}, "initial"),
             (self.manifest | {"branch": "main", "environment": "production"}, "initial"),
@@ -352,6 +387,39 @@ class DeploymentRequestTests(unittest.TestCase):
         self.gh.side_effect = [[]]
         with self.assertRaises(ValueError):
             requests.verify_promotion(self.manifest)
+
+    def test_merge_only_requires_signed_exact_administrative_merge(self):
+        marker, digest, body = requests.request_body(self.manifest, "initial", [], merge_only=True)
+        issue = self.issue | {"body": body}
+        commit = "c" * 40
+        brief = {"user": issue["user"], "merge_commit_sha": commit, "number": 43}
+        path = self.dev["path"]
+        pr = brief | {"merged": True, "merged_at": "2026-12-15T10:00:00Z",
+            "base": {"ref": "main", "repo": {"full_name": self.repo}}, "changed_files": 1,
+            "body": marker + "\n\nRefs #42 · merge-only/v1\n", "merged_by": {"login": "operator", "type": "User"},
+            "head": {"ref": f"deployment/development/sample/{digest}-abcdef01", "repo": {"full_name": self.repo}}}
+        events = [{"event": "merged", "commit_id": commit}, {"event": "closed", "created_at": pr["merged_at"]}]
+        with patch.object(requests, "approval") as approval:
+            signing = {"verification": {"verified": True}}
+            git = [commit, path, "100644 blob ", json.dumps(self.manifest)]
+            for change, proof, timeline, commands, accepted in [
+                ({}, signing, events, git, True),
+                ({"merged_by": {"login": "operator", "type": "Bot"}}, signing, events, git, False),
+                ({"merged_by": {"login": "delegate", "type": "User"}}, signing, events, git, False),
+                ({}, {"verification": {"verified": False}}, events, git, False),
+                ({}, signing, events[::-1], git, False),
+                ({}, signing, events, [commit, 'other.json'], False),
+                ({}, signing, events, [commit, path, '120000 blob '], False),
+            ]:
+                self.gh.side_effect = [[brief], pr | change, issue, {"permission": "admin"}, {"protected": True}, proof]
+                self.pages.side_effect = [timeline, []]
+                with patch.object(requests.subprocess, "check_output", side_effect=commands):
+                    if accepted:
+                        self.assertEqual(requests.verify_promotion(self.manifest), 42)
+                    else:
+                        with self.assertRaises(ValueError):
+                            requests.verify_promotion(self.manifest)
+            approval.assert_not_called()
 
     def test_organization(self):
         config = json.loads((ROOT / "policies/issue-organization.json").read_text())

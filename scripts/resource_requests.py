@@ -90,10 +90,11 @@ def source(p, arguments):
     return run(arguments)
 
 
-def pages(endpoint):
+def pages(endpoint, *, api=None):
+    api = api or gh
     page = 1
     while True:
-        values = gh('GET', endpoint+('&' if '?' in endpoint else '?')+f'per_page=100&page={page}')
+        values = api('GET', endpoint+('&' if '?' in endpoint else '?')+f'per_page=100&page={page}')
         yield from values
         if len(values) < 100:
             break

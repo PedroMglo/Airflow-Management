@@ -80,6 +80,11 @@
     "Closed without verification",
     "Ready",
     "Awaiting review",
-    "Draft"
+    "Draft",
+    "Awaiting proposal",
+    "Awaiting CI",
+    "Ready for merge",
+    "CI failed",
+    "Review blocked"
   ]
 }

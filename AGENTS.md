@@ -8,3 +8,10 @@ Catálogo fixa SHAs completos; workers usam GitDagBundle oficial. Dependências 
 projetos ficam isoladas dos pacotes Airflow. Antes de promover: validar catálogo,
 locks, imagem, imports e dbt parse; só promover releases compatíveis. Nunca apagar
 volumes ou restaurar sobre uma base ativa. SSH deploy keys read-only por projeto.
+
+Agentes administrativos usam uma identidade própria com acesso limitado à tarefa.
+Uma publicação de engenharia através da ligação autorizada pelo proprietário
+conserva a identidade dessa ligação. Uma proposta ou parecer do agente não é
+revisão administrativa. Não obter credenciais ou chaves do proprietário. A
+autorização administrativa exige a identidade humana registada e os checks e
+a revisão nativos. Ver `docs/GITHUB-SECURITY.md`.

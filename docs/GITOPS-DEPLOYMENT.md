@@ -111,20 +111,95 @@ substitui o isolamento e a confiança dos autores.
 A análise da Casa em `docs/CASA-CANDIDATE-READINESS.md` mostra uma preparação sem
 ativação, distinguindo aprovações administrativas de recursos entregues.
 
-### Preparação do protocolo de aprovação única (issue #320)
+## Aprovação única dos novos deployments
 
-O renderer e parser suportam explicitamente a identidade reservada
-`merge-only/v1`. O hash usa o prefixo de domínio
-`platform-deployment/merge-only/v1\n` antes da revisão administrativa anterior
-e do manifesto canónico. O formato histórico, incluindo o hash, permanece
-inalterado. O parser só admite o novo formato com opt-in explícito; o corpo
-integral, autor bot, manifesto e fingerprint continuam vinculados.
+```mermaid
+flowchart TD
+  A[Branch registada e SHA do consumidor] --> B[Verificação inicial em leitura]
+  B --> C[Issue canónico por ambiente, SHA e revisão administrativa anterior]
+  C -->|Validação inicial aprovada| D[PR automático com um manifesto JSON]
+  C -->|Validação inicial falhou| F[Falha projetada no Operations]
+  D --> E[platform-required para o HEAD exato]
+  E -->|Check aprovado| G[Merge por administrador na main protegida]
+  D -->|Fecho sem merge| H[Rejeitado]
+  C -->|Fecho antes do merge| I[Cancelado]
+  G --> J[PRE, recursos independentes e evidência DEV para PRD]
+  J --> K[Drain quando necessário e rollout]
+  K --> L[POST e recibo nativo de sucesso]
+  L --> M[Fecho do issue e supersession comprovada]
+```
 
-**Esta etapa não ativa o novo lifecycle.** A descoberta, admissão de CI e
-verificação de promoção continuam a exigir o protocolo histórico. A próxima
-etapa deve ligar o novo protocolo simultaneamente à criação de PR, aos checks
-e à verificação de merge protegido; preservar os pedidos históricos sem
-reescrever corpos ou reaproveitar decisões. Antes da ativação, definir a
-rejeição/cancelamento persistente da mesma identidade, a seleção de pedidos
-legados pendentes, a recuperação de falhas de publicação e a reativação
-explícita. O opt-in no parser não confere autorização nem substitui recibos.
+A descoberta usa `air-dev` para DEV e `main` para PRD. Após a verificação
+inicial, o manager abre o issue e o PR data-only na mesma reconciliação. O
+manifesto retém os oito campos. O issue associa a origem registada, o SHA,
+o ambiente e o último commit first-parent que alterou o manifesto. O digest
+`merge-only/v1` usa o domínio `platform-deployment/merge-only/v1` e aparece no
+issue, no PR e na branch interna. O commit do bot é verificado pelo GitHub.
+O PR referencia o issue pelo número nativo e preserva o check obrigatório
+`platform-required`. O merge protegido é a decisão administrativa do deployment.
+A autorização de cada recurso continua a seguir o respetivo contrato e prova.
+
+Pedidos que já existem com a identidade histórica preservam o corpo, o hash,
+o número e o fluxo de comentário seguido de merge, incluindo pedidos ainda
+pendentes. A verificação de promoção reconhece os dois protocolos. A admissão
+confere o manifesto exato, a origem, o ambiente, o digest e a revisão anterior.
+Para o novo protocolo confere também a prova inicial da versão atual dos
+validadores e o histórico de fecho. Antes de aplicar, o manager exige commit de merge
+assinado e decisão do administrador autorizado, o conteúdo efetivo no
+histórico first-parent e os gates PRE/POST e de autorização em vigor.
+
+- **Rejeição.** Fechar o PR sem merge. O manager conserva a proposta e faz valer
+  a decisão mesmo perante reabertura do PR. A mesma identidade não volta a gerar
+  um PR.
+- **Cancelamento.** Fechar o issue canónico antes do merge. A admissão e a
+  aplicação consultam eventos nativos, inclusive quando o issue foi reaberto.
+  O fecho posterior à aplicação conserva a prova histórica.
+- **Supersession.** Uma proposta já baseada numa revisão anterior perde
+  elegibilidade no próximo check. A reconciliação só encerra uma proposta com
+  PR aberto após o sucessor no mesmo âmbito passar POST. Pedidos sem PR ou
+  decisão podem ser encerrados quando um descendente foi validado na mesma
+  branch. Históricos e recibos continuam consultáveis nos issues originais.
+- **Reativação.** O administrador usa `Request Deployment`, com projeto, ambiente,
+  SHA completo e `reactivate` para a versão do manifesto desativado. A identidade
+  é vinculada ao commit que o desativou e segue o mesmo PR protegido.
+- **Rollback.** O administrador seleciona explicitamente um SHA ainda contido na
+  branch registada. Trata-se de um novo pedido com a revisão administrativa
+  atual. Uma identidade rejeitada ou cancelada exige mudança legítima do SHA ou
+  da revisão administrativa anterior. A recuperação técnica mantém o seu
+  procedimento de snapshot, validação e observação de estado.
+
+A prova inicial é reutilizada apenas para o mesmo manifesto e os mesmos objetos
+Git dos validadores, políticas, contratos, runtime e scanner fixado. O manager
+confirma novamente a origem e a relação do SHA com a branch. A prova de CI de
+PR data-only é obtida a partir da main revista e do HEAD exato. Quando o evento
+nativo é suprimido, a reconciliação procura primeiro um run existente e faz
+`workflow_dispatch` apenas se não houver run. O sucesso inicial e o CI de
+proposta não substituem parsing nativo, autorizações vigentes, drift, verificação
+no worker, análise DEV/PRD ou recibo POST.
+
+A interface PostgreSQL documentada com o #263 está em
+[Integração PostgreSQL](POSTGRES-MANAGER-INTERFACE.md).
+
+## Medição dos automatismos
+
+O inventário Actions em UTC de 15-12-2026, 10:38–11:38, é a referência anterior
+à integração do #320. Os tempos usam o início do run, não o tempo por job.
+
+| Workflow | Runs | Sucessos | Skips | Cancelamentos | Falhas | Fila mediana (s) | Duração mediana (s) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Issue organization | 35 | 8 | 4 | 22 | 1 | 0 | 4 |
+| Resource request automation | 13 | 1 | 12 | 0 | 0 | 0 | 1 |
+| Request Deployment | 9 | 0 | 9 | 0 | 0 | 0 | 1 |
+| Reconcile deployments | 4 | 0 | 3 | 0 | 1 | 0 | 4,5 |
+| Reconcile resources | 4 | 1 | 3 | 0 | 0 | 0 | 1,5 |
+| Validate management release | 5 | 2 | 0 | 1 | 2 | 0 | 52 |
+
+A conclusão por run distingue disparos, skips e falhas. A comparação por job
+usa os endpoints de jobs e passos para contar validações iniciadas, incluindo
+runs que acabam cancelados, e as provas reutilizadas no summary. A alteração
+retira o trigger de comentário do organizador. Na janela anterior, esse evento
+originou nove runs do organizador. Os eventos nativos de issues, PR e CI, os
+`dispatches` explícitos e a agenda continuam a manter a projeção. Use a mesma
+janela completa depois do merge com `Platform Maintenance` e o coletor Actions
+existente. A janela após integração permanece NOT_VERIFIED até existir essa
+observação.

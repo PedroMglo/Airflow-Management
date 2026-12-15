@@ -14,9 +14,11 @@ from organize_issues import (
     classify_pr,
     deployment_lifecycle,
     engineering_parents,
+    next_action,
     operations_environment,
     parent_state,
     project_label,
+    pull_status,
     request_lifecycle,
     status_for,
     verify_projection,
@@ -88,9 +90,36 @@ class IssueOrganizationTests(unittest.TestCase):
         value=issue(body='<!-- platform-deployment example development '+('a'*64)+' -->',
                     user={'login':'github-actions[bot]'})
         cls=classify(value,CONFIG,{})
-        pr=value|{'state':'closed','merged_at':'2026-01-01'}
+        pr=value|{'body':value['body']+'\n\nRefs #99 · deployment','state':'closed','merged_at':'2026-01-01'}
         lifecycle=deployment_lifecycle({99:value},{100:pr},{99:cls},{100:classify_pr(pr,CONFIG)})
         self.assertEqual(status_for(value,lifecycle[99],[]),'Awaiting rollout')
+
+    @patch('organize_issues.gh')
+    def test_ci_on_exact_head_and_mergeable_state_drive_next_action(self, api):
+        sha='a'*40
+        pr={'number':100,'state':'open','head':{'sha':sha},'mergeable':True,'mergeable_state':'clean'}
+        check={'app':{'id':15368},'head_sha':sha,'status':'completed','conclusion':'success'}
+        for changes,checks,expected,action in [
+            ({},[check],'Ready for merge','Administrator · merge'),
+            ({'mergeable_state':'behind'},[check],'Awaiting CI','Automation'),
+            ({'mergeable_state':'blocked'},[check],'Review blocked','Operator · dependency'),
+            ({},[check|{'conclusion':'failure'}],'CI failed','Operator · failure'),
+            ({},[check|{'head_sha':'b'*40}],'Awaiting CI','Automation'),
+        ]:
+            api.side_effect=[pr|changes,{'check_runs':checks},[],{'workflow_runs':[]}]
+            self.assertEqual(pull_status('owner/repo',pr),expected)
+            self.assertEqual(next_action(expected),action)
+
+    def test_unrelated_engineering_reference_cannot_affect_deployment(self):
+        marker='<!-- platform-deployment example development '+('a'*64)+' -->'
+        request=issue(body=marker,state='closed',user={'login':'github-actions[bot]'})
+        unrelated=issue(number=320,body='Refs #99 '+marker,milestone={'number':2})
+        fake_pr=unrelated|{'merged_at':'2026-01-01'}
+        projection={n:classify(i,CONFIG,{}) for n,i in [(99,request),(320,unrelated)]}
+        deployment_lifecycle({99:request,320:unrelated},{100:fake_pr},projection,{100:classify_pr(fake_pr,CONFIG)})
+        self.assertEqual(status_for(request,projection[99],[]),'Closed without verification')
+        self.assertEqual(engineering_parents(projection,CONFIG,{320:unrelated}),{320:70})
+        self.assertEqual(parent_state([request]),'closed')
 
     def test_untrusted_markers_are_never_parsed_or_classified_as_requests(self):
         external={'login':'external-user'}

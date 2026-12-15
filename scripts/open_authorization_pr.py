@@ -370,7 +370,7 @@ def open_pr(issue_number,*,dry_run=False,decision='approve'):
     issue=gh('GET',f"repos/{authority()['repository']}/issues/{issue_number}")
     return open_batch_pr(marker_item(issue)['project_id'],issue_number=issue_number,dry_run=dry_run,decision=decision)
 
-def verified_pr(repo,branch,path,record,title,body,*,mode):
+def verified_pr(repo,branch,path,record,title,body):
     if os.environ.get('GITHUB_ACTIONS')!='true':
         raise ValueError('Scoped GitHub Actions identity required')
     base=require_current_main(repo)
@@ -394,10 +394,10 @@ def verified_pr(repo,branch,path,record,title,body,*,mode):
     else:gh('POST',f'repos/{repo}/git/refs',{'ref':'refs/heads/'+branch,'sha':commit['sha']})
     result=gh('POST',f'repos/{repo}/pulls',{'title':title,
         'body':body,'head':branch,'base':'main','maintainer_can_modify':False})
-    # App-created PR events may be suppressed or await workflow approval.
-    # Manifest PRs take full validation. Only approvals may use the short lane.
-    gh('POST',f'repos/{repo}/actions/workflows/validate.yml/dispatches',
-        {'ref':branch,'inputs':{'mode':mode,'base_sha':base}})
+    # Reuse a native PR run when it exists. Trusted main decides whether a
+    # validation dispatch is necessary after checking the exact proposal head.
+    gh('POST',f'repos/{repo}/actions/workflows/resource-requests.yml/dispatches',
+        {'ref':'main','inputs':{'ci_only':True}})
     return {'status':'OPENED_PR','number':result['number'],'url':result['html_url']}
 
 

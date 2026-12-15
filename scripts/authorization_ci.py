@@ -21,29 +21,33 @@ def eligible(pr,files,value,repo):
 
 
 def deployment_data_only(pr,files,repo,api):
+    return deployment_manifest(pr,files,repo,api) is not None
+
+
+def deployment_manifest(pr,files,repo,api):
     """Admit CI for one registered manifest, never approve its deployment."""
     if (pr['state']!='open' or pr['user']['login']!='github-actions[bot]'
         or pr['base']['ref']!='main' or pr['base']['repo']['full_name']!=repo
         or not pr['head'].get('repo') or pr['head']['repo']['full_name']!=repo
-        or len(files)!=1):return False
+        or len(files)!=1):return None
     branch=re.fullmatch(r'deployment/(development|production)/([a-z][a-z0-9-]{2,47})/([0-9a-f]{64})-([0-9a-f]{8})',pr['head']['ref'])
-    if not branch:return False
+    if not branch:return None
     env,project,digest,_=branch.groups()
     folder={'development':'dev','production':'prd'}[env]
     file=files[0]
     if (file['filename']!=f'projects/{folder}/{project}.json'
-        or file['status'] not in ['added','modified'] or file.get('changes',0)>100):return False
+        or file['status'] not in ['added','modified'] or file.get('changes',0)>100):return None
     if not re.match(re.escape(f'<!-- platform-deployment {project} {env} {digest} -->')+r'\n\nRefs #[1-9][0-9]* ',pr.get('body') or ''):
-        return False
+        return None
     blob=api('GET',f"repos/{repo}/git/blobs/{file['sha']}")
-    if blob.get('encoding')!='base64' or blob['size']>32768:return False
+    if blob.get('encoding')!='base64' or blob['size']>32768:return None
     try:
         value=json.loads(base64.b64decode(blob['content']))
         validate_manifest(value)
-        if value['project_id']!=project or value['environment']!=env or value['enabled'] is not True:return False
+        if value['project_id']!=project or value['environment']!=env or value['enabled'] is not True:return None
         project_binding(value)
-    except (ValueError,TypeError,KeyError):return False
-    return True
+    except (ValueError,TypeError,KeyError):return None
+    return value
 
 
 def pending_deployment_provenance(pr,files,repo,main,api):
@@ -52,22 +56,36 @@ def pending_deployment_provenance(pr,files,repo,main,api):
     This is read-only admission. No decision or grant is manufactured from a
     PR title, labels, comments by other actors or an outdated manifest.
     """
-    from deployment_requests import approval, decode_deployment_request
-    if not deployment_data_only(pr,files,repo,api):return False
+    from deployment_requests import (
+        approval,
+        candidate_key,
+        candidate_passed,
+        closed_before,
+        decode_deployment_request,
+        merge_only_request,
+    )
+    proposed = deployment_manifest(pr,files,repo,api)
+    if proposed is None:return False
     try:
         prefix='repos/'+repo
         match=re.match(r'^<!-- platform-deployment [^\n]+ -->\n\nRefs #([1-9][0-9]*) ',pr['body'])
         issue=api('GET',prefix+'/issues/'+match[1])
         if issue.get('state')!='open':return False
-        manifest,previous,marker,digest=decode_deployment_request(issue)
-        if not pr['body'].startswith(marker):return False
+        manifest,previous,marker,digest=decode_deployment_request(issue, allow_merge_only=True)
+        if not pr['body'].startswith(marker) or proposed != manifest:return False
         file=files[0]
-        blob=api('GET',prefix+'/git/blobs/'+file['sha'])
-        if json.loads(base64.b64decode(blob['content']))!=manifest:return False
         # Use the same first-parent history rule as verify_promotion, not
         # the REST commits list (which can include the proposal's side branch).
         expected=subprocess.check_output(['git','log','--first-parent','-1','--format=%H',main,'--',file['filename']],text=True).strip() or 'initial'
         if previous!=expected:return False
+        if merge_only_request(manifest,previous,digest):
+            if not pr['body'].startswith(f"{marker}\n\nRefs #{match[1]} · merge-only/v1\n"):
+                return False
+            if closed_before(repo,issue['number'],api=api) or closed_before(repo,pr['number'],api=api):
+                return False
+            commit = api('GET', prefix+'/git/commits/'+pr['head']['sha'])
+            return (commit.get('verification',{}).get('verified') is True
+                    and candidate_passed(repo,issue['number'],candidate_key(manifest,main),api=api))
         decision=approval(prefix,issue,digest)
         return bool(decision and decision['decision']=='approve')
     except (ValueError,TypeError,KeyError,AttributeError,IndexError,subprocess.CalledProcessError):
@@ -86,8 +104,12 @@ def check_deployment_pr(branch,head):
     comparison=gh('GET',prefix+'/compare/'+main+'...'+head)
     if comparison['merge_base_commit']['sha']!=main:
         raise ValueError('Deployment PR must incorporate current protected main')
-    if not pending_deployment_provenance(matches[0],comparison['files'],repo,main,gh):
-        raise ValueError('Deployment PR has stale, missing or rejected administrative approval')
+    files = comparison['files']
+    if not pending_deployment_provenance(matches[0],files,repo,main,gh):
+        raise ValueError('Deployment PR has stale, missing or rejected provenance')
+    entry = subprocess.check_output(['git', 'ls-tree', head, '--', files[0]['filename']], text=True)
+    if not entry.startswith('100644 blob '+files[0]['sha']+'\t'):
+        raise ValueError('Expected the exact regular manifest blob')
     if gh('GET',prefix+'/branches/main')['commit']['sha']!=main:
         raise ValueError('Main changed during deployment verification; rerun checks')
     return {'status':'PASS','pull_request':matches[0]['number'],'head':head,'base':main}

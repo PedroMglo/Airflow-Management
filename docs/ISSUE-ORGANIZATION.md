@@ -5,7 +5,7 @@ O manager usa dois GitHub Projects privados nativos, ligados ao repositório:
 - [Engineering](https://github.com/users/PedroMglo/projects/2): desenvolvimento da
   plataforma, agrupamento por Area, Status, milestone e vista de bloqueios.
 - [Operations](https://github.com/users/PedroMglo/projects/3): pedidos dos
-  consumidores, campos Consumer/Environment/Category/Status, vistas por consumidor,
+  consumidores, campos Consumer, Environment, Category, Status e Next action, vistas por consumidor,
   ambiente, categoria, aprovações pendentes, PR Review, Provisioning, Action Required,
   Deployments e History.
 
@@ -19,8 +19,7 @@ A leitura posterior dos campos verifica estado, âmbito e pertença de todos os 
 
 ## Manutenção contínua
 
-`.github/workflows/issue-organization.yml` executa perante eventos de issues,
-comentários de decisão, dispatch explícito e validação de main/PR relevante. A agenda
+`.github/workflows/issue-organization.yml` executa perante eventos de issues e PRs, dispatch explícito e conclusão de CI relevante. A agenda
 nativa de Actions reconcilia a cada 30 minutos, cobrindo eventos suprimidos pelo
 GITHUB_TOKEN e alterações de campos/dependências. Todas as execuções são
 serializadas. Não exige triagem administrativa manual.
@@ -66,9 +65,26 @@ anterior; uma reconciliação posterior retoma sem aprovar recursos.
 
 ## Estados e ambiente
 
-O ambiente exato do contrato é projetado sem converter conformance em development.
-Agregadores com vários ambientes mostram Multiple; trabalho genérico não classificado
-por ambiente mostra Unspecified. Um PR draft não é uma aprovação pendente. Um issue de
-deployment com PR aberto está Awaiting review; após merge fica Awaiting rollout até
-a prova nativa. Marcadores criados por autores externos não são pedidos administrativos.
-A reconciliação não atribui autorizações nem aplica código.
+O ambiente exato do contrato permanece no cartão. Agregadores com vários ambientes
+mostram Multiple. Trabalho genérico sem ambiente mostra Unspecified. O vínculo
+entre issue e PR de deployment exige número do issue, projeto, ambiente e digest.
+As propostas agrupadas de recursos só se refletem em issues com a mesma
+identidade e hash. Referências em trabalho de Engineering não afetam esses pedidos.
+
+| Situação observada | Status | Next action |
+| --- | --- | --- |
+| Pedido de autorização sem PR elegível | Awaiting approval | Administrator · authorization |
+| PR pronto, check correspondente ao SHA e GitHub indica merge possível | Ready for merge | Administrator · merge |
+| PR draft | Draft | Author · review |
+| PR ainda sem prova do HEAD exato ou atrás da main | Awaiting CI | Automation |
+| CI falhou ou a revisão está bloqueada | CI failed / Review blocked | Operator · failure / Operator · dependency |
+| Credencial pendente | Awaiting credentials | Credential custodian |
+| Proposta, provisionamento ou rollout pendentes | Awaiting proposal / Awaiting provisioning / Awaiting rollout | Automation |
+| Provisionamento, validação ou rollout falhou | Failed | Operator · failure |
+| Pedido terminado, substituído, rejeitado, cancelado ou encerrado sem prova | Done / Superseded / Rejected / Cancelled / Closed without verification | History |
+
+O merge termina o PR. O issue de deployment só aparece como Done com o recibo
+nativo no âmbito exato. O provisionador mantém a responsabilidade de fechar
+issues de recursos após prova efetiva ou supersession segura. O parent agrega
+os sub-issues nativos. Estas vistas orientam a intervenção e o GitHub e os
+validadores mantêm a autoridade sobre revisões, checks e autorização.

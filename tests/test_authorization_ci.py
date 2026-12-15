@@ -124,6 +124,36 @@ class DeploymentCITests(unittest.TestCase):
             self.value=self.value|{'commit_sha':'c'*40}
             self.assertFalse(pending_deployment_provenance(pr,self.files,self.repo,'e'*40,api))
 
+    @patch('deployment_requests.approval')
+    @patch('deployment_requests.candidate_key',return_value='f'*64)
+    @patch('authorization_ci.project_binding')
+    def test_merge_only_requires_ci_provenance_and_current_successful_proof(self,_binding,_key,approval):
+        from deployment_requests import request_body
+        previous='d'*40
+        marker,digest,body=request_body(self.value,previous,[],merge_only=True)
+        pr=self.pr|{'body':marker+'\n\nRefs #7 · merge-only/v1\n',
+                    'head':self.pr['head']|{'ref':'deployment/development/example/'+digest+'-12345678'}}
+        issue={'number':7,'state':'open','user':{'login':'github-actions[bot]'},'body':body}
+        proof={'body':'<!-- deployment-candidate-pass '+'f'*64+' -->\n','user':issue['user']}
+        closed=[];comments=[proof];signed=True
+        def api(method,path):
+            if '/events?' in path:return closed
+            if '/comments?' in path:return comments
+            if path.endswith('/issues/7'):return issue
+            if '/git/commits/' in path:return {'verification':{'verified':signed}}
+            return self.api(method,path)
+        with patch('authorization_ci.subprocess.check_output',return_value=previous):
+            self.assertTrue(pending_deployment_provenance(pr,self.files,self.repo,'e'*40,api))
+            comments=[]
+            self.assertFalse(pending_deployment_provenance(pr,self.files,self.repo,'e'*40,api))
+            comments=[proof];closed=[{'event':'closed'}]
+            self.assertFalse(pending_deployment_provenance(pr,self.files,self.repo,'e'*40,api))
+            closed=[];signed=False
+            self.assertFalse(pending_deployment_provenance(pr,self.files,self.repo,'e'*40,api))
+            signed=True;issue['body']=body+' edited'
+            self.assertFalse(pending_deployment_provenance(pr,self.files,self.repo,'e'*40,api))
+        approval.assert_not_called()
+
     @patch('authorization_ci.pending_deployment_provenance',side_effect=lambda p,f,r,m,api:deployment_data_only(p,f,r,api))
     @patch('authorization_ci.project_binding')
     @patch('authorization_ci.authority',return_value={'repository':'owner/manager'})
