@@ -2,9 +2,11 @@
 
 import hashlib
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
+import uuid
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -103,6 +105,106 @@ class EvidenceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "No successful run with a proved runtime"):
                 promotion.dev_proofs(candidate, self.inputs["runtime"])
 
+    def test_split_dags_read_artifacts_from_the_proved_task_attempt(self):
+        state = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        deployments = state / "deployments"
+        deployments.mkdir()
+        bindings = {
+            "wave.raw.ingest": {
+                "run_key": "uuid", "tasks": {"dlt": "ingestion.load"}, "state_subdir": "recorder",
+            },
+            "wave.marts.build": {"run_key": "hex", "tasks": {"dbt": "transformation.build_models"}},
+        }
+        dev = {
+            "id": "wave", "environment": "development", "enabled": True,
+            "commit": self.manifest["commit_sha"], "repository_slug": "owner/wave",
+            "requirements_lock_sha256": "lock", "components": ["airflow", "dbt", "dlt"],
+            "artifact_dir": str(state / "artifacts"), "dlt_state_dir": str(state / "dlt-state"),
+            "promotion_artifact_tasks": bindings,
+        }
+        candidate = dev | {"environment": "production"}
+        receipt = {
+            "status": "PASS", "projects": [dev], "manager_commit": "current",
+            "deployment_checks": {"wave": {"status": "PASS"}},
+            "observed_versions": dict.fromkeys(bindings, dev["commit"]),
+        }
+        (deployments / "current.json").write_text(json.dumps(receipt))
+
+        def place_artifact(dag, component, attempt, filename, content):
+            run_key = uuid.uuid5(uuid.NAMESPACE_URL, dag + "shared-run-id")
+            directory = run_key.hex if bindings[dag]["run_key"] == "hex" else str(run_key)
+            task = bindings[dag]["tasks"][component]
+            folder = Path(dev["artifact_dir"]) / directory / task / str(attempt) / component
+            folder.mkdir(parents=True, exist_ok=True)
+            target = folder / filename
+            target.write_text(json.dumps(content))
+            return target
+
+        place_artifact("wave.raw.ingest", "dlt", 1, "load_info.json", {
+            "pipeline": {"pipeline_name": "wave"},
+            "load_packages": [{"state": "loaded", "jobs": [{"state": "completed_jobs"}]}],
+        })
+        checkpoint = Path(dev["dlt_state_dir"]) / "development/recorder/wave/state.json"
+        checkpoint.parent.mkdir(parents=True)
+        checkpoint.write_text(json.dumps({
+            "pipeline_name": "wave", "_state_version": 2,
+            "sources": {"source": {"resources": {"stream": {
+                "incremental": {"cursor": {"initial_value": 0, "last_value": 1}},
+            }}}},
+        }))
+        for attempt in (1, 2):
+            place_artifact("wave.marts.build", "dbt", attempt, "manifest.json", {"nodes": {"test.wave.rows": {}}})
+            results = place_artifact("wave.marts.build", "dbt", attempt, "run_results.json", {
+                "metadata": {"invocation_id": "proof"},
+                "results": [{"unique_id": "test.wave.rows", "status": "pass"}],
+            })
+
+        def api(path):
+            dag = path.split("/")[4]
+            if "?state=success" in path:
+                return {"dag_runs": [{"dag_run_id": "shared-run-id", "bundle_version": dev["commit"], "dag_versions": []}]}
+            number = 1 if dag == "wave.raw.ingest" else 2
+            return {"task_instances": [{
+                "state": "success", "hostname": "dev-worker", "map_index": -1,
+                "task_id": next(iter(bindings[dag]["tasks"].values())), "try_number": number,
+            }], "total_entries": 1}
+
+        native_run = subprocess.run
+
+        def read_artifact(command, **kwargs):
+            return native_run([sys.executable, "-B", "-c", command[-1]], **kwargs)
+
+        config = {"project_profiles": {"wave": "group"}, "execution_profiles": {"group": {"service": "worker"}}}
+        responses = ["worker", json.dumps([{"Id": "worker", "Config": {"Hostname": "dev-worker"}, "Image": "image"}])]
+        layers = json.dumps([{"RootFS": {"Layers": ["approved-layer"]}}])
+        with (
+            patch.object(promotion, "state_root", return_value=state),
+            patch.object(promotion, "validation_tree", return_value="same-tree"),
+            patch.object(promotion, "authority", return_value=config),
+            patch.object(promotion, "docker", side_effect=(responses + [layers, layers]) * 2),
+            patch.object(promotion, "client", return_value=api),
+            patch.object(promotion.subprocess, "run", side_effect=read_artifact),
+        ):
+            self.assertEqual(promotion.missing_dev_checks(dev["components"], promotion.dev_proofs(candidate, self.inputs["runtime"])), [])
+            results.unlink()
+            self.assertEqual(promotion.observe_dev_proofs(candidate, self.inputs["runtime"]), {})
+
+        with self.assertRaisesRegex(ValueError, "omit a project component"):
+            promotion.promotion_tasks(dev | {"promotion_artifact_tasks": {
+                dag: {"run_key": "uuid", "tasks": {"dbt": "transformation.build_models"}} for dag in bindings
+            }}, bindings)
+        with self.assertRaisesRegex(ValueError, "Invalid native run key"):
+            promotion.promotion_tasks(dev | {"promotion_artifact_tasks": {
+                dag: binding | {"run_key": "auto"} for dag, binding in bindings.items()
+            }}, bindings)
+        with self.assertRaisesRegex(ValueError, "Invalid dlt state subdirectory"):
+            promotion.promotion_tasks(dev | {"promotion_artifact_tasks": bindings | {
+                "wave.marts.build": bindings["wave.marts.build"] | {"state_subdir": "recorder"},
+            }}, bindings)
+        self.assertIsNone(promotion.artifact_attempts({"dbt": "build"}, [{
+            "task_id": "build", "state": "skipped", "map_index": -1, "try_number": 1,
+        }]))
+
     def test_consumers_profiles_and_post(self):
         dev = self.matrix()
         self.assertTrue(dev["pre_ready"])
@@ -174,13 +276,15 @@ class EvidenceTests(unittest.TestCase):
             gh.assert_called_once()
 
     def test_rollout_report_publishes_only_recognized_reasons(self):
-        rollout = {"status": "NOT_VERIFIED", "reason": "EXECUTION_PROFILE_NOT_PROVISIONED"}
+        rollout = {"status": "NOT_VERIFIED"}
         with patch.object(requests, "gh") as gh, patch.object(requests, "pages", return_value=[]):
-            requests.publish_report("team/manager", 42, self.matrix(failures=["PRE-03"]), rollout=rollout)
-            self.assertIn("Rollout · Blocked · `EXECUTION_PROFILE_NOT_PROVISIONED`", gh.call_args.args[2]["body"])
+            for reason in ("EXECUTION_PROFILE_NOT_PROVISIONED", "DBT_POSTGRES_METADATA_NOT_PROVISIONED"):
+                requests.publish_report("team/manager", 42, self.matrix(failures=["PRE-03"]),
+                                        rollout=rollout | {"reason": reason})
+                self.assertIn(f"Rollout · Blocked · `{reason}`", gh.call_args.args[2]["body"])
             with self.assertRaisesRegex(ValueError, "Unknown deployment rollout reason"):
                 requests.publish_report("team/manager", 42, self.matrix(), rollout=rollout | {"reason": "arbitrary text"})
-            gh.assert_called_once()
+            self.assertEqual(gh.call_count, 2)
 
     def test_missing_evidence_stops_rollout_and_persists_result(self):
         folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -306,23 +410,30 @@ class EvidenceTests(unittest.TestCase):
 
         generate = deploy.generate.side_effect
 
-        def missing_profile(*args, manifests):
-            if manifests[0] == wave:
-                raise deploy.ExecutionProfileNotProvisioned('EXECUTION_PROFILE_NOT_PROVISIONED')
-            return generate(*args, manifests=manifests)
+        for error, reason in (
+            (deploy.ExecutionProfileNotProvisioned('EXECUTION_PROFILE_NOT_PROVISIONED'),
+             'EXECUTION_PROFILE_NOT_PROVISIONED'),
+            (deploy.DbtPostgresMetadataNotProvisioned('Incomplete approved PostgreSQL metadata for dbt'),
+             'DBT_POSTGRES_METADATA_NOT_PROVISIONED'),
+        ):
+            def missing_profile(*args, manifests, cause=error):
+                if manifests[0] == wave:
+                    raise cause
+                return generate(*args, manifests=manifests)
 
-        with (patch.object(requests,'verify_promotion',side_effect=[10,11]),
-              patch.object(deploy,'generate',side_effect=missing_profile),
-              patch.object(requests,'publish_report') as publish,
-              patch('promotion_checks.dev_proofs',side_effect=dev_proofs),
-              patch.dict(deploy.os.environ,{'GITHUB_ACTIONS':'true'})):
-            failed_plan = deploy.prepare(output, receipt={'status':'PASS','projects':[bind(old)]})
-        self.assertEqual(failed_plan['index']['projects'],[bind(old),bind(storm)])
-        self.assertEqual(failed_plan['deferred_projects']['wave']['reason'],'EXECUTION_PROFILE_NOT_PROVISIONED')
-        checks = {row['id']: row['status'] for row in publish.call_args.args[2]['checks']}
-        self.assertEqual(checks['PRE-01'],'PASS')
-        self.assertEqual(checks['PRE-03'],'FAIL')
-        self.assertEqual(checks['POST-01'],'PENDING')
+            with (self.subTest(reason=reason),
+                  patch.object(requests,'verify_promotion',side_effect=[10,11]),
+                  patch.object(deploy,'generate',side_effect=missing_profile),
+                  patch.object(requests,'publish_report') as publish,
+                  patch('promotion_checks.dev_proofs',side_effect=dev_proofs),
+                  patch.dict(deploy.os.environ,{'GITHUB_ACTIONS':'true'})):
+                failed_plan = deploy.prepare(output, receipt={'status':'PASS','projects':[bind(old)]})
+                self.assertEqual(failed_plan['index']['projects'], [bind(old), bind(storm)])
+                self.assertEqual(failed_plan['deferred_projects']['wave']['reason'], reason)
+                checks = {row['id']: row['status'] for row in publish.call_args.args[2]['checks']}
+                self.assertEqual(checks['PRE-01'],'PASS')
+                self.assertEqual(checks['PRE-03'],'FAIL')
+                self.assertEqual(checks['POST-01'],'PENDING')
 
         # A successful planning readback cannot stand in for the final PRE gate.
         read_dev.side_effect = ValueError("DEV evidence changed")
