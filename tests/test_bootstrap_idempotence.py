@@ -1,4 +1,6 @@
 """Bootstrap never rotates live credentials or overwrites an unrelated identity."""
+import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -10,6 +12,37 @@ import bootstrap_secrets as bootstrap
 
 
 class BootstrapTests(unittest.TestCase):
+    def test_consumes_delivered_postgres_identity_without_issuer_key(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ca = root / 'issuer'
+            ca.mkdir(mode=0o700)
+            identity = root / 'identity'
+            identity.mkdir(mode=0o700)
+            subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
+                            '-keyout', str(ca/'ca.key'), '-out', str(ca/'ca.crt'),
+                            '-days', '1', '-subj', '/CN=disposable-test-ca'], check=True,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            bootstrap.certificate(identity, ca, 'test_role')
+            bootstrap.write_once(identity/'database-password', 'test-only-password')
+            bootstrap.write_once(identity/'identity.json', json.dumps({
+                'environment': 'dev', 'database': 'test_database', 'role': 'test_role'}))
+            known_hosts = root / 'known_hosts'
+            known_hosts.write_text('fixture only')
+            config = {'id': 'dev', 'metadata_database': 'test_database', 'metadata_role': 'test_role'}
+            with (patch.object(bootstrap, 'environment', return_value=config),
+                  patch.object(bootstrap, 'load_manifests', return_value=[]),
+                  patch.object(bootstrap, 'certificate', side_effect=AssertionError('unexpected signing'))):
+                target = root/'state'
+                bootstrap.bootstrap(None, known_hosts, state_directory=target, postgres_identity_dir=identity)
+                bootstrap.bootstrap(None, known_hosts, state_directory=target, postgres_identity_dir=identity)
+                for name in ('client.crt', 'client.key', 'ca.crt', 'database-password'):
+                    self.assertEqual((target/'secrets'/name).read_bytes(), (identity/name).read_bytes())
+                config['id'] = 'prd'
+                with self.assertRaisesRegex(ValueError,'differs from the environment'):
+                    bootstrap.bootstrap(None, known_hosts, state_directory=root/'prd', postgres_identity_dir=identity)
+                self.assertFalse((root/'prd').exists())
+
     def test_existing_file_requires_same_content_and_private_mode(self):
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/'token'
