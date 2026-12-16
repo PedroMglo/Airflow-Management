@@ -1,4 +1,4 @@
-"""Administrative bindings for HTTPS CONNECT through a dedicated proxy."""
+"""Administrative bindings for network access from dedicated workers."""
 
 import hashlib
 import json
@@ -9,6 +9,35 @@ NAME = re.compile(r"[a-z0-9][a-z0-9_-]{1,95}")
 HOST = re.compile(r"[a-z][a-z0-9-]{1,62}")
 DESTINATION = re.compile(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+")
 BINDING_KEYS = {"container", "host", "port", "worker_network", "outbound_network", "image", "config_sha256"}
+
+
+def private_endpoint_name(project, host):
+    return f"{project}-private-{host}"
+
+
+def private_endpoint_binding(contract, policy):
+    access = contract["access"]
+    if access["type"] != "network":
+        return None
+    host = access["host"]
+    project = contract["request"]["project_id"]
+    destination = policy.get("network_destinations", {}).get(host, {})
+    binding = destination.get("private_endpoints", {}).get(project)
+    if binding is None:
+        return None
+    if (
+        not isinstance(binding, dict)
+        or binding.keys() != {"container", "image", "worker_network"}
+        or not HOST.fullmatch(host)
+        or access["protocol"] != "tcp"
+        or destination.get("ports") != [access["port"]]
+        or any(not isinstance(binding[key], str) or not NAME.fullmatch(binding[key])
+               for key in ("container", "worker_network"))
+        or not isinstance(binding["image"], str)
+        or not re.fullmatch(r"sha256:[a-f0-9]{64}", binding["image"])
+    ):
+        raise ValueError("Invalid administrative private endpoint binding")
+    return binding.copy()
 
 
 def squid_config(listeners):

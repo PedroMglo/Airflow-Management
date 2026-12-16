@@ -577,9 +577,6 @@ def matches_receipt(receipt, plan, api, output):
     projects = plan['index']['projects']
     if receipt.get('runtime_image') != plan['runtime_image'] or receipt.get('projects') != projects:
         raise RuntimeError('Release receipt differs from the authorized plan')
-    for name in plan.get('requests',{}):
-        if receipt.get('deployment_checks',{}).get(name,{}).get('status')!='PASS':
-            raise RuntimeError('Incomplete release evidence')
     expected = receipt['observed_versions']
     for project in projects:
         selected = [v for k,v in expected.items() if k.startswith(project['id']+'.')]
@@ -587,7 +584,11 @@ def matches_receipt(receipt, plan, api, output):
             raise RuntimeError('Inconsistent release inventory')
     verify_inventory(api, expected, projects)
     verify_live(receipt['image'],output,projects,worker_images=receipt.get('worker_images'),selected=set(plan.get('requests',{})) or None)
-    return True
+    # A healthy retained bundle can regain an eligible request without changing
+    # the release fingerprint. Obtain the missing PRE/POST evidence by applying
+    # the reviewed plan again, with the live drift checks still enforced.
+    checks = receipt.get('deployment_checks', {})
+    return all(checks.get(name, {}).get('status') == 'PASS' for name in plan.get('requests', {}))
 
 
 def rollout_checks(plan, validation, revision, output, *, observed=None, api=None, image=None):

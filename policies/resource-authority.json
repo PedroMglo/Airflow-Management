@@ -439,6 +439,18 @@
         }
       },
       "network_destinations": {
+        "pdkp-paperless-api": {
+          "ports": [
+            8000
+          ],
+          "private_endpoints": {
+            "pdkp": {
+              "container": "knowledge-base-dev-paperless-paperless-1",
+              "image": "sha256:7c1d98afd200def9e2bad3a377d30829e8d486554b3c818995af5860114ea17f",
+              "worker_network": "airflow-management_pdkp-private-pdkp-paperless-api"
+            }
+          }
+        },
         "oauth2.googleapis.com": {
           "ports": [
             443

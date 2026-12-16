@@ -125,6 +125,20 @@ class WorkloadTests(unittest.TestCase):
         }})
         self.assertEqual(model['services']['worker-alpha']['networks'], ['alpha-https-proxy'])
         self.assertNotIn('networks', model['services']['worker-beta'])
+        endpoint = {'worker_network': 'airflow-management_alpha-private-alpha-paperless'}
+        self.alpha['resource_envelopes'].append({
+            'project_id': 'alpha', 'environment': 'development', 'kind': 'access',
+            'request': {'access': {'type': 'network', 'host': 'alpha-paperless'}},
+            'bindings': {'private_endpoint': endpoint},
+        })
+        model = overlay([self.alpha, self.beta], self.policy)
+        self.assertEqual(model['services']['worker-alpha']['networks'],
+                         ['alpha-https-proxy', 'alpha-private-alpha-paperless'])
+        self.assertNotIn('networks', model['services']['worker-beta'])
+        endpoint['worker_network'] = 'airflow-management-production_alpha-private-alpha-paperless'
+        with self.assertRaisesRegex(ValueError, 'another project or environment'):
+            overlay([self.alpha, self.beta], self.policy)
+        endpoint['worker_network'] = 'airflow-management_alpha-private-alpha-paperless'
         route['worker_network'] = 'airflow-management-production_alpha-https-proxy'
         with self.assertRaisesRegex(ValueError, 'another project or environment'):
             overlay([self.alpha, self.beta], self.policy)
