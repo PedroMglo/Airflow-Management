@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home_electricity_eredes_dbt",
+  "issue_number": 457,
+  "kind": "connection",
+  "project_id": "home-electricity",
+  "request_sha256": "8ce27d0733c9abdbdd04596a572527abdf431fab87360579c804a9497313efa8",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "57665aca1f81ac6416ef3a701f77f6f6c14d477a",
+    "path": "airflow/contracts/connections/home_electricity_eredes_dbt.yml",
+    "repository": "PedroMglo-Labs/home-electricity"
+  }
+}
