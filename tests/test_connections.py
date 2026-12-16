@@ -28,6 +28,42 @@ from validation.connections import request_hash, validate_request
 
 
 class GitHubApprovalTransportTests(unittest.TestCase):
+    @patch.dict('resource_requests._conditional_admin_responses', clear=True)
+    @patch('resource_requests.urlopen')
+    def test_conditional_branch_read_revalidates_and_observes_changed_protection(self, urlopen):
+        endpoint = 'repos/team/repo/branches/main'
+        original = BytesIO(b'{"protected": true}')
+        original.headers = {'ETag': '"original"'}
+        changed = BytesIO(b'{"protected": false}')
+        changed.headers = {'ETag': '"changed"'}
+        urlopen.side_effect = [original, HTTPError('', 304, 'Not Modified', {}, None), changed]
+
+        first = gh('GET', endpoint, token='fixture')
+        first['protected'] = False
+        self.assertTrue(gh('GET', endpoint, token='fixture')['protected'])
+        self.assertFalse(gh('GET', endpoint, token='fixture')['protected'])
+        requests = [call.args[0] for call in urlopen.call_args_list]
+        self.assertEqual([request.get_header('If-none-match') for request in requests],
+                         [None, '"original"', '"original"'])
+
+    @patch.dict('resource_requests._conditional_admin_responses', clear=True)
+    @patch('resource_requests.urlopen')
+    def test_conditional_permission_read_never_reuses_denied_or_other_credentials(self, urlopen):
+        endpoint = 'repos/team/repo/collaborators/owner/permission'
+        original = BytesIO(b'{"permission": "admin"}')
+        original.headers = {'ETag': '"admin"'}
+        other = BytesIO(b'{"permission": "read"}')
+        other.headers = {'ETag': '"reader"'}
+        urlopen.side_effect = [original, HTTPError('', 403, 'Forbidden', {}, None), other]
+
+        self.assertEqual(gh('GET', endpoint, token='admin')['permission'], 'admin')
+        with self.assertRaises(HTTPError):
+            gh('GET', endpoint, token='admin')
+        self.assertEqual(gh('GET', endpoint, token='reader')['permission'], 'read')
+        requests = [call.args[0] for call in urlopen.call_args_list]
+        self.assertEqual([request.get_header('If-none-match') for request in requests],
+                         [None, '"admin"', None])
+
     @patch('resource_requests.time.sleep')
     @patch('resource_requests.urlopen')
     def test_disconnect_retries_the_same_approval_read(self, urlopen, sleep):
