@@ -130,7 +130,7 @@ def plan():
 
 def validate_source_revision(target, manifest):
     """Re-observe registration and branch ancestry even on a validation cache hit."""
-    project_binding(manifest)
+    binding = project_binding(manifest)
     project = {"repository_slug": target["repository"]}
     sha = manifest["commit_sha"]
     if target.get("revision"):
@@ -141,11 +141,12 @@ def validate_source_revision(target, manifest):
         )
     elif source(project, ["rev-parse", "origin/" + target["branch"]]).strip() != sha:
         raise ValueError("Not the selected branch tip")
+    return binding
 
 
 def validate_candidate(target, checkout, manifest, evidence=None):
     """Check only immutable data on the hosted runner. Never import consumer code."""
-    validate_source_revision(target, manifest)
+    binding = validate_source_revision(target, manifest)
     project = {"repository_slug": target["repository"]}
     sha = manifest["commit_sha"]
     if evidence is None:
@@ -170,7 +171,7 @@ def validate_candidate(target, checkout, manifest, evidence=None):
     )
     roots = source(project, ["ls-tree", "--name-only", "-z", sha]).split("\0")
     siblings = {Path(name).stem for name in roots if name and name != "airflow"}
-    results = check_project(checkout, siblings=siblings)
+    results = check_project(checkout, siblings=siblings, observability_version=binding.get("observability_version"))
     passed, failures = static_checks(results, repository=True)
     proofs.update(passed)
     if "contracts" in passed:

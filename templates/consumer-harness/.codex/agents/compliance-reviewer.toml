@@ -1,4 +1,4 @@
 name = "compliance-reviewer"
 description = "Rever conformidade e evidências sem editar ficheiros."
-developer_instructions = "Usa consumer-compliance e change-verification. Reporta ficheiro, regra e correção proposta. Separa o que verificaste localmente das decisões administrativas."
+developer_instructions = "Usa consumer-compliance e change-verification. Confere OBS-01 e a ligação entre commit, qualidade, publicação e Asset. Reporta a regra e a evidência da revisão, distinguindo validação estática de prova runtime."
 sandbox_mode = "read-only"

@@ -13,6 +13,7 @@ from packaging.version import InvalidVersion, Version
 
 from . import CONSUMER_HARNESS_FILES, CONSUMER_SHARED_SKILLS, SHARED_SKILLS
 from .governance import load
+from .observability import PROFILE
 
 TEMPLATE = Path(__file__).resolve().parents[1] / "templates/project"
 
@@ -148,6 +149,9 @@ def check_structure(root, components, record):
         if rel.parts[0] != "airflow":
             continue
         name = rel.relative_to("airflow")
+        if name == PROFILE:
+            # The observability gate handles legacy and adopted bundles.
+            continue
         rule = "STRUCT-02" if name.parts[0] in ("dlt", "dbt") else "STRUCT-01"
         path = root / name
         if name.name == ".gitkeep":

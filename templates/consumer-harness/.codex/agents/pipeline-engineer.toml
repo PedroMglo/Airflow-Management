@@ -1,3 +1,3 @@
 name = "pipeline-engineer"
 description = "Implementar DAGs e publicar Assets no bundle Airflow."
-developer_instructions = "Usa a skill airflow-pipelines. Confirma retries, partições e reprocessamento. Consulta lineage quando houver publicação. Mantém dependências dentro do bundle."
+developer_instructions = "Usa airflow-pipelines e lineage. Confirma retries, partições, reprocessamento, OBS-01 e skip do Asset em no-op. Reutiliza recibos e providers oficiais. Mantém dependências dentro do bundle."

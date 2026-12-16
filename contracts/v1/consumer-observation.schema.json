@@ -1,0 +1,207 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Sanitized consumer observation",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "event_id", "operation", "observed_at", "severity", "context", "event"],
+  "properties": {
+    "version": {"const": 1},
+    "event_id": {"$ref": "#/$defs/uuid"},
+    "operation": {"$ref": "#/$defs/id"},
+    "observed_at": {"$ref": "#/$defs/utc"},
+    "severity": {"enum": ["info", "warning", "error"]},
+    "context": {"$ref": "#/$defs/context"},
+    "event": {
+      "oneOf": [
+        {"$ref": "#/$defs/source_check"},
+        {"$ref": "#/$defs/dataset_load"},
+        {"$ref": "#/$defs/quality_result"},
+        {"$ref": "#/$defs/product_publication"},
+        {"$ref": "#/$defs/asset_delivery"}
+      ]
+    }
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}(?![\\s\\S])"},
+    "digest": {"type": "string", "pattern": "^[0-9a-f]{64}(?![\\s\\S])"},
+    "uuid": {"type": "string", "pattern": "^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}(?![\\s\\S])"},
+    "utc": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,6})?Z(?![\\s\\S])"},
+    "error_code": {"enum": ["source_unreachable", "source_forbidden", "invalid_data", "conflict", "timeout",
+      "dependency_unavailable", "quality_failed", "processing_failed", "publication_failed"]},
+    "context": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["environment", "project_id", "dag_id", "run_ref_sha256", "task_id", "map_index",
+        "attempt", "bundle_sha", "dataset_id", "started_at"],
+      "properties": {
+        "environment": {"enum": ["dev", "prd"]},
+        "project_id": {"$ref": "#/$defs/id"},
+        "domain_id": {"$ref": "#/$defs/id"},
+        "dag_id": {"$ref": "#/$defs/id"},
+        "run_ref_sha256": {"$ref": "#/$defs/digest"},
+        "task_id": {"$ref": "#/$defs/id"},
+        "map_index": {"type": "integer", "minimum": -1},
+        "attempt": {"type": "integer", "minimum": 1},
+        "bundle_sha": {"type": "string", "pattern": "^[0-9a-f]{40}(?![\\s\\S])"},
+        "dataset_id": {"$ref": "#/$defs/id"},
+        "started_at": {"$ref": "#/$defs/utc"},
+        "lineage_run_id": {"$ref": "#/$defs/uuid"}
+      }
+    },
+    "metric": {
+      "oneOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["value", "precision", "origin"],
+          "properties": {
+            "value": {"type": "integer", "minimum": 0, "maximum": 9223372036854775807},
+            "precision": {"enum": ["exact", "estimated"]},
+            "origin": {"enum": ["dlt_load_info", "dbt_adapter_response", "postgres_rowcount", "validated_read", "postgres_statistics"]}
+          },
+          "if": {"properties": {"origin": {"const": "postgres_statistics"}}},
+          "then": {"properties": {"precision": {"const": "estimated"}}}
+        }
+      ]
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "received": {"$ref": "#/$defs/metric"},
+        "inserted": {"$ref": "#/$defs/metric"},
+        "updated": {"$ref": "#/$defs/metric"},
+        "deleted": {"$ref": "#/$defs/metric"},
+        "rejected": {"$ref": "#/$defs/metric"},
+        "duplicate": {"$ref": "#/$defs/metric"},
+        "affected": {"$ref": "#/$defs/metric"}
+      }
+    },
+    "coverage": {"type": "number", "minimum": 0, "maximum": 1},
+    "partition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "counts"],
+      "dependentRequired": {"window_from": ["window_to"], "window_to": ["window_from"]},
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "kind": {"enum": ["physical", "logical_window"]},
+        "window_from": {"$ref": "#/$defs/utc"},
+        "window_to": {"$ref": "#/$defs/utc"},
+        "coverage": {"$ref": "#/$defs/coverage"},
+        "counts": {"$ref": "#/$defs/counts"}
+      },
+      "if": {"properties": {"kind": {"const": "logical_window"}}},
+      "then": {"required": ["window_from", "window_to"]}
+    },
+    "source_check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "state", "source_id"],
+      "properties": {
+        "kind": {"const": "source_check"},
+        "state": {"enum": ["changed", "no_change", "no_data", "inaccessible", "failed", "skipped"]},
+        "source_id": {"$ref": "#/$defs/id"},
+        "revision_sha256": {"$ref": "#/$defs/digest"},
+        "watermark_sha256": {"$ref": "#/$defs/digest"},
+        "error_code": {"$ref": "#/$defs/error_code"}
+      },
+      "if": {"properties": {"state": {"enum": ["inaccessible", "failed"]}}},
+      "then": {"required": ["error_code"]},
+      "else": {"not": {"required": ["error_code"]}}
+    },
+    "dataset_load": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "state", "operation_id", "counts"],
+      "properties": {
+        "kind": {"const": "dataset_load"},
+        "state": {"enum": ["committed", "failed", "no_op"]},
+        "operation_id": {"$ref": "#/$defs/uuid"},
+        "committed_at": {"$ref": "#/$defs/utc"},
+        "input_sha256": {"$ref": "#/$defs/digest"},
+        "watermark_sha256": {"$ref": "#/$defs/digest"},
+        "supersedes_id": {"$ref": "#/$defs/uuid"},
+        "counts": {"$ref": "#/$defs/counts"},
+        "partitions": {"type": "array", "maxItems": 256, "items": {"$ref": "#/$defs/partition"}},
+        "error_code": {"$ref": "#/$defs/error_code"}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"state": {"const": "committed"}}},
+          "then": {"required": ["committed_at"]},
+          "else": {
+            "not": {"anyOf": [{"required": ["committed_at"]}, {"required": ["partitions"]}, {"required": ["supersedes_id"]}]},
+            "properties": {"counts": {"properties": {"inserted": {"type": "null"}, "updated": {"type": "null"},
+              "deleted": {"type": "null"}, "affected": {"type": "null"}}}}
+          }
+        },
+        {
+          "if": {"properties": {"state": {"const": "failed"}}},
+          "then": {"required": ["error_code"]},
+          "else": {"not": {"required": ["error_code"]}}
+        }
+      ]
+    },
+    "quality_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "state", "check_id", "rule_version"],
+      "dependentRequired": {"input_sha256": ["transformation_sha256"], "transformation_sha256": ["input_sha256"]},
+      "properties": {
+        "kind": {"const": "quality_result"},
+        "state": {"enum": ["pass", "fail", "blocked", "not_applicable"]},
+        "check_id": {"$ref": "#/$defs/id"},
+        "rule_version": {"$ref": "#/$defs/id"},
+        "artifact_sha256": {"$ref": "#/$defs/digest"},
+        "input_sha256": {"$ref": "#/$defs/digest"},
+        "transformation_sha256": {"$ref": "#/$defs/digest"}
+      }
+    },
+    "product_publication": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "state", "product_id", "product_version", "transformation_sha256"],
+      "properties": {
+        "kind": {"const": "product_publication"},
+        "state": {"enum": ["published", "failed", "no_op"]},
+        "product_id": {"$ref": "#/$defs/id"},
+        "product_version": {"$ref": "#/$defs/id"},
+        "input_sha256": {"$ref": "#/$defs/digest"},
+        "transformation_sha256": {"$ref": "#/$defs/digest"},
+        "validation_id": {"$ref": "#/$defs/uuid"},
+        "committed_at": {"$ref": "#/$defs/utc"},
+        "published_at": {"$ref": "#/$defs/utc"},
+        "coverage": {"$ref": "#/$defs/coverage"},
+        "asset_id": {"$ref": "#/$defs/id"},
+        "error_code": {"$ref": "#/$defs/error_code"}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"state": {"const": "published"}}},
+          "then": {"required": ["validation_id", "input_sha256", "committed_at", "published_at", "asset_id"]},
+          "else": {"not": {"anyOf": [{"required": ["asset_id"]}, {"required": ["validation_id"]},
+            {"required": ["committed_at"]}, {"required": ["published_at"]}]}}
+        },
+        {
+          "if": {"properties": {"state": {"const": "failed"}}},
+          "then": {"required": ["error_code"]},
+          "else": {"not": {"required": ["error_code"]}}
+        }
+      ]
+    },
+    "asset_delivery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "state", "publication_id", "asset_id", "product_id"],
+      "properties": {
+        "kind": {"const": "asset_delivery"},
+        "state": {"enum": ["emitted", "failed", "already_emitted"]},
+        "publication_id": {"$ref": "#/$defs/uuid"},
+        "asset_id": {"$ref": "#/$defs/id"},
+        "product_id": {"$ref": "#/$defs/id"}
+      }
+    }
+  }
+}

@@ -13,6 +13,9 @@ import yaml
 from jsonschema import Draft202012Validator
 
 from .governance import load as load_contract
+from .observability import RULE as OBSERVABILITY_RULE
+from .observability import ObservationError
+from .observability import check as check_observability
 from .standard import check_dependencies, check_references, check_structure
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,7 +23,7 @@ FORBIDDEN_IMPORTS = ('airflow.models', 'airflow.settings', 'airflow.utils.sessio
                      'airflow.decorators', 'airflow.operators')
 
 
-def check_project(path, approval=None, *, siblings=None, local=False):
+def check_project(path, approval=None, *, siblings=None, local=False, observability_version=None):
     project = Path(path)
     root = project/'airflow' if (project/'airflow').is_dir() else project
     results = []
@@ -51,6 +54,14 @@ def check_project(path, approval=None, *, siblings=None, local=False):
         record('STRUCT-02',False,'Missing or invalid component configuration')
     if any(r['status']=='FAIL' for r in results):
         return results
+    try:
+        version = approval.get('observability_version', observability_version) if approval else observability_version
+        status, reason = check_observability(root, manifest, required=version)
+        results.append({'requirement': OBSERVABILITY_RULE, 'status': status, 'reason': reason})
+    except ObservationError as exc:
+        record(OBSERVABILITY_RULE, False, str(exc))
+    except (OSError, ValueError, TypeError, RecursionError, yaml.YAMLError):
+        record(OBSERVABILITY_RULE, False, 'Invalid observability declaration or evidence')
     for secret in root.rglob('secrets.toml'):
         record('SEC-01', False, 'secrets.toml cannot be a deployment source: '+str(secret.relative_to(root)))
     lock = root/'requirements.lock'

@@ -19,3 +19,8 @@ a revisão nativos. Ver `docs/GITHUB-SECURITY.md`.
 Para integrar alterações de Engineering na main, usar os locks do runner
 na ordem DEV → PRD. Respeitar os estados APPLYING e RESUMING e as janelas de rollout
 registadas no issue. Ver `docs/GITOPS-DEPLOYMENT.md`.
+
+Nas alterações de DAGs ou do standard de consumidores, verificar o OBS-01 e
+reusar os recibos e os mecanismos nativos de Airflow, dlt, dbt e OpenLineage.
+Preservar a diferença entre escrita confirmada, qualidade, publicação e
+entrega de Asset. Usar só fixtures sintéticas nos gates estáticos.

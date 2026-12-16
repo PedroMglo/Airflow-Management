@@ -30,6 +30,18 @@ HOOK_EXAMPLE = Path(".codex/hooks.json.example")
 # Exact workflow distributed at 02db704. Never trust consumer-supplied fingerprints.
 V1_WORKFLOW = "c9eb2c40496009e7e344fcdb223277d51eb4ef0eda2a977ffa78c112de2ef64d"
 PREVIOUS_HOOK_EXAMPLE = "3093a988bc45f32210b82b47af886b1edf75d76dc9d2f21ea921dbf297f5ed18"
+# Reviewed 1.1.2 harness bytes. Local customizations remain explicit conflicts.
+PREVIOUS_HARNESS = {
+    ".agents/skills/airflow-pipelines/SKILL.md": "eb2d9aecdfb06ab036dfa9b98dd15ef8cd617f5579adc0f19fbebef281f014b7",
+    ".agents/skills/lineage/SKILL.md": "ddfb583f217adc5e1c770b6129292a2b8181b9541f84604c63a25538a2e38fc5",
+    ".agents/skills/dbt-modeling/SKILL.md": "e75d2bb2477aba6f195104628df162554dd3595c0b5c8a9f209d24511286c488",
+    ".agents/skills/dlt-ingestion/SKILL.md": "409f39d1e8b42ef78286ce5c66ecdd4305327ed394e50af9cc85c62b70f6f185",
+    ".agents/skills/change-verification/SKILL.md": "370d726ee91306c034710b5c997f6e877ad15d2382dddaeba1de615464c6cc54",
+    ".agents/skills/consumer-compliance/SKILL.md": "e981eedcc47e48010bc1aa20cd982902a43d34a42b13a67285303ed23fd29a9e",
+    ".agents/skills/deployment-readiness/SKILL.md": "f0bcf3064ea3f948bbbbd58540a834f4d75019cfeb618859b0361a843ff09c50",
+    ".codex/agents/pipeline-engineer.toml": "f2b767df6c80a42fb4edcab0f0b637531e05a5e82faf81b076e463ca212b5913",
+    ".codex/agents/compliance-reviewer.toml": "a500b3413228b0b5c08a18170f5b2bcbf57e3326773da2039c88f45ef0531ab4",
+}
 
 
 def render(project_id, repository, environment, components, description=None, *, include_harness=False):
@@ -125,7 +137,7 @@ def verify(root, *, local=False, checks=None):
         # validation does not call this optional developer-tool check.
         for rel, expected in consumer_harness(manifest["components"]).items():
             current = safe_path(root, rel).read_bytes()
-            if rel == HOOK_EXAMPLE and can_update_managed(rel, current, update=True):
+            if can_update_managed(rel, current, update=True):
                 continue
             if current != expected:
                 raise ValueError(f"Managed consumer harness differs: {rel}")
@@ -137,7 +149,8 @@ def can_update_managed(rel, content, *, previous=None, update=False):
         return content == previous or (
             update and (hashlib.sha256(content).hexdigest() == V1_WORKFLOW or previous_workflow(content))
         )
-    return update and rel == HOOK_EXAMPLE and hashlib.sha256(content).hexdigest() == PREVIOUS_HOOK_EXAMPLE
+    expected = PREVIOUS_HOOK_EXAMPLE if rel == HOOK_EXAMPLE else PREVIOUS_HARNESS.get(rel.as_posix())
+    return update and expected is not None and hashlib.sha256(content).hexdigest() == expected
 
 
 def plan(root, defaults, *, previous=None, update=False):

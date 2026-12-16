@@ -18,6 +18,10 @@
     "contract_version": {
       "const": "1.0"
     },
+    "observability_version": {
+      "type": "integer",
+      "const": 1
+    },
     "project_id": {
       "type": "string",
       "pattern": "^[a-z][a-z0-9_-]{2,47}$"

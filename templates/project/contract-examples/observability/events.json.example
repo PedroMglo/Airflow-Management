@@ -1,0 +1,459 @@
+[
+  {
+    "version": 1,
+    "event_id": "00000000-0000-0000-0000-000000000001",
+    "operation": "source",
+    "observed_at": "2026-01-01T10:00:01Z",
+    "severity": "info",
+    "context": {
+      "environment": "dev",
+      "project_id": "mesh-fixture",
+      "dag_id": "mesh-fixture.inventory",
+      "run_ref_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "task_id": "check",
+      "map_index": -1,
+      "attempt": 1,
+      "bundle_sha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "dataset_id": "mesh-fixture.inventory.items",
+      "started_at": "2026-01-01T10:00:00Z"
+    },
+    "event": {
+      "kind": "source_check",
+      "state": "changed",
+      "source_id": "reviewed_inventory",
+      "revision_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  },
+  {
+    "version": 1,
+    "event_id": "00000000-0000-0000-0000-000000000002",
+    "operation": "load",
+    "observed_at": "2026-01-01T10:00:02Z",
+    "severity": "info",
+    "context": {
+      "environment": "dev",
+      "project_id": "mesh-fixture",
+      "dag_id": "mesh-fixture.inventory",
+      "run_ref_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "task_id": "load",
+      "map_index": -1,
+      "attempt": 1,
+      "bundle_sha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "dataset_id": "mesh-fixture.inventory.items",
+      "started_at": "2026-01-01T10:00:00Z"
+    },
+    "event": {
+      "kind": "dataset_load",
+      "state": "committed",
+      "operation_id": "00000000-0000-0000-0000-000000000101",
+      "committed_at": "2026-01-01T10:00:01Z",
+      "counts": {
+        "inserted": null,
+        "affected": {
+          "value": 1,
+          "precision": "exact",
+          "origin": "postgres_rowcount"
+        }
+      },
+      "partitions": [
+        {
+          "id": "load-window",
+          "kind": "logical_window",
+          "window_from": "2026-01-01T00:00:00Z",
+          "window_to": "2026-01-02T00:00:00Z",
+          "counts": {
+            "affected": {
+              "value": 1,
+              "precision": "exact",
+              "origin": "postgres_rowcount"
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "version": 1,
+    "event_id": "00000000-0000-0000-0000-000000000003",
+    "operation": "quality",
+    "observed_at": "2026-01-01T10:00:03Z",
+    "severity": "error",
+    "context": {
+      "environment": "dev",
+      "project_id": "mesh-fixture",
+      "dag_id": "mesh-fixture.inventory",
+      "run_ref_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "task_id": "quality",
+      "map_index": -1,
+      "attempt": 1,
+      "bundle_sha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "dataset_id": "mesh-fixture.inventory.items",
+      "started_at": "2026-01-01T10:00:00Z"
+    },
+    "event": {
+      "kind": "quality_result",
+      "state": "fail",
+      "check_id": "approved_checks",
+      "rule_version": "v1",
+      "input_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "transformation_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
+  },
+  {
+    "version": 1,
+    "event_id": "00000000-0000-0000-0000-000000000004",
+    "operation": "publish",
+    "observed_at": "2026-01-01T10:00:04Z",
+    "severity": "error",
+    "context": {
+      "environment": "dev",
+      "project_id": "mesh-fixture",
+      "dag_id": "mesh-fixture.inventory",
+      "run_ref_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "task_id": "publish",
+      "map_index": -1,
+      "attempt": 1,
+      "bundle_sha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "dataset_id": "mesh-fixture.inventory.items",
+      "started_at": "2026-01-01T10:00:00Z"
+    },
+    "event": {
+      "kind": "product_publication",
+      "state": "failed",
+      "product_id": "mesh-fixture.home-inventory",
+      "product_version": "1.0.0",
+      "transformation_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "error_code": "quality_failed"
+    }
+  },
+  {
+    "version": 1,
+    "event_id": "00000000-0000-0000-0000-000000000005",
+    "operation": "quality",
+    "observed_at": "2026-01-01T10:00:05Z",
+    "severity": "info",
+    "context": {
+      "environment": "dev",
+      "project_id": "mesh-fixture",
+      "dag_id": "mesh-fixture.inventory",
+      "run_ref_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "task_id": "quality",
+      "map_index": -1,
+      "attempt": 2,
+      "bundle_sha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "dataset_id": "mesh-fixture.inventory.items",
+      "started_at": "2026-01-01T10:00:00Z"
+    },
+    "event": {
+      "kind": "quality_result",
+      "state": "pass",
+      "check_id": "approved_checks",
+      "rule_version": "v1",
+      "input_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "transformation_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
+  },
+  {
+    "version": 1,
+    "event_id": "00000000-0000-0000-0000-000000000006",
+    "operation": "publish",
+    "observed_at": "2026-01-01T10:00:06Z",
+    "severity": "info",
+    "context": {
+      "environment": "dev",
+      "project_id": "mesh-fixture",
+      "dag_id": "mesh-fixture.inventory",
+      "run_ref_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "task_id": "publish",
+      "map_index": -1,
+      "attempt": 2,
+      "bundle_sha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "dataset_id": "mesh-fixture.inventory.items",
+      "started_at": "2026-01-01T10:00:00Z"
+    },
+    "event": {
+      "kind": "product_publication",
+      "state": "published",
+      "product_id": "mesh-fixture.home-inventory",
+      "product_version": "1.0.0",
+      "transformation_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "input_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "validation_id": "00000000-0000-0000-0000-000000000005",
+      "committed_at": "2026-01-01T10:00:01Z",
+      "published_at": "2026-01-01T10:00:06Z",
+      "asset_id": "mesh-fixture.inventory.ready"
+    }
+  },
+  {
+    "version": 1,
+    "event_id": "00000000-0000-0000-0000-000000000007",
+    "operation": "deliver",
+    "observed_at": "2026-01-01T10:00:07Z",
+    "severity": "error",
+    "context": {
+      "environment": "dev",
+      "project_id": "mesh-fixture",
+      "dag_id": "mesh-fixture.inventory",
+      "run_ref_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "task_id": "deliver",
+      "map_index": -1,
+      "attempt": 1,
+      "bundle_sha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "dataset_id": "mesh-fixture.inventory.items",
+      "started_at": "2026-01-01T10:00:00Z"
+    },
+    "event": {
+      "kind": "asset_delivery",
+      "state": "failed",
+      "publication_id": "00000000-0000-0000-0000-000000000006",
+      "product_id": "mesh-fixture.home-inventory",
+      "asset_id": "mesh-fixture.inventory.ready"
+    }
+  },
+  {
+    "version": 1,
+    "event_id": "00000000-0000-0000-0000-000000000008",
+    "operation": "deliver",
+    "observed_at": "2026-01-01T10:00:08Z",
+    "severity": "info",
+    "context": {
+      "environment": "dev",
+      "project_id": "mesh-fixture",
+      "dag_id": "mesh-fixture.inventory",
+      "run_ref_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "task_id": "deliver",
+      "map_index": -1,
+      "attempt": 2,
+      "bundle_sha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "dataset_id": "mesh-fixture.inventory.items",
+      "started_at": "2026-01-01T10:00:00Z"
+    },
+    "event": {
+      "kind": "asset_delivery",
+      "state": "emitted",
+      "publication_id": "00000000-0000-0000-0000-000000000006",
+      "product_id": "mesh-fixture.home-inventory",
+      "asset_id": "mesh-fixture.inventory.ready"
+    }
+  },
+  {
+    "version": 1,
+    "event_id": "00000000-0000-0000-0000-000000000009",
+    "operation": "deliver",
+    "observed_at": "2026-01-01T10:00:09Z",
+    "severity": "info",
+    "context": {
+      "environment": "dev",
+      "project_id": "mesh-fixture",
+      "dag_id": "mesh-fixture.inventory",
+      "run_ref_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "task_id": "deliver",
+      "map_index": -1,
+      "attempt": 3,
+      "bundle_sha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "dataset_id": "mesh-fixture.inventory.items",
+      "started_at": "2026-01-01T10:00:00Z"
+    },
+    "event": {
+      "kind": "asset_delivery",
+      "state": "already_emitted",
+      "publication_id": "00000000-0000-0000-0000-000000000006",
+      "product_id": "mesh-fixture.home-inventory",
+      "asset_id": "mesh-fixture.inventory.ready"
+    }
+  },
+  {
+    "version": 1,
+    "event_id": "00000000-0000-0000-0000-000000000010",
+    "operation": "source",
+    "observed_at": "2026-01-01T10:00:10Z",
+    "severity": "info",
+    "context": {
+      "environment": "dev",
+      "project_id": "mesh-fixture",
+      "dag_id": "mesh-fixture.inventory",
+      "run_ref_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+      "task_id": "check",
+      "map_index": -1,
+      "attempt": 1,
+      "bundle_sha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "dataset_id": "mesh-fixture.inventory.items",
+      "started_at": "2026-01-01T10:00:00Z"
+    },
+    "event": {
+      "kind": "source_check",
+      "state": "no_change",
+      "source_id": "reviewed_inventory",
+      "revision_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  },
+  {
+    "version": 1,
+    "event_id": "00000000-0000-0000-0000-000000000011",
+    "operation": "load",
+    "observed_at": "2026-01-01T10:00:11Z",
+    "severity": "info",
+    "context": {
+      "environment": "dev",
+      "project_id": "mesh-fixture",
+      "dag_id": "mesh-fixture.inventory",
+      "run_ref_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+      "task_id": "load",
+      "map_index": -1,
+      "attempt": 1,
+      "bundle_sha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "dataset_id": "mesh-fixture.inventory.items",
+      "started_at": "2026-01-01T10:00:00Z"
+    },
+    "event": {
+      "kind": "dataset_load",
+      "state": "no_op",
+      "operation_id": "00000000-0000-0000-0000-000000000102",
+      "counts": {
+        "received": {
+          "value": 0,
+          "precision": "exact",
+          "origin": "validated_read"
+        },
+        "affected": null
+      }
+    }
+  },
+  {
+    "version": 1,
+    "event_id": "00000000-0000-0000-0000-000000000012",
+    "operation": "publish",
+    "observed_at": "2026-01-01T10:00:12Z",
+    "severity": "info",
+    "context": {
+      "environment": "dev",
+      "project_id": "mesh-fixture",
+      "dag_id": "mesh-fixture.inventory",
+      "run_ref_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+      "task_id": "publish",
+      "map_index": -1,
+      "attempt": 1,
+      "bundle_sha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "dataset_id": "mesh-fixture.inventory.items",
+      "started_at": "2026-01-01T10:00:00Z"
+    },
+    "event": {
+      "kind": "product_publication",
+      "state": "no_op",
+      "product_id": "mesh-fixture.home-inventory",
+      "product_version": "1.0.0",
+      "transformation_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
+  },
+  {
+    "version": 1,
+    "event_id": "00000000-0000-0000-0000-000000000013",
+    "operation": "source",
+    "observed_at": "2026-01-01T10:00:13Z",
+    "severity": "error",
+    "context": {
+      "environment": "dev",
+      "project_id": "mesh-fixture",
+      "dag_id": "mesh-fixture.inventory",
+      "run_ref_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+      "task_id": "check",
+      "map_index": -1,
+      "attempt": 1,
+      "bundle_sha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "dataset_id": "mesh-fixture.inventory.items",
+      "started_at": "2026-01-01T10:00:00Z"
+    },
+    "event": {
+      "kind": "source_check",
+      "state": "inaccessible",
+      "source_id": "reviewed_inventory",
+      "error_code": "source_unreachable"
+    }
+  },
+  {
+    "version": 1,
+    "event_id": "00000000-0000-0000-0000-000000000014",
+    "operation": "load",
+    "observed_at": "2026-01-01T10:00:14Z",
+    "severity": "error",
+    "context": {
+      "environment": "dev",
+      "project_id": "mesh-fixture",
+      "dag_id": "mesh-fixture.inventory",
+      "run_ref_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+      "task_id": "load",
+      "map_index": -1,
+      "attempt": 1,
+      "bundle_sha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "dataset_id": "mesh-fixture.inventory.items",
+      "started_at": "2026-01-01T10:00:00Z"
+    },
+    "event": {
+      "kind": "dataset_load",
+      "state": "failed",
+      "operation_id": "00000000-0000-0000-0000-000000000103",
+      "counts": {},
+      "error_code": "source_unreachable"
+    }
+  },
+  {
+    "version": 1,
+    "event_id": "00000000-0000-0000-0000-000000000015",
+    "operation": "source",
+    "observed_at": "2026-01-01T10:00:15Z",
+    "severity": "info",
+    "context": {
+      "environment": "dev",
+      "project_id": "mesh-fixture",
+      "dag_id": "mesh-fixture.inventory",
+      "run_ref_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+      "task_id": "check",
+      "map_index": -1,
+      "attempt": 2,
+      "bundle_sha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "dataset_id": "mesh-fixture.inventory.items",
+      "started_at": "2026-01-01T10:00:00Z"
+    },
+    "event": {
+      "kind": "source_check",
+      "state": "changed",
+      "source_id": "reviewed_inventory",
+      "revision_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    }
+  },
+  {
+    "version": 1,
+    "event_id": "00000000-0000-0000-0000-000000000016",
+    "operation": "load",
+    "observed_at": "2026-01-01T10:00:16Z",
+    "severity": "info",
+    "context": {
+      "environment": "dev",
+      "project_id": "mesh-fixture",
+      "dag_id": "mesh-fixture.inventory",
+      "run_ref_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+      "task_id": "load",
+      "map_index": -1,
+      "attempt": 2,
+      "bundle_sha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "dataset_id": "mesh-fixture.inventory.items",
+      "started_at": "2026-01-01T10:00:00Z"
+    },
+    "event": {
+      "kind": "dataset_load",
+      "state": "committed",
+      "operation_id": "00000000-0000-0000-0000-000000000103",
+      "supersedes_id": "00000000-0000-0000-0000-000000000002",
+      "input_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "committed_at": "2026-01-01T10:00:16Z",
+      "counts": {
+        "inserted": null,
+        "affected": {
+          "value": 1,
+          "precision": "exact",
+          "origin": "postgres_rowcount"
+        }
+      }
+    }
+  }
+]

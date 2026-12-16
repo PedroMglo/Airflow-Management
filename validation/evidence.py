@@ -49,6 +49,7 @@ CHECKS = {
 }
 RULES = {
     "CONTRACT-01": "PRE-03",
+    "OBS-01": "PRE-03",
     "STRUCT-01": "PRE-02",
     "STRUCT-02": "PRE-02",
     "CONN-01": "PRE-03",
@@ -90,15 +91,15 @@ def requirements(environment, components):
 
 def static_checks(results, *, repository=False):
     """Reuse validator output. Early returns cannot attest later checks."""
-    failed = {r["requirement"] for r in results if r["status"] != "PASS"}
+    failed = {r["requirement"] for r in results if r["status"] not in {"PASS", "N/A"}}
     proofs = {}
     if repository:
         proofs["repository"] = "template"
     passed = {r["requirement"] for r in results if r["status"] == "PASS"} - failed
     if "STRUCT-01" in passed and "STRUCT-02" not in failed:
         proofs["structure"] = "STRUCT-01/02"
-    if {"CONTRACT-01", "CONN-01"} <= passed:
-        proofs["contracts"] = "CONTRACT-01/CONN-01"
+    if {"CONTRACT-01", "CONN-01"} <= passed and "OBS-01" not in failed:
+        proofs["contracts"] = "CONTRACT-01/CONN-01" + ("/OBS-01" if "OBS-01" in passed else "")
     if "DEPS-01" in passed:
         proofs["lock"] = "DEPS-01"
     if "CONN-01" in passed and not failed:

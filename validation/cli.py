@@ -204,11 +204,10 @@ def main(argv=None):
             {
                 "check": RULES[rule],
                 "rule": rule,
-                "status": "FAIL"
-                if any(
-                    r["requirement"] == rule and r["status"] == "FAIL" for r in checks
-                )
-                else "PASS",
+                "status": next(
+                    status for status in ("FAIL", "PASS", "N/A")
+                    if any(r["requirement"] == rule and r["status"] == status for r in checks)
+                ),
             }
             for rule in sorted({r["requirement"] for r in checks})
         ]

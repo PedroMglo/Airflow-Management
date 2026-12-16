@@ -48,6 +48,7 @@ from runtime_policy import checked_runtime, control_runtime
 from infrastructure.airflow.resource_gate import read_maintenance
 from validation import evidence
 from validation.dags.parse import parse
+from validation.observability import declared_dags
 from validation.project import check_project
 from validation.standard import check_repository
 
@@ -371,13 +372,14 @@ def validate_candidate(plan,image,output,*,revision=None):
         report=parse(snapshot,execution_image,approved=Path(output)/'project-index.json')
         if report['status']!='PASS' or not report.get('dags'):
             reject('PRE-07','isolated DAG parsing failed',p)
-        if p['environment']=='production':
-            dag_ids={dag['dag_id'] for dag in report['dags']}
-            if any(
-                not dag_ids<=set(item['request']['request']['required_by'])
-                for item in p['resource_envelopes'] if item['kind']=='security_exception'
-            ):
-                reject('PRE-06','production exception does not cover every DAG in the bundle',p)
+        dag_ids={dag['dag_id'] for dag in report['dags']}
+        if not declared_dags(snapshot/'airflow')<=dag_ids:
+            reject('PRE-07','declared observability DAG missing from native parse',p)
+        if p['environment']=='production' and any(
+            not dag_ids<=set(item['request']['request']['required_by'])
+            for item in p['resource_envelopes'] if item['kind']=='security_exception'
+        ):
+            reject('PRE-06','production exception does not cover every DAG in the bundle',p)
         for dag in report['dags']:
             if dag['dag_id'] in ids:reject('PRE-07','duplicate DAG ID across bundles',p)
             if not dag['dag_id'].startswith(p['id']+'.'):

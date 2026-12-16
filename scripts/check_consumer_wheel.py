@@ -5,7 +5,7 @@ from pathlib import Path, PurePosixPath
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULES = {"__init__", "cli", "connections", "consumer_standard", "evidence", "governance", "https_egress", "project", "standard"}
+MODULES = {"__init__", "cli", "connections", "consumer_standard", "evidence", "governance", "https_egress", "observability", "project", "standard"}
 
 
 def expected_files(root):
@@ -15,7 +15,8 @@ def expected_files(root):
     paths = {Path("validation") / (name + ".py") for name in MODULES}
     schemas = root / "contracts/v1"
     paths.update(Path("contracts/v1") / (name + ".schema.json") for name in
-                 ("project", "connection", "runtime", "resource", "access", "security_exception", "deployment-evidence"))
+                 ("project", "connection", "runtime", "resource", "access", "security_exception", "deployment-evidence",
+                  "consumer-observability", "consumer-observation"))
     paths.update(p.relative_to(root) for p in (schemas / "providers").glob("*.schema.json"))
     paths.update(p.relative_to(root) for p in (root / "templates/project").rglob("*")
                  if p.is_file() and "__pycache__" not in p.parts)
