@@ -256,6 +256,17 @@ class RolloutTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "drift"):
                 deploy.matches_receipt(receipt, plan, api, ROOT)
 
+    def test_retained_release_without_request_evidence_needs_full_validation(self):
+        plan = {"index": {"projects": [self.project]}, "fingerprint": "f", "runtime_image": "img",
+                "requests": {"alpha": {}}}
+        receipt = {"status": "PASS", "fingerprint": "f", "image": "platform", "runtime_image": "img",
+                   "projects": [self.project], "observed_versions": {"alpha.job": self.project["commit"]}}
+        with (patch.object(deploy, "verify_inventory"), patch.object(deploy, "verify_live") as live):
+            self.assertFalse(deploy.matches_receipt(receipt, plan, None, ROOT))
+            live.assert_called_once_with("platform", ROOT, [self.project], worker_images=None, selected={"alpha"})
+            receipt["deployment_checks"] = {"alpha": {"status": "PASS"}}
+            self.assertTrue(deploy.matches_receipt(receipt, plan, None, ROOT))
+
     def test_live_configuration_image_and_resource_drift(self):
         import hashlib
 
