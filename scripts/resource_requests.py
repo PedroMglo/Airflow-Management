@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 import time
+from http.client import RemoteDisconnected
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -50,8 +51,11 @@ def gh(method, endpoint, payload=None, *, token=None):
                 with urlopen(request,timeout=30) as response:
                     raw=response.read()
                 return json.loads(raw) if raw else None
-            except HTTPError as exc:
-                if method!='GET' or exc.code not in (502,503,504) or attempt==2:raise
+            except (HTTPError, RemoteDisconnected) as exc:
+                if method != 'GET' or attempt == 2:
+                    raise
+                if isinstance(exc, HTTPError) and exc.code not in (502, 503, 504):
+                    raise
                 time.sleep(2**attempt)
     command = ['gh', 'api', '--method', method, endpoint]
     if payload is not None:
