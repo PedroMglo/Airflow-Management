@@ -126,7 +126,30 @@ def check_tree(api, commit, expected):
         raise ValueError("Repository content changed. Refusing to resume")
 
 
-def protect(api):
+RULESETS_PLAN_ERROR = "Upgrade to GitHub Pro or make this repository public to enable this feature."
+RULESETS_DOC = "https://docs.github.com/rest/repos/rules#get-all-repository-rulesets"
+
+
+def private_ruleset_exception(project, repo):
+    policy = json.loads((ROOT / "policies/github-security.json").read_text())
+    return policy.get("private_bootstrap_ruleset_exceptions", {}).get(project) == repo
+
+
+def rulesets_unavailable_for_plan(error):
+    if error.code != 403:
+        return False
+    try:
+        body = json.loads(error.read(4096))
+    except (ValueError, UnicodeError):
+        return False
+    return (
+        isinstance(body, dict)
+        and body.get("message") == RULESETS_PLAN_ERROR
+        and body.get("documentation_url") == RULESETS_DOC
+    )
+
+
+def protect(api, *, allow_plan_limitation=False):
     # Additive ruleset. Never PUT over existing protections or grant bypass.
     rules = {
         "name": "Airflow consumer branches",
@@ -154,7 +177,12 @@ def protect(api):
             }
         ],
     }
-    entries = gh("GET", api + "/rulesets?includes_parents=false&per_page=100")
+    try:
+        entries = gh("GET", api + "/rulesets?includes_parents=false&per_page=100")
+    except HTTPError as error:
+        if allow_plan_limitation and rulesets_unavailable_for_plan(error):
+            return "UNAVAILABLE_GITHUB_PLAN"
+        raise
     if len(entries) >= 100:
         raise ValueError("Review ruleset inventory before continuing")
     matches = [r for r in entries if r["name"] == rules["name"]]
@@ -178,6 +206,7 @@ def protect(api):
             )
         ):
             raise ValueError("Review existing protections. No changes made")
+    return "CONFIGURED"
 
 
 def validate_app_scope(repo, *, bootstrap=False):
@@ -298,8 +327,18 @@ def bootstrap(repo, project, description, components, bot, *, dry_run=False, pre
     if [p["sha"] for p in dev["parents"]] != [main["sha"]]:
         raise ValueError("Unexpected development branch parent")
     check_tree(api, dev, defaults["air-dev"])
-    protect(api)
-    return {"main": main["sha"], "air-dev": dev["sha"], "standard": __version__}
+    allow_plan_limitation = (
+        info.get("visibility") == "private"
+        and info.get("owner", {}).get("type") == "Organization"
+        and private_ruleset_exception(project, repo)
+    )
+    protection = protect(api, allow_plan_limitation=allow_plan_limitation)
+    return {
+        "main": main["sha"],
+        "air-dev": dev["sha"],
+        "standard": __version__,
+        "rulesets": protection,
+    }
 
 
 def update(target, root, *, dry_run=False, include_harness=False):

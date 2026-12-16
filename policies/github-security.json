@@ -33,6 +33,10 @@
     "default_workflow_permissions": "read",
     "can_approve_pull_request_reviews": false
   },
+  "private_bootstrap_ruleset_exceptions": {
+    "home-core": "PedroMglo-Labs/home-core",
+    "knowledge-base": "PedroMglo-Labs/knowledge-base"
+  },
   "administrative_environments": [
     "development",
     "production",
