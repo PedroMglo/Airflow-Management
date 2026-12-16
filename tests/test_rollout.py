@@ -544,6 +544,27 @@ class RolloutTests(unittest.TestCase):
                     (output / "failure.json").exists(), rolled_back
                 )
 
+    def test_publication_without_issues_finishes_without_github(self):
+        receipt = {
+            "status": "PASS",
+            "deployment_checks": {},
+            "publication_pending": {"issues": {}},
+        }
+        with tempfile.TemporaryDirectory() as temp, patch.object(deploy, "gh") as gh:
+            current = Path(temp) / "current.json"
+            current.write_text(json.dumps(receipt))
+            with (
+                patch.dict(receipt["publication_pending"]["issues"], alpha=10),
+                self.assertRaises(RuntimeError),
+            ):
+                deploy.finish_publication(current, receipt, {"requests": {}})
+            deploy.finish_publication(current, receipt, {"requests": {}})
+            gh.assert_not_called()
+            self.assertEqual(
+                json.loads(current.read_text()),
+                {"status": "PASS", "deployment_checks": {}},
+            )
+
     def test_retry_publication_checks_identity_without_redeploying(self):
         manifest = {
             "branch": "air-dev",
