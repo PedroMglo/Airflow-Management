@@ -1,0 +1,10 @@
+{
+  "branch": "air-dev",
+  "bundle_path": "airflow",
+  "commit_sha": "482c6fbfc75c4f852b45549e922829c1d76580bc",
+  "contract_version": 1,
+  "enabled": true,
+  "environment": "development",
+  "project_id": "home-water",
+  "repository": "PedroMglo-Labs/home-water"
+}
