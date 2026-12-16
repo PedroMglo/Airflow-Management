@@ -54,6 +54,18 @@ class GitHubApprovalTransportTests(unittest.TestCase):
                 self.assertEqual(urlopen.call_count, attempts)
                 self.assertEqual(sleep.call_count, attempts - 1)
 
+    @patch('resource_requests.urlopen')
+    def test_rate_limit_failure_includes_only_numeric_rate_headers(self, urlopen):
+        urlopen.side_effect = HTTPError('', 403, 'Forbidden', {
+            'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1767225600',
+            'retry-after': 'unsafe value', 'set-cookie': 'private fixture',
+        }, None)
+        with self.assertRaises(HTTPError) as failed:
+            gh('GET', 'repos/team/repo/issues', token='fixture')
+        self.assertEqual(failed.exception.__notes__, [
+            'GitHub API response headers: x-ratelimit-remaining=0, x-ratelimit-reset=1767225600',
+        ])
+
 
 def request():
     return {'contract_version':1,'connection':{'conn_id':'example_postgres_raw','conn_type':'postgres',

@@ -91,6 +91,19 @@ def proposal(item,issue_number,environment,decision='approve'):
             'commit_sha':item['commit'],'path':item['path']}}
 
 
+@lru_cache(maxsize=256)
+def merged_pull_requests(repo, commit):
+    """Reuse historical merge metadata across records from the same commit."""
+    from resource_requests import gh
+
+    merged = []
+    for brief in gh('GET', f'repos/{repo}/commits/{commit}/pulls'):
+        pr = gh('GET', f"repos/{repo}/pulls/{brief['number']}")
+        if pr.get('merged') and pr.get('merge_commit_sha') == commit and pr['base']['ref'] == 'main':
+            merged.append(pr)
+    return tuple(merged)
+
+
 def approved_decision(item):
     from resource_requests import authority, envelope, fetch_request, gh, project
     repo=authority()['repository']
@@ -122,12 +135,9 @@ def approved_decision(item):
     commit=subprocess.check_output(['git','-C',str(ROOT),'log','--first-parent','-1','--format=%H',snapshot,'--',path],text=True).strip()
     if not commit:return None
     # An edited working tree or a direct push cannot stand in for administrator PR merge.
-    pulls=gh('GET',f'repos/{repo}/commits/{commit}/pulls')
-    for brief in pulls:
-        pr=gh('GET',f"repos/{repo}/pulls/{brief['number']}")
-        if pr.get('merge_commit_sha')!=commit:continue
+    for pr in merged_pull_requests(repo,commit):
         actor=pr.get('merged_by') or {}
-        if not pr.get('merged') or pr['base']['ref']!='main' or actor.get('login') not in authority()['administrators']:continue
+        if actor.get('login') not in authority()['administrators']:continue
         permission=gh('GET',f"repos/{repo}/collaborators/{actor['login']}/permission")['permission']
         if permission!='admin':continue
         return {'decision':value['decision'],'approved_by':actor['login'],'approved_at':pr['merged_at'],
