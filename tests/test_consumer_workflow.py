@@ -1,5 +1,7 @@
 """Simulated GitHub writes. Real Git objects on the update path."""
 
+from io import BytesIO
+import json
 import os
 import subprocess
 import sys
@@ -22,6 +24,48 @@ class RemoteTests(unittest.TestCase):
         self.repo = "group/coral"
         self.defaults = render("coral", self.repo, "development", ["dbt"], include_harness=True)
         self.gh = self.enterContext(patch.object(workflow, "gh"))
+
+    def test_protection_exception_is_bound_to_the_two_approved_pairs(self):
+        for project in ("home-core", "knowledge-base"):
+            self.assertTrue(workflow.private_ruleset_exception(project, f"PedroMglo-Labs/{project}"))
+            self.assertFalse(workflow.private_ruleset_exception(project, f"elsewhere/{project}"))
+        self.assertFalse(workflow.private_ruleset_exception("home-core", "PedroMglo-Labs/knowledge-base"))
+        self.assertFalse(workflow.private_ruleset_exception("coral", self.repo))
+
+    def test_ruleset_exception_handles_only_the_verified_subscription_error(self):
+        api = "repos/PedroMglo-Labs/home-core"
+        limitation = {"message": workflow.RULESETS_PLAN_ERROR, "documentation_url": workflow.RULESETS_DOC}
+
+        def reply(code, body):
+            return self.enterContext(HTTPError(api, code, "api error", None, BytesIO(json.dumps(body).encode())))
+
+        for allowed, code, body in (
+            (False, 403, limitation),
+            (True, 401, limitation),
+            (True, 403, {"message": "Resource not accessible by integration"}),
+            (True, 403, limitation | {"documentation_url": "https://docs.github.com/rest"}),
+        ):
+            with self.subTest(allowed=allowed, code=code, body=body):
+                self.gh.side_effect = reply(code, body)
+                with self.assertRaises(HTTPError):
+                    workflow.protect(api, allow_plan_limitation=allowed)
+
+        self.gh.reset_mock()
+        self.gh.side_effect = reply(403, limitation)
+        self.assertEqual(workflow.protect(api, allow_plan_limitation=True), "UNAVAILABLE_GITHUB_PLAN")
+        self.gh.assert_called_once_with("GET", api + "/rulesets?includes_parents=false&per_page=100")
+
+    def test_supported_ruleset_path_remains_mandatory(self):
+        api = "repos/PedroMglo-Labs/home-core"
+        self.gh.side_effect = [[], None]
+        self.assertEqual(workflow.protect(api, allow_plan_limitation=True), "CONFIGURED")
+        self.assertEqual(self.gh.call_args.args[:2], ("POST", api + "/rulesets"))
+        self.assertEqual(self.gh.call_args.args[2]["enforcement"], "active")
+
+        # An authorized Free exception must not suppress a failed ruleset write.
+        self.gh.side_effect = [[], self.enterContext(HTTPError(api, 403, "post failed", None, BytesIO()))]
+        with self.assertRaises(HTTPError):
+            workflow.protect(api, allow_plan_limitation=True)
 
     def test_require_protected_current_main_and_both_admins(self):
         self.enterContext(
@@ -198,6 +242,8 @@ class RemoteTests(unittest.TestCase):
             "user.name=Synthetic",
             "-c",
             "user.email=test@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
             "commit",
             "-qm",
             "fixture",
