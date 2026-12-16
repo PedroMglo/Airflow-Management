@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "scope": {
+    "project_id": "home-telemetry",
+    "environment": "development",
+    "source_revision": "ffa0f2c5a1177c376e96ed4e205410c70dd115bc"
+  },
+  "image": "sha256:49f5ad56a96880b50878ee47981d998fdcb8aa86c01e18d9687d8a17f954de55",
+  "parent_image": "sha256:72157a7f5c68c8968b8febe12de4ec9d350d22b682550dfa8f3dfee6e8fa3815",
+  "platform": "linux/amd64",
+  "reports": [
+    {
+      "scope": "dlt",
+      "dependencies_sha256": "2a1fcdda7d493114f521f1079dadd409e6439cc8e5e78d6fef139c940ac02e65",
+      "report_sha256": "09fee5294d0039968ec89ec2e1b37b1e876fd332fad19b57d2518a5e194f2ee2",
+      "packages": 48,
+      "vulnerabilities": 4,
+      "findings": [
+        {
+          "name": "orjson",
+          "version": "3.13.0",
+          "advisory_ids": [
+            "PYSEC-2026-4403",
+            "PYSEC-2026-4404",
+            "PYSEC-2026-4405",
+            "PYSEC-2026-4406"
+          ]
+        }
+      ]
+    }
+  ],
+  "image_audit": {
+    "scanner": "Grype 0.122.1",
+    "raw_report_sha256": "91b3a2973f94c4d2ff550ea23cf34249c1e06b47485ebd7fb409b19c1c5a499b",
+    "matches": []
+  },
+  "verification": {
+    "base_layers_verified": 45,
+    "candidate_layers_verified_in_platform": 47,
+    "pip_check": [
+      "airflow",
+      "dbt",
+      "dlt"
+    ],
+    "platform_manager_revision": "c1ff637342bf0b876ecc918b747b889c9b293bea",
+    "platform_files_and_consumer_lock_verified": true
+  },
+  "production_approved": false
+}
