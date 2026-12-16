@@ -129,6 +129,33 @@
       "production_allowed": false,
       "validation": "docs/evidence/DOCUMENT-HARDENED-RUNTIME-VALIDATION.json",
       "image_audit": "docs/evidence/DOCUMENT-HARDENED-RUNTIME-VALIDATION.json"
+    },
+    "sha256:49f5ad56a96880b50878ee47981d998fdcb8aa86c01e18d9687d8a17f954de55": {
+      "dependencies_sha256": "2a1fcdda7d493114f521f1079dadd409e6439cc8e5e78d6fef139c940ac02e65",
+      "locks": {
+        "/tmp/airflow.lock": "fcc4152933393ab92c4c48ca3b67a8d6a670d78f10579a2aaa158499439a6ffd",
+        "/tmp/dbt.lock": "c57ed39c1db9224e9874e6bc56a6c8d1915faa6f079bc0eef49e8cc5c8270933",
+        "/tmp/dlt.lock": "2a1fcdda7d493114f521f1079dadd409e6439cc8e5e78d6fef139c940ac02e65"
+      },
+      "audit_findings": [
+        {
+          "name": "orjson",
+          "version": "3.13.0",
+          "advisory_ids": [
+            "PYSEC-2026-4403",
+            "PYSEC-2026-4404",
+            "PYSEC-2026-4405",
+            "PYSEC-2026-4406"
+          ]
+        }
+      ],
+      "audit_date": "2026-12-16",
+      "image_audit_matches": 0,
+      "production_allowed": false,
+      "validation": "docs/evidence/DEPENDENCY-AUDIT-HOME-TELEMETRY-DEV.json",
+      "dependency_audit_reports": {
+        "2a1fcdda7d493114f521f1079dadd409e6439cc8e5e78d6fef139c940ac02e65": "09fee5294d0039968ec89ec2e1b37b1e876fd332fad19b57d2518a5e194f2ee2"
+      }
     }
   }
 }
