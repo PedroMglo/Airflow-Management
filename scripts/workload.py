@@ -308,7 +308,8 @@ def overlay(projects,policy,*,target_environment=None):
         worker['environment'].update(AIRFLOW__CELERY__WORKER_CONCURRENCY=str(profile['max_concurrent_tasks']))
         if selected['id']=='prd' and any(
             item['kind']=='security_exception'
-            and item['request']['security_exception']['artifact']=='pkg:pypi/orjson@3.13.0'
+            and item['request']['security_exception']['policy_id']=='DEPS-SECURITY'
+            and 'dependency_audit' not in item.get('bindings',{})
             for project in group['projects'] for item in project['resource_envelopes']
         ):
             if profile['scope']!='project':
