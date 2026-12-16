@@ -43,25 +43,50 @@ def production_image_accepted(project_id, runtime_id, audit, image, digest):
         return False
 
 
-def production_exception_matches(item, audit, image, digest):
-    from validation.governance import fingerprint
-
-    request = item["request"]
-    exception = request["security_exception"]
-    expected = audit.get("production_security_exception_sha256")
-    expires = datetime.fromisoformat(exception.get("expires_at") or "")
+def covers_dependency_finding(exception, finding):
+    advisories = exception['advisory_ids']
     return (
-        expected is not None
-        and item.get("environment") == exception["environment"] == "production"
-        and item["project_id"] == request["request"]["project_id"]
-        and exception["policy_id"] == "DEPS-SECURITY"
-        and exception["artifact"] == "pkg:pypi/orjson@3.13.0"
-        and item["bindings"]["runtime"] == {"image": image, "dependencies_sha256": digest}
-        and item["request_sha256"] == expected
-        and fingerprint("security_exception", request, item["bindings"]) == expected
-        and expires.tzinfo is not None
-        and expires > datetime.now(UTC)
+        exception['policy_id'] == 'DEPS-SECURITY'
+        and exception['artifact'] == f"pkg:pypi/{finding['name']}@{finding['version']}"
+        and isinstance(advisories, list) and bool(advisories)
+        and len(set(advisories)) == len(advisories)
+        and set(advisories) == set(finding['advisory_ids'])
     )
+
+
+def dependency_exception_matches(item, audit, image, digest, environment):
+    """Check the audit binding. The independent resource decision is still required."""
+    from validation.governance import (
+        dependency_audit_binding,
+        fingerprint,
+        historical_production_dependency_exception,
+    )
+
+    try:
+        request = item['request']
+        exception = request['security_exception']
+        resolved = item['bindings']
+        runtime = {'image': image, 'dependencies_sha256': digest}
+        expires = datetime.fromisoformat(exception['expires_at'])
+        if not (
+            environment in {'development', 'production'}
+            and item.get('environment') == exception['environment'] == environment
+            and item['project_id'] == request['request']['project_id']
+            and resolved['runtime'] == runtime
+            and expires.tzinfo is not None and expires > datetime.now(UTC)
+            and item['request_sha256'] == fingerprint('security_exception', request, resolved)
+            and any(covers_dependency_finding(exception, finding) for finding in audit['audit_findings'])
+        ):
+            return False
+        if (environment == 'production' and resolved == {'runtime': runtime}
+                and historical_production_dependency_exception(audit, item['request_sha256'])):
+            return True
+        return resolved == {
+            'runtime': runtime,
+            'dependency_audit': dependency_audit_binding(audit, runtime, lambda path: (ROOT / path).read_bytes()),
+        }
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return False
 
 
 def control_runtime(config, receipt, audits, *, production=False):
@@ -131,19 +156,14 @@ def checked_runtime(project, config, audits):
         if expires.tzinfo is None or expires <= datetime.now(UTC):
             raise ValueError("Expired or undated runtime exception")
     for finding in audit["audit_findings"]:
-        artifact = f"pkg:pypi/{finding['name']}@{finding['version']}"
         if not any(
-            (
+            covers_dependency_finding(e, finding) and (
                 environment == "conformance"
                 or (
-                    environment == "production"
-                    and item.get("project_id") == project["id"]
-                    and production_exception_matches(item, audit, image, digest)
+                    item.get("project_id") == project["id"]
+                    and dependency_exception_matches(item, audit, image, digest, environment)
                 )
             )
-            and e["artifact"] == artifact
-            and e["policy_id"] == "DEPS-SECURITY"
-            and set(e["advisory_ids"]) == set(finding["advisory_ids"])
             for item, e in exceptions
         ):
             raise ValueError("Uncovered runtime audit finding")

@@ -129,6 +129,19 @@ registados, correspondentes aos ambientes que contém. Isto permite consumidores
 apenas dbt sem os obrigar a declarar dependências dlt. O hash do lock de cada
 consumidor continua vinculado ao seu contrato de runtime e à aprovação imutável.
 
+Para uma nova exceção `DEPS-SECURITY` em DEV ou PRD, o catálogo da imagem regista
+`dependency_audit_reports` como mapa do SHA-256 do lock para o SHA-256 do relatório
+original. `validation` aponta para `docs/evidence/DEPENDENCY-AUDIT-*.json`. A
+evidência revista identifica `image` e uma entrada em `reports` com
+`report_sha256`, `dependencies_sha256` e `findings` iguais aos findings do catálogo.
+O relatório original fica sob custódia privada.
+
+O fingerprint de `security_exception` v1 inclui a imagem, o lock e os digests
+do relatório e da evidência. Cada ambiente requer a sua decisão administrativa
+no PR de autorização. A expiração e os DAGs declarados continuam a limitar a
+execução. A decisão anterior de dependências em PRD mantém o seu fingerprint
+histórico e os controlos de imagem e do control plane continuam independentes.
+
 ## Candidato de dependências sem orjson
 
 A imagem candidata herda os ambientes já instalados e auditados. O wheel dlt tem
