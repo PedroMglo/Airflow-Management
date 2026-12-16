@@ -23,11 +23,13 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from validation.connections import canonical
 from validation.governance import (
+    DEPENDENCY_AUDIT_EVIDENCE,
     FOLDERS,
     bindings,
     fingerprint,
     identity,
     load,
+    resolve_security_bindings,
     validate,
 )
 
@@ -149,7 +151,8 @@ def manager_file(commit,path):
     if not re.fullmatch('[0-9a-f]{40}',commit):raise ValueError('Immutable manager commit required')
     allowed=['policies/resource-authority.json','policies/runtime-images.json',
              'docs/evidence/CASA-CANDIDATE-READINESS.json']
-    if path not in allowed and not re.fullmatch(r'policies/security-exceptions/[a-z][a-z0-9_-]+\.yml',path):
+    if (path not in allowed and not re.fullmatch(r'policies/security-exceptions/[a-z][a-z0-9_-]+\.yml',path)
+            and not DEPENDENCY_AUDIT_EVIDENCE.fullmatch(path)):
         raise ValueError('Unauthorized administrative source path')
     command=['git','-C',str(ROOT)]
     if subprocess.run([*command,'merge-base','--is-ancestor',commit,'origin/main'],capture_output=True,check=False).returncode:
@@ -177,11 +180,9 @@ def security_bindings(p,commit,value):
     if not audited or resolved['dependencies_sha256'] not in audited.get(
             'dependency_locks_sha256',[audited.get('dependencies_sha256')]):
         raise ValueError('Exception requires the exact audited image and dependency lock')
-    administrative=None
-    if value['security_exception'].get('policy_id')=='IMAGE-SECURITY':
-        from validation.governance import image_audit_binding
-        administrative={'image_audit':image_audit_binding(audited,lambda path:manager_file(commit,path))}
-    return bindings('security_exception',value,None,{runtime_id:{'image':image,**resolved}},administrative=administrative)
+    return resolve_security_bindings(
+        value,{runtime_id:{'image':image,**resolved}},lambda path:manager_file(commit,path),audit=audited,
+    )
 
 
 
