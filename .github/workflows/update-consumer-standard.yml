@@ -43,12 +43,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TARGET_ENVIRONMENT: ${{ inputs.environment }}
+      - id: source-reader-0
+        if: steps.target.outputs.source_app_id != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ steps.target.outputs.source_app_id }}
+          private-key: ${{ secrets[steps.target.outputs.source_key_secret] }}
+          owner: ${{ steps.target.outputs.source_owner }}
+          repositories: ${{ steps.target.outputs.source_name }}
+          permission-contents: read
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           repository: ${{ steps.target.outputs.repository }}
           ref: ${{ steps.target.outputs.branch }}
           path: .local/consumer
-          ssh-key: ${{ secrets[steps.target.outputs.source_key_secret] }}
+          ssh-key: ${{ !steps.target.outputs.source_app_id && secrets[steps.target.outputs.source_key_secret] || '' }}
+          token: ${{ steps.source-reader-0.outputs.token || github.token }}
           persist-credentials: false
           fetch-depth: 0
           submodules: false

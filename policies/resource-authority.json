@@ -262,6 +262,102 @@
           "port": 5432,
           "schema": "conformance_files_dev",
           "login": "conformance_files_dev_dbt"
+        },
+        "pdkp_home_activate": {
+          "project_id": "pdkp",
+          "conn_id": "pdkp_home_activate",
+          "host": "postgres",
+          "port": 5432,
+          "schema": "pdkp_home_dev",
+          "login": "pdkp_home_activate_dev"
+        },
+        "pdkp_home_dbt": {
+          "project_id": "pdkp",
+          "conn_id": "pdkp_home_dbt",
+          "host": "postgres",
+          "port": 5432,
+          "schema": "pdkp_home_dev",
+          "login": "pdkp_home_dbt_dev"
+        },
+        "pdkp_home_index_control": {
+          "project_id": "pdkp",
+          "conn_id": "pdkp_home_index_control",
+          "host": "postgres",
+          "port": 5432,
+          "schema": "pdkp_control_dev",
+          "login": "pdkp_home_index_control_dev"
+        },
+        "pdkp_home_index_writer": {
+          "project_id": "pdkp",
+          "conn_id": "pdkp_home_index_writer",
+          "host": "postgres",
+          "port": 5432,
+          "schema": "pdkp_home_dev",
+          "login": "pdkp_home_index_writer_dev"
+        },
+        "pdkp_home_inventory": {
+          "project_id": "pdkp",
+          "conn_id": "pdkp_home_inventory",
+          "host": "postgres",
+          "port": 5432,
+          "schema": "pdkp_home_dev",
+          "login": "pdkp_home_inventory_dev"
+        },
+        "pdkp_personal_activate": {
+          "project_id": "pdkp",
+          "conn_id": "pdkp_personal_activate",
+          "host": "postgres",
+          "port": 5432,
+          "schema": "pdkp_personal_dev",
+          "login": "pdkp_personal_activate_dev"
+        },
+        "pdkp_personal_dbt": {
+          "project_id": "pdkp",
+          "conn_id": "pdkp_personal_dbt",
+          "host": "postgres",
+          "port": 5432,
+          "schema": "pdkp_personal_dev",
+          "login": "pdkp_personal_dbt_dev"
+        },
+        "pdkp_personal_index_control": {
+          "project_id": "pdkp",
+          "conn_id": "pdkp_personal_index_control",
+          "host": "postgres",
+          "port": 5432,
+          "schema": "pdkp_control_dev",
+          "login": "pdkp_personal_index_control_dev"
+        },
+        "pdkp_personal_index_writer": {
+          "project_id": "pdkp",
+          "conn_id": "pdkp_personal_index_writer",
+          "host": "postgres",
+          "port": 5432,
+          "schema": "pdkp_personal_dev",
+          "login": "pdkp_personal_index_writer_dev"
+        },
+        "pdkp_personal_inventory": {
+          "project_id": "pdkp",
+          "conn_id": "pdkp_personal_inventory",
+          "host": "postgres",
+          "port": 5432,
+          "schema": "pdkp_personal_dev",
+          "login": "pdkp_personal_inventory_dev"
+        },
+        "pdkp_postgres_archive": {
+          "project_id": "pdkp",
+          "conn_id": "pdkp_postgres_archive",
+          "host": "postgres",
+          "port": 5432,
+          "schema": "pdkp_drive_dev",
+          "login": "pdkp_postgres_archive_dev"
+        },
+        "pdkp_postgres_raw": {
+          "project_id": "pdkp",
+          "conn_id": "pdkp_postgres_raw",
+          "host": "postgres",
+          "port": 5432,
+          "schema": "pdkp_drive_dev",
+          "login": "pdkp_postgres_raw_dev"
         }
       },
       "project_profiles": {

@@ -4,6 +4,8 @@ import configparser
 import json
 from pathlib import Path
 
+from source_access import bundle_url
+
 ROOT = Path(__file__).resolve().parents[1]
 
 def load(path=None):
@@ -20,7 +22,7 @@ def render(data, output, *, production=False):
     concurrency='4' if production else '2'
     namespace='data-platform-'+('production' if production else 'development')
     bundles = [{'name': p['id'], 'classpath': 'airflow.providers.git.bundles.git.GitDagBundle',
-                'kwargs': {'repo_url': p['repository'], 'git_conn_id': p['git_conn_id'],
+                'kwargs': {'repo_url': bundle_url(p), 'git_conn_id': p['git_conn_id'],
                            'tracking_ref': p['commit'], 'subdir': p['subdir'],
                            'sparse_dirs': ['airflow']}}
                for p in data['projects'] if p.get('enabled',True)]

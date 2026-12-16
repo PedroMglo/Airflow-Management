@@ -114,13 +114,15 @@ Cada projeto tem um worker Celery/queue próprios, imagem por digest, Secrets
 Backend e volumes próprios. DEV pede menos capacidade que PRD. A configuração é
 administrativa; o contrato do consumidor não escolhe mounts ou credenciais do host.
 Os limites são do grupo de confiança, não uma sandbox para autores não confiáveis.
-
 O procedimento `infrastructure/postgres/provision_project.py` cria apenas bases
 novas registadas e roles limitadas, por ambiente, mantendo o servidor existente.
-Usa o mecanismo TLS/CA existente, inclui HBA estrito para as novas identidades e
-faz reload, sem restart. dlt escreve raw e raw_staging; dbt lê raw e gere as camadas
-seguintes. Nomes de volumes e roles são autorizados no manager, fora dos contratos
-de Connections. Recursos não são eliminados automaticamente.
+Usa o mecanismo TLS/CA existente e recarrega o HBA com regras específicas para
+cada par de base e role. Cada role de um projeto com várias bases fica restrita
+a uma única base. O provisionador concede CONNECT e o projeto aplica as suas
+migrações e grants revistos antes da ativação. No caso tabular de uma única base,
+dlt escreve raw e raw_staging e dbt lê raw e gere as camadas seguintes. Nomes de
+volumes e roles são autorizados no manager, fora dos contratos de Connections.
+Recursos não são eliminados automaticamente.
 
 Uma imagem auditada pode reconhecer vários locks consumidores explicitamente
 registados, correspondentes aos ambientes que contém. Isto permite consumidores

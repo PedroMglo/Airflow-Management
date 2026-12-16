@@ -404,11 +404,10 @@ def validate_candidate(plan,image,output,*,revision=None):
 def publish_runtime_configuration(projects,previous):
     """Publish only source descriptors and native runtime Variables, never passwords."""
     from platform_environment import worker_backend
+    from source_access import source_connection
     from workload import groups, variables
     state=state_root(root=ROOT)
-    sources={p['git_conn_id']:{'conn_type':'git','host':p['repository'],'extra':{
-        'key_file':'/run/airflow-secrets/'+p['id']+'-git','known_hosts_file':'/run/airflow-secrets/known_hosts',
-        'strict_host_key_checking':'yes'}} for p in projects if p['enabled']}
+    sources={p['git_conn_id']:source_connection(p) for p in projects if p['enabled']}
     layouts=groups(projects,authority())
     destinations=[('api',state/'secrets/api-connections',sources,variables(projects)),
                   ('control',state/'secrets/native-connections',sources,variables(projects)),
@@ -717,8 +716,12 @@ def stage_resources(plan,output,env,scope,revision):
     """
     from reconcile_resources import CATALOG
     from resource_provisioning import inspect_worker, worker_identity
+    from source_access import publish_runtime_mirror
     state=state_root(root=ROOT);generated=state/'generated'
     previous=output/'previous'
+    for project in plan['index']['projects']:
+        if project['enabled'] and 'source_app' in project:
+            publish_runtime_mirror(project, plan['snapshots'][project['id']])
     for name in ('runtime-config','dbt-profiles'):
         folder=generated/name
         if folder.exists() and not (previous/name).exists():shutil.copytree(folder,previous/name)

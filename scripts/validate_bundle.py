@@ -9,6 +9,7 @@ from pathlib import Path
 import yaml
 from airflow.providers.git.bundles.git import GitDagBundle
 from platform_policy import APPROVALS
+from source_access import bundle_url
 
 from validation.dbt_parse import validation_profile
 from validation.project import check_project
@@ -71,7 +72,7 @@ if args.preflight:
 for project in catalog['projects']:
     if not project.get('enabled',True):continue
     bundle = GitDagBundle(name=project['id'],version=project['commit'],
-        repo_url=project['repository'],git_conn_id=project['git_conn_id'],
+        repo_url=bundle_url(project),git_conn_id=project['git_conn_id'],
         tracking_ref=project['commit'],subdir='airflow',sparse_dirs=['airflow'])
     bundle.initialize()
     root = bundle.path
