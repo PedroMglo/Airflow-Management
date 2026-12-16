@@ -31,7 +31,7 @@ jobs:
       # Each job reconciles the latest protected main; obsolete pending jobs
       # add no deployment history. Keep one successor without stopping a run.
       queue: single
-    runs-on: [airflow-production]
+    runs-on: ["${{ matrix.target == 'prd' && 'airflow-production-vps' || 'airflow-production' }}"]
     environment: ${{ matrix.target == 'prd' && 'production' || 'development' }}
     timeout-minutes: 20
     steps:

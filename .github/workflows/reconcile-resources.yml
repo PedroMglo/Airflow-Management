@@ -33,7 +33,7 @@ jobs:
       cancel-in-progress: false
       queue: single
     environment: ${{ matrix.target == 'prd' && 'production' || 'development' }}
-    runs-on: [airflow-production]
+    runs-on: ["${{ matrix.target == 'prd' && 'airflow-production-vps' || 'airflow-production' }}"]
     timeout-minutes: 10
     steps:
       - name: Checkout protected administrative main only
