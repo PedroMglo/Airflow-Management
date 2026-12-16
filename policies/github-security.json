@@ -45,13 +45,13 @@
   ],
   "self_hosted_jobs": {
     "deploy.yml:deploy": [
-      "airflow-production"
+      "${{ matrix.target == 'prd' && 'airflow-production-vps' || 'airflow-production' }}"
     ],
     "reconcile-resources.yml:reconcile": [
-      "airflow-production"
+      "${{ matrix.target == 'prd' && 'airflow-production-vps' || 'airflow-production' }}"
     ],
     "platform-maintenance.yml:inspect": [
-      "airflow-production"
+      "${{ inputs.scope == 'prd' && 'airflow-production-vps' || 'airflow-production' }}"
     ]
   }
 }
