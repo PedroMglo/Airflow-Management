@@ -63,6 +63,47 @@ SQL/source code facets foram excluídas nas integrações; a inspeção dos even
 regista precisamente as facets/credenciais verificadas, sem alegar uma garantia
 universal sobre qualquer código futuro de consumidores.
 
+## Standard dos consumidores v1
+
+O standard 1.2.0 adiciona `airflow/observability.yml` por Bootstrap, init e
+Update. Os exemplos sintéticos são distribuídos em
+`contract-examples/observability`. O Update preserva a declaração e os
+testes do consumidor. Os ficheiros do harness só são atualizados a partir
+de bytes de uma versão revista; as personalizações seguem a revisão do PR.
+
+O OBS-01 é comum à validação local, ao pedido de deployment e ao bundle.
+Verifica o schema, o vínculo entre operação e contexto, os exemplos
+sintéticos e a cadeia commit → qualidade → publicação → entrega. A análise
+nativa do deployment verifica ainda que os DAGs declarados estão presentes.
+O resultado estático não constitui prova de comportamento em runtime.
+Bundles anteriores ao standard mantêm compatibilidade. Produtos marcados
+`published` ou `active` requerem declaração e evidência. O proprietário do
+Manager pode também fixar `observability_version: 1` no binding aprovado
+por ambiente. Um bundle sem operações aplicáveis recebe N/A no OBS-01.
+
+| Componente | Evidência que conserva |
+| --- | --- |
+| Airflow | Tentativa, estado da tarefa, bundle e evento de Asset pela API nativa. |
+| dlt | Carga, checkpoints, métricas e identidade nativa da operação. |
+| dbt | Resultado da execução, testes e artefactos oficiais. |
+| PostgreSQL Manager | DDL, roles e recibos locais de auditoria. A release SQL é acompanhada no PostgreSQL Manager #33. |
+| OpenLineage/Marquez | Dataset, job, run e transporte da linhagem. |
+| Consumidor | Deteção de alterações, correlação das evidências, política de freshness e reconciliação de publicação. |
+
+A versão no contexto de execução usa o SHA fixado pelo bundle. A correlação
+do run guarda o hash dos bytes UTF-8 do identificador nativo. O transporte
+de lineage mantém o UUID oficial sempre que for observado. Cada sequência
+de teste usa identificadores sintéticos. Uma falha obrigatória de auditoria
+suspende a publicação até a escrita e o recibo estarem reconciliados.
+
+O smoke nativo é executável com `bash tests/fixtures/observability_native/run.sh
+<imagem-Airflow-auditada>`. Usa uma base SQLite própria para os dados
+sintéticos e consulta os eventos da metadata DB pela API pública, com o
+servidor e a autenticação restritos a uma rede isolada. Este ensaio cobre
+primeira versão, execução sem alteração, falha de qualidade com rollback,
+correção e replay. As provas de dbt, PostgreSQL e Marquez seguem as
+respetivas fixtures e bindings.
+
 ## Backend indisponível e recuperação
 
 A configuração oficial CompositeTransport escreve primeiro com FileTransport

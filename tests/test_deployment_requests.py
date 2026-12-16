@@ -58,7 +58,7 @@ class DeploymentRequestTests(unittest.TestCase):
             patch("deployment_requests.gh", return_value={"permission": "admin"})
         )
         self.pages = self.enterContext(patch("deployment_requests.pages"))
-        self.enterContext(patch("deployment_requests.project_binding"))
+        self.enterContext(patch("deployment_requests.project_binding", return_value=self.binding))
         self.open_pr = self.enterContext(
             patch(
                 "deployment_requests.verified_pr", return_value={"status": "OPENED_PR"}

@@ -19,6 +19,7 @@ class ConsumerBuild(build_py):
             "evidence",
             "governance",
             "https_egress",
+            "observability",
             "project",
             "standard",
         }
@@ -38,6 +39,8 @@ class ConsumerBuild(build_py):
                 "access",
                 "security_exception",
                 "deployment-evidence",
+                "consumer-observability",
+                "consumer-observation",
             )
         ]
         files.extend((schemas / "providers").glob("*.schema.json"))

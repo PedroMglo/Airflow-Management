@@ -1,0 +1,31 @@
+version: 1
+operations:
+  source:
+    kind: source_check
+    dag_id: mesh-fixture.inventory
+    task_id: check
+    dataset_id: mesh-fixture.inventory.items
+  load:
+    kind: dataset_load
+    dag_id: mesh-fixture.inventory
+    task_id: load
+    dataset_id: mesh-fixture.inventory.items
+  quality:
+    kind: quality_result
+    dag_id: mesh-fixture.inventory
+    task_id: quality
+    dataset_id: mesh-fixture.inventory.items
+  publish:
+    kind: product_publication
+    dag_id: mesh-fixture.inventory
+    task_id: publish
+    dataset_id: mesh-fixture.inventory.items
+    product_id: mesh-fixture.home-inventory
+    asset_id: mesh-fixture.inventory.ready
+  deliver:
+    kind: asset_delivery
+    dag_id: mesh-fixture.inventory
+    task_id: deliver
+    dataset_id: mesh-fixture.inventory.items
+    product_id: mesh-fixture.home-inventory
+    asset_id: mesh-fixture.inventory.ready

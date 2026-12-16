@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Consumer observability declaration",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "operations"],
+  "properties": {
+    "version": {"const": 1},
+    "operations": {
+      "type": "object",
+      "maxProperties": 128,
+      "propertyNames": {"$ref": "#/$defs/id"},
+      "additionalProperties": {"$ref": "#/$defs/operation"}
+    }
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}(?![\\s\\S])"},
+    "operation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "dag_id", "task_id", "dataset_id"],
+      "properties": {
+        "kind": {"enum": ["source_check", "dataset_load", "quality_result", "product_publication", "asset_delivery"]},
+        "dag_id": {"$ref": "#/$defs/id"},
+        "task_id": {"$ref": "#/$defs/id"},
+        "dataset_id": {"$ref": "#/$defs/id"},
+        "product_id": {"$ref": "#/$defs/id"},
+        "asset_id": {"$ref": "#/$defs/id"}
+      },
+      "if": {"properties": {"kind": {"enum": ["product_publication", "asset_delivery"]}}},
+      "then": {"required": ["product_id", "asset_id"]},
+      "else": {"not": {"anyOf": [{"required": ["product_id"]}, {"required": ["asset_id"]}]}}
+    }
+  }
+}
