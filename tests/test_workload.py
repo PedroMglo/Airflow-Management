@@ -88,6 +88,11 @@ class WorkloadTests(unittest.TestCase):
         self.assertEqual(variables(both), variables([self.beta]))
         self.assertNotIn("alpha", json.dumps(overlay(both, self.policy)))
 
+    def test_volume_initialization_uses_runtime_uid(self):
+        with patch.dict("os.environ", {"AIRFLOW_RUNTIME_UID": "999"}):
+            init = overlay([self.alpha], self.policy)["services"]["volume-init"]
+        self.assertIn("chown 999:0 /data /logs /bundles /lineage-events", init["command"][0])
+
     def test_multi_worker_initialization_retains_private_directory_mode(self):
         target="/opt/airflow/project-state/alpha/auth"
         volume="airflow-management_alpha-auth"
