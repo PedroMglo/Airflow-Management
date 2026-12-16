@@ -21,7 +21,7 @@ from dbt_profiles import DbtPostgresMetadataNotProvisioned
 from deployment_snapshot import capture, live_services
 from deployments import load_manifests, project_binding
 from generate_release import ExecutionProfileNotProvisioned, generate, write_artifacts
-from platform_environment import compose_project, environment, state_root
+from platform_environment import compose_project, environment, runtime_uid, state_root
 from project_maintenance import maintenance_path
 from provision_connections import atomic_json
 from reconcile_resources import current_states, reconcile
@@ -208,7 +208,8 @@ def prepare(output, *, receipt=None):
 def build(plan,output):
     output=Path(output)
     base=plan['runtime_image']
-    image_key=hashlib.sha256(json.dumps([inputs_digest(None),base],sort_keys=True).encode()).hexdigest()
+    uid = runtime_uid()
+    image_key=hashlib.sha256(json.dumps([inputs_digest(None),base,uid],sort_keys=True).encode()).hexdigest()
     cached=state_root(root=ROOT)/'deployments/prepared'/(image_key+'.json')
     if cached.exists():
         value=json.loads(cached.read_text())
@@ -222,6 +223,7 @@ def build(plan,output):
     dependency_context=Path(next(iter(plan['snapshots'].values())))/'airflow' if plan['snapshots'] else ROOT/'runtime'
     subprocess.run(['docker','build','--pull=false','--network=none','--target','platform',
         '--build-arg','PLATFORM_RUNTIME_IMAGE='+alias,
+        '--build-arg',f'AIRFLOW_RUNTIME_UID={uid}',
         '--build-context','manager_configuration='+str(output),
         '--build-context','project_dependencies='+str(dependency_context),
         '--iidfile',str(output/'image.id'),str(ROOT)],check=True)
@@ -485,7 +487,11 @@ def compose(env,*args,model=None):
     base='compose.production.base.yaml' if environment()['id']=='prd' else 'compose.airflow.yaml'
     options=['-f',str(model)] if model else ['-f',str(ROOT/base),'-f',str(env.parent/'workloads.json')]
     subprocess.run(['docker','compose','--project-directory',str(ROOT),'--env-file',str(env),
-        *options,*args],check=True,env={**os.environ,'AIRFLOW_STATE_DIR':str(state_root(root=ROOT).resolve())})
+        *options,*args],check=True,env={
+            **os.environ,
+            'AIRFLOW_RUNTIME_UID': str(runtime_uid()),
+            'AIRFLOW_STATE_DIR': str(state_root(root=ROOT).resolve()),
+        })
 
 
 def restore_pauses(values):

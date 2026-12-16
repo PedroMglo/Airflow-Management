@@ -26,6 +26,16 @@ def state_root(name=None,*,root=None):
 def compose_project(name=None):return environment(name)['compose_project']
 
 
+def runtime_uid():
+    value = os.environ.get('AIRFLOW_RUNTIME_UID', '1000')
+    if not value.isascii() or not value.isdecimal() or len(value) > 10:
+        raise ValueError('AIRFLOW_RUNTIME_UID must be a non-root Linux user ID')
+    uid = int(value)
+    if not 0 < uid < 4294967295:
+        raise ValueError('AIRFLOW_RUNTIME_UID must be a non-root Linux user ID')
+    return uid
+
+
 def scoped_policy(value,name=None):
     """Select fixed administrative policy; PRD never inherits DEV capabilities."""
     selected=environment(name)['id']

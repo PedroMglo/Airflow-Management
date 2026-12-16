@@ -74,6 +74,12 @@ runner da VPS `pedrolabs-prd`. O estado administrativo privado e o acesso ao
 PostgreSQL de produção devem estar disponíveis nesse anfitrião antes da promoção.
 A API de produção mantém a escuta local em `127.0.0.1:19880` na VPS.
 
+Os workflows usam o UID do runner, proprietário do estado administrativo,
+nas imagens GitOps, containers e volumes. Numa execução manual, defina
+`AIRFLOW_RUNTIME_UID` com a identidade de destino quando esta difere de `1000`.
+Num restauro para um UID diferente, prepare primeiro os volumes e os ficheiros
+da cópia com essa identidade e valide o acesso antes da ativação.
+
 O deploy usa a fila nativa e preserva os rollouts em execução. O runner oficial
 2.339.0 fica em `.local/runner`, com registo limitado ao gestor. O código de PRs
 corre em runners GitHub-hosted e em containers de validação sem secrets, rede ou
