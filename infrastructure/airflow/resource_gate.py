@@ -48,8 +48,10 @@ def pending_resources(dag_id,project,states,now=None,*,worker=False):
     now=now or datetime.now(UTC)
     pending=[]
     for request in project.get('resource_requirements',[]):
+        scoped_exception=(project.get('environment') in {'development','production'}
+                          and request['kind']=='security_exception')
         if dag_id not in request['required_by']:
-            if project.get('environment')=='production' and request['kind']=='security_exception':
+            if scoped_exception:
                 pending.append(request)
             continue
         key=project['id']+':'+request['kind']+':'+request['id']
@@ -57,8 +59,7 @@ def pending_resources(dag_id,project,states,now=None,*,worker=False):
         valid=(state.get('status')=='VERIFIED' and state.get('request_sha256')==request['request_sha256']
             and state.get('project_id')==project['id']
             and state.get('environment','conformance')==project.get('environment','conformance'))
-        if (project.get('environment')=='production' and request['kind']=='security_exception'
-                and not state.get('expires_at')):
+        if scoped_exception and not state.get('expires_at'):
             valid=False
         for field in ['expires_at','verified_until']:
             if state.get(field):
