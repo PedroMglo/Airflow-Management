@@ -1,0 +1,24 @@
+contract_version: 1
+security_exception:
+  id: home-telemetry-py312-v2-dev-deps
+  policy_id: DEPS-SECURITY
+  artifact: pkg:pypi/orjson@3.13.0
+  advisory_ids:
+  - PYSEC-2026-4403
+  - PYSEC-2026-4404
+  - PYSEC-2026-4405
+  - PYSEC-2026-4406
+  runtime_id: home-telemetry-py312-v2
+  environment: development
+  expires_at: '2027-01-15T23:59:00Z'
+request:
+  project_id: home-telemetry
+  required_by:
+  - home-telemetry.iot.ingest_recorder
+  - home-telemetry.iot.reconcile_recorder
+  - home-telemetry.iot.ingest_catalog
+  - home-telemetry.iot.build_canonical_telemetry
+  - home-telemetry.iot.migrate_historical_baseline
+  justification: 'Pedido temporário para validar o runtime de Home Telemetry em DEV.
+    A atestação integrada no PR #487 fixa a imagem e o lock e conserva os quatro findings.
+    A aceitação de risco é sujeita à decisão nativa sobre este pedido exato.'
