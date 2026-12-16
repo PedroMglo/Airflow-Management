@@ -3,7 +3,7 @@
   "bundle_path": "airflow",
   "commit_sha": "ce940cd0a8e0bb7b5ee08ae9794e04ab98c5befb",
   "contract_version": 1,
-  "enabled": false,
+  "enabled": true,
   "environment": "development",
   "project_id": "pdkp",
   "repository": "PedroMglo-Labs/knowledge-base"
