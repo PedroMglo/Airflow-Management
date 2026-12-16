@@ -449,7 +449,6 @@ class RolloutTests(unittest.TestCase):
                     "command": "",
                     "client": None,
                     "compose": None,
-                    "gh": None,
                 }
                 stack.enter_context(patch.object(deploy, "ROOT", root))
                 stack.enter_context(patch.dict(deploy.os.environ))
@@ -506,7 +505,13 @@ class RolloutTests(unittest.TestCase):
                         )
                     )
                 else:
-                    mocks["gh"].side_effect = RuntimeError("notification")
+                    stack.enter_context(
+                        patch.object(
+                            deploy,
+                            "finish_publication",
+                            side_effect=RuntimeError("notification"),
+                        )
+                    )
                 with self.assertRaisesRegex(RuntimeError, failure):
                     deploy.apply(output)
                 rolled_back = failure in ("worker", "checks")
@@ -535,6 +540,8 @@ class RolloutTests(unittest.TestCase):
                     self.assertEqual(
                         json.loads(current.read_text())["status"], "RESUMING"
                     )
+                if failure == "notification":
+                    self.assertIn("publication_pending", json.loads(current.read_text()))
                 version = "old" if rolled_back else "new"
                 self.assertEqual(
                     json.loads(current.read_text())["fingerprint"], version
