@@ -1,12 +1,12 @@
 """Simulated GitHub writes. Real Git objects on the update path."""
 
-from io import BytesIO
 import json
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
 from urllib.error import HTTPError
