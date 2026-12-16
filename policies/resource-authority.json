@@ -400,6 +400,20 @@
             "mode": "rw"
           }
         },
+        "home-telemetry": {
+          "home_telemetry_artifacts": {
+            "name": "airflow-management_home-telemetry-dev-artifacts",
+            "mount_path": "/opt/airflow/artifacts/home-telemetry",
+            "mode": "rw",
+            "directory_mode": "0700"
+          },
+          "home_telemetry_state": {
+            "name": "airflow-management_home-telemetry-dev-state",
+            "mount_path": "/opt/airflow/project-state/home-telemetry",
+            "mode": "rw",
+            "directory_mode": "0700"
+          }
+        },
         "pdkp": {
           "pdkp_home_index_state": {
             "name": "airflow-management_pdkp-dev-home-index-state",
