@@ -1,0 +1,10 @@
+{
+  "branch": "air-dev",
+  "bundle_path": "airflow",
+  "commit_sha": "d2eb6d49c423c327d7cf82b7546027646bc60b3e",
+  "contract_version": 1,
+  "enabled": true,
+  "environment": "development",
+  "project_id": "home-electricity",
+  "repository": "PedroMglo-Labs/home-electricity"
+}
