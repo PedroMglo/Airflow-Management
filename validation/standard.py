@@ -239,6 +239,19 @@ def check_dependencies(root):
     return True
 
 
+def repository_siblings(names, request_entries=()):
+    """Keep Python siblings while recognizing PostgreSQL's data-only request tree."""
+    declarations = tuple(request_entries)
+    requests_are_data = declarations and all(
+        regular and re.fullmatch(r"requests/[a-z][a-z0-9_-]*/[a-zA-Z0-9_.-]+\.json", path)
+        for path, regular in declarations
+    )
+    return {
+        Path(name).stem for name in names
+        if name and name != "airflow" and (name != "requests" or not requests_are_data)
+    }
+
+
 def check_references(tree, relative, siblings):
     """Conservative source checks for trusted authors, never Python confinement."""
     dynamic = {
