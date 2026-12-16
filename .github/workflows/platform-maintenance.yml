@@ -58,7 +58,7 @@ jobs:
   inspect:
     if: github.ref == 'refs/heads/main' && github.ref_protected && inputs.scope != 'repository' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
     environment: ${{ inputs.scope == 'prd' && 'production' || 'development' }}
-    runs-on: [airflow-production]
+    runs-on: ["${{ inputs.scope == 'prd' && 'airflow-production-vps' || 'airflow-production' }}"]
     timeout-minutes: 10
     env:
       AIRFLOW_MANAGEMENT_ENVIRONMENT: ${{ inputs.scope }}
