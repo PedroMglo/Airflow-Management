@@ -22,6 +22,7 @@ from platform_environment import compose_project, state_root
 from provision_connections import atomic_json
 from reconcile_resources import CATALOG, current_states, reconcile
 from resource_requests import ROOT, authority, gh
+from source_access import app_key_path, cache_directory, fetch_app_source
 
 
 def command(*args):
@@ -120,11 +121,16 @@ class SourcePreparationError(ValueError):
 
 
 def prepare_source(p):
-    parent=state_root(root=ROOT)/'resource-inputs'/p['id'];parent.mkdir(parents=True,exist_ok=True)
+    state=state_root(root=ROOT)
+    parent=cache_directory(p,state);parent.mkdir(mode=0o700,parents=True,exist_ok=True)
     cache=parent/'repository.git'
-    key=state_root(root=ROOT)/'secrets'/(p['id']+'-git');hosts=state_root(root=ROOT)/'secrets/known_hosts'
-    if not key.is_file() or not hosts.is_file():
-        raise SourcePreparationError('SOURCE_IDENTITY_NOT_PROVISIONED')
+    if 'source_app' in p:
+        if not app_key_path(state, p).is_file():
+            raise SourcePreparationError('SOURCE_IDENTITY_NOT_PROVISIONED')
+    else:
+        key=state/'secrets'/(p['id']+'-git');hosts=state/'secrets/known_hosts'
+        if not key.is_file() or not hosts.is_file():
+            raise SourcePreparationError('SOURCE_IDENTITY_NOT_PROVISIONED')
     try:
         if not cache.exists():
             subprocess.run(['git','init','--bare',str(cache)],check=True,capture_output=True)
@@ -134,12 +140,15 @@ def prepare_source(p):
         raise SourcePreparationError('SOURCE_CACHE_UNAVAILABLE') from None
     if remote!=p['repository']:
         raise SourcePreparationError('SOURCE_REPOSITORY_MISMATCH')
-    ssh=shlex.join(['ssh','-F','/dev/null','-i',str(key),'-o','IdentitiesOnly=yes',
-        '-o','BatchMode=yes','-o','ForwardAgent=no','-o','StrictHostKeyChecking=yes','-o','UserKnownHostsFile='+str(hosts)])
     try:
-        subprocess.run(['git','-c','core.sshCommand='+ssh,'-C',str(cache),'fetch','origin',
-            '+refs/heads/'+p['branch']+':refs/remotes/origin/'+p['branch']],check=True,capture_output=True)
-    except (OSError,subprocess.SubprocessError):
+        if 'source_app' in p:
+            fetch_app_source(p,state,cache)
+        else:
+            ssh=shlex.join(['ssh','-F','/dev/null','-i',str(key),'-o','IdentitiesOnly=yes',
+                '-o','BatchMode=yes','-o','ForwardAgent=no','-o','StrictHostKeyChecking=yes','-o','UserKnownHostsFile='+str(hosts)])
+            subprocess.run(['git','-c','core.sshCommand='+ssh,'-C',str(cache),'fetch','origin',
+                '+refs/heads/'+p['branch']+':refs/remotes/origin/'+p['branch']],check=True,capture_output=True)
+    except (OSError,ValueError,KeyError,subprocess.SubprocessError):
         raise SourcePreparationError('SOURCE_FETCH_FAILED') from None
     try:
         subprocess.run(['git','-C',str(cache),'merge-base','--is-ancestor',p['commit'],'origin/'+p['branch']],check=True,capture_output=True)

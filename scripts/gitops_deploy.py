@@ -17,6 +17,7 @@ from pathlib import Path
 
 from airflow_api import active_runs, client, list_dags
 from approval_registry import approved_decision
+from dbt_profiles import DbtPostgresMetadataNotProvisioned
 from deployment_snapshot import capture, live_services
 from deployments import load_manifests, project_binding
 from generate_release import ExecutionProfileNotProvisioned, generate, write_artifacts
@@ -159,7 +160,9 @@ def prepare(output, *, receipt=None):
             raise  # A newer administrative decision is not a rejected consumer.
         except (ValueError,OSError,KeyError,TypeError,subprocess.SubprocessError) as error:
             deferred[pid]={'status':'NOT_VERIFIED','check':stage,'resources':pending,'issue':number}
-            if isinstance(error,(SourcePreparationError,ExecutionProfileNotProvisioned)):
+            if isinstance(error, DbtPostgresMetadataNotProvisioned):
+                deferred[pid]['reason'] = error.code
+            elif isinstance(error,(SourcePreparationError,ExecutionProfileNotProvisioned)):
                 deferred[pid]['reason']=str(error)
         # Reuse the already observed code version; never install the rejected/pending one.
         if request:
@@ -401,11 +404,10 @@ def validate_candidate(plan,image,output,*,revision=None):
 def publish_runtime_configuration(projects,previous):
     """Publish only source descriptors and native runtime Variables, never passwords."""
     from platform_environment import worker_backend
+    from source_access import source_connection
     from workload import groups, variables
     state=state_root(root=ROOT)
-    sources={p['git_conn_id']:{'conn_type':'git','host':p['repository'],'extra':{
-        'key_file':'/run/airflow-secrets/'+p['id']+'-git','known_hosts_file':'/run/airflow-secrets/known_hosts',
-        'strict_host_key_checking':'yes'}} for p in projects if p['enabled']}
+    sources={p['git_conn_id']:source_connection(p) for p in projects if p['enabled']}
     layouts=groups(projects,authority())
     destinations=[('api',state/'secrets/api-connections',sources,variables(projects)),
                   ('control',state/'secrets/native-connections',sources,variables(projects)),
@@ -575,9 +577,6 @@ def matches_receipt(receipt, plan, api, output):
     projects = plan['index']['projects']
     if receipt.get('runtime_image') != plan['runtime_image'] or receipt.get('projects') != projects:
         raise RuntimeError('Release receipt differs from the authorized plan')
-    for name in plan.get('requests',{}):
-        if receipt.get('deployment_checks',{}).get(name,{}).get('status')!='PASS':
-            raise RuntimeError('Incomplete release evidence')
     expected = receipt['observed_versions']
     for project in projects:
         selected = [v for k,v in expected.items() if k.startswith(project['id']+'.')]
@@ -585,7 +584,11 @@ def matches_receipt(receipt, plan, api, output):
             raise RuntimeError('Inconsistent release inventory')
     verify_inventory(api, expected, projects)
     verify_live(receipt['image'],output,projects,worker_images=receipt.get('worker_images'),selected=set(plan.get('requests',{})) or None)
-    return True
+    # A healthy retained bundle can regain an eligible request without changing
+    # the release fingerprint. Obtain the missing PRE/POST evidence by applying
+    # the reviewed plan again, with the live drift checks still enforced.
+    checks = receipt.get('deployment_checks', {})
+    return all(checks.get(name, {}).get('status') == 'PASS' for name in plan.get('requests', {}))
 
 
 def rollout_checks(plan, validation, revision, output, *, observed=None, api=None, image=None):
@@ -714,8 +717,12 @@ def stage_resources(plan,output,env,scope,revision):
     """
     from reconcile_resources import CATALOG
     from resource_provisioning import inspect_worker, worker_identity
+    from source_access import publish_runtime_mirror
     state=state_root(root=ROOT);generated=state/'generated'
     previous=output/'previous'
+    for project in plan['index']['projects']:
+        if project['enabled'] and 'source_app' in project:
+            publish_runtime_mirror(project, plan['snapshots'][project['id']])
     for name in ('runtime-config','dbt-profiles'):
         folder=generated/name
         if folder.exists() and not (previous/name).exists():shutil.copytree(folder,previous/name)

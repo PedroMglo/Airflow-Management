@@ -1,10 +1,10 @@
 {
   "branch": "air-dev",
   "bundle_path": "airflow",
-  "commit_sha": "7d83834b571df2bbd4157aacb8970b4ee27ede42",
+  "commit_sha": "ce940cd0a8e0bb7b5ee08ae9794e04ab98c5befb",
   "contract_version": 1,
   "enabled": true,
   "environment": "development",
   "project_id": "pdkp",
-  "repository": "PedroMglo/personal-document-knowledge-platform"
+  "repository": "PedroMglo-Labs/knowledge-base"
 }

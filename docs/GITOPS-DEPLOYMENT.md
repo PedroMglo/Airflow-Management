@@ -1,7 +1,9 @@
 # Deployment declarativo
 
-`projects/<project_id>.json` é a fonte administrativa permanente com os oito
-campos do schema v1. O commit do consumidor deve pertencer à branch registada.
+`projects/dev/<project_id>.json` e `projects/prd/<project_id>.json` são a fonte
+administrativa permanente com os oito campos do schema v1. O catálogo flat
+histórico serve de alias em DEV. Aliases divergentes bloqueiam o catálogo.
+O commit do consumidor deve pertencer à branch registada.
 O JSON técnico do GitDagBundle e o índice dos recursos são gerados, não editados.
 
 Após CI e merge na main protegida, o workflow `deploy.yml` usa exclusivamente
@@ -17,11 +19,14 @@ imutável em `.local/deployments/validated/`. Inputs idênticos reutilizam os
 resultados. Aprovações, expiração e disponibilidade de recursos são reconciliadas
 novamente; um cache de testes nunca concede uma autorização.
 
-Uma promoção verifica pela API pública que não existem DagRuns queued/running.
-Havendo execuções, devolve DEFERRED_DRAIN e mantém os serviços. Só depois de drain
-pausa os DAGs, revalida o estado e recria os cinco componentes Airflow. PostgreSQL,
-Redis, Marquez e volumes existentes permanecem ativos. O worker verifica os
-exports versionados do GitDagBundle; a API confirma o SHA realmente publicado.
+O rollout verifica pela API pública as execuções queued/running no âmbito
+afetado. Alterações incompatíveis de runtime, recursos ou configuração do
+worker aguardam o drain do respetivo grupo. Alterações ao plano de controlo
+aguardam todos os grupos do ambiente. Se houver execuções abrangidas, o rollout
+devolve `DEFERRED_DRAIN`. Uma revisão compatível do bundle pode avançar com
+execuções em curso. Antes de aplicar, o manager pausa os DAGs afetados e
+revalida o estado. O worker verifica os exports do GitDagBundle e a API confirma
+o SHA publicado.
 As credenciais e os controlos efetivos são novamente verificados para o novo
 worker antes de restaurar a pausa operacional anterior. Projetos desativados
 permanecem pausados. Nenhum recurso ou dado é eliminado.
@@ -36,7 +41,7 @@ o commit aprovado no manifesto; snapshots são recuperação técnica, não uma
 segunda fonte de verdade. Não executar os antigos scripts manuais sobre uma
 base ativa; `gitops_deploy.py` é o único comando de promoção.
 
-Runtimes incompatíveis não são promovidos em simultâneo neste grupo Celery.
+Cada grupo Celery reúne projetos de confiança e runtimes compatíveis.
 Durante drain, um worker que já contém envelopes de recursos conserva a
 verificação dos recursos da sua execução efetiva, ligados às aprovações originais.
 Não trocar ou retirar identidades/credenciais em utilização; mudanças de
@@ -51,18 +56,50 @@ explícitos. O grupo atual exige uma imagem de dependências compatível; não
 instalar packages nas tasks para contornar incompatibilidades. Segredos em falta
 mantêm o pedido pendente.
 
-Em 13-12-2026 o proprietário autorizou os commits locais desta missão sem
-assinatura e delegou a integração dos PRs necessários até à conclusão do goal.
-Usa-se uma opção por commit, preservando hooks e configuração global. A main
-mantém a proteção de assinaturas. A publicação pela GitHub App conserva a árvore
-exata que passou o CI e cria um commit verificado, integrado por PR com os checks
-obrigatórios; não se altera a configuração global de assinaturas.
-Esta delegação não amplia exceções de segurança nem o âmbito para dados reais.
+A main exige commits assinados. Usar a assinatura local configurada e os hooks
+do repositório. Os fluxos de publicação pela GitHub App vinculam o commit
+verificado à árvore revista e passam pelo PR e pelos checks obrigatórios.
 
-A concorrência privilegiada é definida ao nível dos jobs elegíveis, com a fila
-nativa `queue: max`. Eventos de CI de branches que não são promovíveis não
-substituem deployments pendentes; reconciliação e deployment partilham a mesma
-fila e o lock local. Um job já em execução nunca é cancelado para promover outro.
+Deployment e reconciliação de recursos têm filas separadas por ambiente, ambas
+com `queue: single` e `cancel-in-progress: false`. Os dois workflows usam o
+mesmo `deploy.lock` dentro de cada ambiente para serializar mutações no host.
+
+### Coordenar integrações durante o rollout
+
+Integrar PRs de Engineering no host administrativo sob os locks existentes,
+primeiro DEV e depois PRD. Usar o diretório de estado do runner e abrir uma
+shell com os dois locks:
+
+```sh
+: "${AIRFLOW_MANAGEMENT_STATE_DIR:?Defina o diretório de estado do runner}"
+test -f "$AIRFLOW_MANAGEMENT_STATE_DIR/deploy.lock" &&
+  test -f "$AIRFLOW_MANAGEMENT_STATE_DIR/environments/prd/deploy.lock" &&
+  flock "$AIRFLOW_MANAGEMENT_STATE_DIR/deploy.lock" \
+    flock "$AIRFLOW_MANAGEMENT_STATE_DIR/environments/prd/deploy.lock" sh
+```
+
+Com os locks adquiridos, confirmar os recibos DEV e PRD. Se uma transação ficou
+em `APPLYING` ou `RESUMING`, verificar o snapshot e a intenção de pausa pelo
+procedimento de recuperação antes de um merge de rotina. Para integrar,
+verificar os checks do SHA revisto e usar
+`gh pr merge --merge --match-head-commit "$PR_HEAD_SHA" "$PR_NUMBER"`
+no repositório do manager. Sair da shell para libertar os locks antes de
+aguardar Actions. Para encadear rollouts, confirmar no resultado e no recibo
+qual revisão ficou efetiva e quais projetos ficaram diferidos.
+
+O GitOps revalida a main antes de confirmar. Uma alteração ao código, às
+políticas ou ao catálogo obriga a nova preparação. Uma aprovação estritamente
+aditiva pode preservar a transação, que continua a usar o snapshot inicial.
+
+Quando o rollout exigir uma janela com a main fixa, coordenar no issue e
+registar as proteções atuais. Criar uma regra GitHub adicional **Restrict
+updates**, só para `refs/heads/main`, sem bypass, e registar o ID. Libertar os
+locks antes de aguardar o workflow GitOps. No fecho, confirmar que terminou a
+mutação e verificar o recibo e o estado efetivo. Em caso de falha, registar a
+recuperação ou a intervenção necessária. Remover a regra temporária pelo ID
+registado e confirmar por leitura que as restantes proteções permanecem ativas.
+O operador que retomar uma janela interrompida usa o registo do issue para
+concluir esta verificação. [Regras nativas](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#restrict-updates)
 
 Contratos de recursos representam estado permanente. Uma aprovação inalterada
 não recebe uma validade artificial de quinze minutos dependente da pontualidade
@@ -183,6 +220,34 @@ no worker, análise DEV/PRD ou recibo POST.
 
 A interface PostgreSQL documentada com o #263 está em
 [Integração PostgreSQL](POSTGRES-MANAGER-INTERFACE.md).
+
+## Origens privadas com GitHub App
+
+No registo administrativo do consumidor, `source_app` fixa `app_id` e
+`installation_id`. `source_key_secret` aponta para a chave da App nos Actions
+do manager. A App tem apenas leitura de conteúdo, nos repositórios autorizados.
+Cada checkout recebe um token de instalação limitado ao repositório indicado.
+
+No runner, entregar o PEM da App em `source-apps/<app_id>.pem`, com modo `0600`
+no estado do ambiente. Esse diretório fica fora de `secrets`, que é montado no
+Airflow. O GitOps verifica a origem, o SHA e o bundle antes de disponibilizar o
+commit aprovado num espelho Git montado para leitura. O GitDagBundle lê esse
+espelho e mantém as revisões aprovadas para recuperação. Cada worker vê só os
+espelhos dos projetos do seu grupo. A chave da App fica na administração central.
+
+## Serviços privados por consumidor
+
+Para um serviço privado de um único consumidor, registe o alias TCP e porta em
+`environment_overrides.<dev|prd>.network_destinations`. Em `private_endpoints`,
+associe ao projeto o nome do container, o ID imutável da imagem e a rede
+`<compose-project>_<project>-private-<alias>`. O operador disponibiliza esta
+rede bridge interna e liga apenas o serviço com o alias registado. O GitOps
+liga o worker dedicado à mesma rede quando o acesso estiver aprovado.
+
+A topologia entra no hash do contrato de acesso. Antes de admitir o worker,
+o manager confirma a imagem, o alias, a ausência de portas publicadas e que
+a rede contém apenas esse worker e o serviço aprovado. O proxy HTTPS continua
+na sua própria rede. Os mapeamentos são independentes em DEV e PRD.
 
 ## Medição dos automatismos
 

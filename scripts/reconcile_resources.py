@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from platform_environment import state_root, worker_backend
+from postgres_authority import postgres_connection_lease
 from provision_connections import atomic_json, revoke_backend
 from resource_provisioning import (
     provision_access,
@@ -171,6 +172,8 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
     previous=states['resources'].copy()
     requested=[]
     known={}
+    policy=authority()
+    leases={}
     inventory=issue_inventory() if records else []
     for record in records:
         source_commit=record.get('source_commit') or (subprocess.check_output(['git','-C',str(ROOT),'rev-parse','origin/main'],text=True).strip() if record['kind']=='security_exception' else commit)
@@ -199,6 +202,12 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
             if record:
                 state['approval']=record;state['issue']=issue['number']
                 state['status']='PENDING_PROVISIONING' if record['decision']=='approve' else 'REJECTED'
+        if state['status']=='PENDING_PROVISIONING' and item['kind']=='connection':
+            try:
+                lease=postgres_connection_lease(item,policy,state_root(root=ROOT))
+                if lease:leases[key]=lease
+            except (OSError,ValueError,TypeError,KeyError,AttributeError,RuntimeError,subprocess.SubprocessError):
+                state['status']='PENDING_POSTGRES_AUTHORITY'
         withdraw_rejected(item,state,previous.get(key,{}))
         states['resources'][key]=state
         requested.append((item,key))
@@ -212,6 +221,7 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
         if (value['status']=='PENDING_PROVISIONING' and before.get('status')=='VERIFIED'
             and before.get('request_sha256')==value['request_sha256']
             and before.get('environment','conformance')==value['environment']
+            and (key not in leases or before.get('verified_until')==leases[key])
             and (not before.get('expires_at') or datetime.fromisoformat(before['expires_at'])>now)):
             # Routine verification must not temporarily fail already admitted
             # tasks. A changed, revoked or expired authorization never takes this path.
@@ -250,6 +260,7 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
                 from resource_connection import provision_connection
                 status,effective=provision_connection(item,network=network)
             state.update(status=status,effective=effective)
+            if status=='VERIFIED' and key in leases:state['verified_until']=leases[key]
             if 'worker_hostname' in effective:state['worker_hostname']=effective['worker_hostname']
             if kind=='security_exception':state['expires_at']=item['request'][kind]['expires_at']
             state['verified_at']=now.isoformat()

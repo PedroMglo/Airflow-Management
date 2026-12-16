@@ -8,6 +8,7 @@ import subprocess
 from pathlib import Path
 
 import yaml
+from dbt_profiles import DbtPostgresMetadataNotProvisioned
 from deployments import project_binding, validate_manifest
 from jsonschema import Draft202012Validator
 from open_authorization_pr import require_current_main, verified_pr
@@ -51,6 +52,8 @@ def closed_before(repo, number, before=None, *, merge=None, api=None):
 
 
 def targets(bindings, selected="", environment=""):
+    from source_access import source_settings
+
     entries = []
     for project, binding in bindings.items():
         if selected and selected != project:
@@ -59,11 +62,9 @@ def targets(bindings, selected="", environment=""):
             if environment and env != environment:
                 continue
             repo = binding["repository_slug"]
-            secret = binding["source_key_secret"]
             if (
                 not re.fullmatch("[a-z][a-z0-9-]{2,47}", project)
                 or not re.fullmatch("[A-Za-z0-9-]+/[A-Za-z0-9_.-]+", repo)
-                or not re.fullmatch("[A-Z][A-Z0-9_]+", secret)
                 or env not in TARGETS
             ):
                 raise ValueError("Invalid administrative registration")
@@ -73,9 +74,8 @@ def targets(bindings, selected="", environment=""):
                 "repository": repo,
                 "environment": env,
                 "branch": branch,
-                "source_key_secret": secret,
                 "path": f"projects/{folder}/{project}.json",
-            }
+            } | source_settings(binding)
             if entry in entries:
                 raise ValueError("Duplicate registration")
             entries.append(entry)
@@ -792,7 +792,7 @@ def publish_report(repo, number, matrix, *, candidate_key=None, rollout=None):
             raise ValueError("Unknown deployment rollout status")
         reason = rollout.get("reason", "")
         if (
-            reason and reason != "EXECUTION_PROFILE_NOT_PROVISIONED"
+            reason and reason not in ("EXECUTION_PROFILE_NOT_PROVISIONED", DbtPostgresMetadataNotProvisioned.code)
             and not re.fullmatch(r"SOURCE_[A-Z_]+", reason)
         ):
             raise ValueError("Unknown deployment rollout reason")

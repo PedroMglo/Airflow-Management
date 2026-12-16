@@ -3,14 +3,14 @@
   "decision": "approve",
   "environment": "development",
   "id": "pdkp_personal_reconcile",
-  "issue_number": 316,
+  "issue_number": 390,
   "kind": "resource",
   "project_id": "pdkp",
   "request_sha256": "d3ed5a713b582580b854bb4759232b3612f3cb4aa47a3f98dc0363c0661a0e08",
   "source": {
     "branch": "air-dev",
-    "commit_sha": "dde7ca78f1bbf2a5658ecaaa62ce94ae1877e05a",
+    "commit_sha": "ce940cd0a8e0bb7b5ee08ae9794e04ab98c5befb",
     "path": "airflow/contracts/resources/pdkp_personal_reconcile.yml",
-    "repository": "PedroMglo/personal-document-knowledge-platform"
+    "repository": "PedroMglo-Labs/knowledge-base"
   }
 }

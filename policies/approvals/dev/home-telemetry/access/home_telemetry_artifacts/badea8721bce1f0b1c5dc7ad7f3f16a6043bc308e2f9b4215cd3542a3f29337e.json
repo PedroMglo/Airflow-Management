@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home_telemetry_artifacts",
+  "issue_number": 419,
+  "kind": "access",
+  "project_id": "home-telemetry",
+  "request_sha256": "badea8721bce1f0b1c5dc7ad7f3f16a6043bc308e2f9b4215cd3542a3f29337e",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "ffa0f2c5a1177c376e96ed4e205410c70dd115bc",
+    "path": "airflow/contracts/access/home_telemetry_artifacts.yml",
+    "repository": "PedroMglo-Labs/home-telemetry"
+  }
+}

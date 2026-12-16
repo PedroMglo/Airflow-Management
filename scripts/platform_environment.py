@@ -34,9 +34,14 @@ def scoped_policy(value,name=None):
     if not isinstance(overrides,dict) or set(overrides)-{'dev','prd'}:
         raise ValueError('Invalid administrative environment policy')
     chosen=overrides.get(selected,{})
-    if not isinstance(chosen,dict) or set(chosen)-set(sections):
+    if not isinstance(chosen,dict) or set(chosen)-(set(sections)|{'postgres_authority'}):
         raise ValueError('Unknown scoped authorization section')
     result=dict(value)
+    result.pop('postgres_authority', None)
+    if 'postgres_authority' in chosen:
+        if not isinstance(chosen['postgres_authority'], dict):
+            raise TypeError('Invalid PostgreSQL authority registration')
+        result['postgres_authority'] = chosen['postgres_authority']
     for key in sections:
         if key in chosen:result[key]=({**value.get(key,{}),**chosen[key]} if selected=='dev' else chosen[key])
         elif selected=='prd':result[key]={}

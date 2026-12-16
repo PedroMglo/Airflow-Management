@@ -545,7 +545,9 @@ def override(record, digest, model):
     }
 
 
-def inspect_target(model, record, digest, expected):
+def inspect_target(
+    model, record, digest, expected, *, shared_lineage=None, lineage_pending=False
+):
     actual = containers(model["name"])
     wanted = record["services"]
     require(actual.keys() <= wanted.keys(), "Unexpected service on destination")
@@ -562,13 +564,23 @@ def inspect_target(model, record, digest, expected):
         check_limits(model["services"][name], obj)
     for kind in ("volume", "network"):
         known = set(command("docker", kind, "ls", "--format", "{{.Name}}").splitlines())
-        for resource in model.get(kind + "s", {}).values():
+        for key, resource in model.get(kind + "s", {}).items():
             name = resource["name"]
             if resource.get("external"):
+                shared = (
+                    kind == "network" and key == "lineage" and name == shared_lineage
+                )
                 require(
-                    kind == "network" and name in known,
+                    kind == "network" and (name in known or (shared and lineage_pending)),
                     "Required external network missing",
                 )
+                if shared and name in known:
+                    info = json.loads(command("docker", "network", "inspect", name))[0]
+                    require(
+                        info.get("Internal") is True
+                        and (info["Labels"] or {}).get(LABEL) == digest,
+                        "Shared lineage network differs from this recovery kit",
+                    )
             elif name in known:
                 info = json.loads(command("docker", kind, "inspect", name))[0]
                 require(
@@ -632,10 +644,20 @@ def recover(args, root, models, records, revision, architecture):
         env: override(records[env], args.sha256, model) for env, model in models.items()
     }
     checks = {env: hashes(root, env, overrides[env]) for env in models}
-    pending = {
-        env: inspect_target(model, records[env], args.sha256, checks[env])
-        for env, model in models.items()
-    }
+    dev_lineage = models.get("dev", {}).get("networks", {}).get("lineage", {})
+    prd_lineage = models.get("prd", {}).get("networks", {}).get("lineage", {})
+    shared_lineage = None
+    if (
+        dev_lineage.get("internal") and not dev_lineage.get("external")
+        and prd_lineage.get("external") and dev_lineage["name"] == prd_lineage["name"]
+    ):
+        shared_lineage = dev_lineage["name"]
+    pending = {}
+    for env, model in models.items():
+        pending[env] = inspect_target(
+            model, records[env], args.sha256, checks[env],
+            shared_lineage=shared_lineage, lineage_pending=bool(pending.get("dev")) and not verify,
+        )
     missing = image_transfer(kit, ids, expected, verify=verify,
                              dry_run=args.dry_run, platform=architecture)
     if args.dry_run:
@@ -648,6 +670,13 @@ def recover(args, root, models, records, revision, architecture):
         return {"status": "IMAGES_VERIFIED", "images": len(ids)}
     for env, services in pending.items():
         if services and not verify:
+            require(
+                inspect_target(
+                    models[env], records[env], args.sha256, checks[env], shared_lineage=shared_lineage
+                )
+                == services,
+                "Destination changed after bootstrap preflight",
+            )
             compose(
                 root,
                 env,
@@ -659,7 +688,9 @@ def recover(args, root, models, records, revision, architecture):
                 override=overrides[env],
             )
         require(
-            not inspect_target(models[env], records[env], args.sha256, checks[env]),
+            not inspect_target(
+                models[env], records[env], args.sha256, checks[env], shared_lineage=shared_lineage
+            ),
             "Cold environment incomplete",
         )
     return {

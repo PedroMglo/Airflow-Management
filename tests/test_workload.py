@@ -6,6 +6,8 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from scripts import platform_release as release
 from scripts.workload import overlay, variables
@@ -123,6 +125,20 @@ class WorkloadTests(unittest.TestCase):
         }})
         self.assertEqual(model['services']['worker-alpha']['networks'], ['alpha-https-proxy'])
         self.assertNotIn('networks', model['services']['worker-beta'])
+        endpoint = {'worker_network': 'airflow-management_alpha-private-alpha-paperless'}
+        self.alpha['resource_envelopes'].append({
+            'project_id': 'alpha', 'environment': 'development', 'kind': 'access',
+            'request': {'access': {'type': 'network', 'host': 'alpha-paperless'}},
+            'bindings': {'private_endpoint': endpoint},
+        })
+        model = overlay([self.alpha, self.beta], self.policy)
+        self.assertEqual(model['services']['worker-alpha']['networks'],
+                         ['alpha-https-proxy', 'alpha-private-alpha-paperless'])
+        self.assertNotIn('networks', model['services']['worker-beta'])
+        endpoint['worker_network'] = 'airflow-management-production_alpha-private-alpha-paperless'
+        with self.assertRaisesRegex(ValueError, 'another project or environment'):
+            overlay([self.alpha, self.beta], self.policy)
+        endpoint['worker_network'] = 'airflow-management_alpha-private-alpha-paperless'
         route['worker_network'] = 'airflow-management-production_alpha-https-proxy'
         with self.assertRaisesRegex(ValueError, 'another project or environment'):
             overlay([self.alpha, self.beta], self.policy)
@@ -216,3 +232,101 @@ class WorkloadTests(unittest.TestCase):
         for service in cold["services"].values():
             self.assertEqual(service["restart"], "no")
             self.assertEqual(service["image"], IMAGE)
+
+    def test_combined_bootstrap_creates_dev_lineage_before_preparing_prd(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        revision = "a" * 40
+        architecture = "linux/amd64"
+        lineage = "fixture_lineage"
+        models = {
+            "dev": {"name": "fixture", "services": {"api": {}},
+                    "networks": {"lineage": {"name": lineage, "internal": True}}},
+            "prd": {"name": "fixture-production", "services": {"api": {}},
+                    "networks": {"lineage": {"name": lineage, "external": True}}},
+        }
+        records = {env: {"runtimes": [], "network_control": IMAGE} for env in models}
+        manifest = root / "manifest.json"
+        manifest.write_text(json.dumps({
+            "format": 2, "platform": architecture, "manager_commit": revision,
+            "images_sha256": "a" * 64,
+            "environments": {env: record | {"services": {"api": IMAGE}} for env, record in records.items()},
+        }))
+        digest = release.sha(manifest)
+        args = SimpleNamespace(kit=root, sha256=digest, environment="all", images_only=False,
+                               dry_run=False, operation="bootstrap")
+        created = []
+        networks = {}
+        lineage_isolated = True
+        prd_interrupted = False
+
+        def docker(*command):
+            if command[:3] == ("docker", "network", "ls"):
+                return "\n".join(networks)
+            if command[:3] == ("docker", "network", "inspect"):
+                return json.dumps([{
+                    "Internal": lineage_isolated,
+                    "Labels": {release.LABEL: networks[command[3]]},
+                }])
+            self.assertEqual(command[:3], ("docker", "volume", "ls"))
+            return ""
+
+        def create(checkout, env, operation, *flags, override):
+            self.assertEqual(operation, "create")
+            if env == "dev":
+                networks[lineage] = override["networks"]["lineage"]["labels"][release.LABEL]
+            else:
+                self.assertEqual(networks[lineage], digest)
+                if prd_interrupted:
+                    raise RuntimeError("Interrupted PRD create")
+            created.append(models[env]["name"])
+
+        def containers(project):
+            if project not in created:
+                return {}
+            return {"api": {"Config": {"Labels": {release.LABEL: digest, "com.docker.compose.config-hash": "cfg"}},
+                            "Image": IMAGE, "State": {"Status": "created"},
+                            "HostConfig": {"RestartPolicy": {"Name": "no"}}}}
+
+        def recover():
+            return release.recover(args, root, models, records, revision, architecture)
+
+        with (
+            patch.object(release, "command", side_effect=docker),
+            patch.object(release, "containers", side_effect=containers),
+            patch.object(release, "hashes", return_value={"api": "cfg"}),
+            patch.object(release, "compose", side_effect=create),
+            patch.object(release, "image_transfer", return_value=[]),
+        ):
+            models["dev"]["networks"]["control"] = {"name": "fixture-postgres", "internal": True}
+            models["prd"]["networks"]["postgres"] = {"name": "fixture-postgres", "external": True}
+            with self.assertRaisesRegex(ValueError, "Required external network missing"):
+                recover()
+            self.assertEqual(created, [])
+            del models["dev"]["networks"]["control"]
+            del models["prd"]["networks"]["postgres"]
+
+            networks[lineage] = "foreign"
+            with self.assertRaisesRegex(ValueError, "Foreign network requires review"):
+                recover()
+            self.assertEqual(created, [])
+            del networks[lineage]
+
+            args.dry_run = True
+            self.assertEqual(recover()["missing_services"], {"dev": ["api"], "prd": ["api"]})
+            self.assertEqual(created, [])
+            args.dry_run = False
+            prd_interrupted = True
+            with self.assertRaisesRegex(RuntimeError, "Interrupted PRD create"):
+                recover()
+            self.assertEqual(created, ["fixture"])
+
+            prd_interrupted = False
+            lineage_isolated = False
+            with self.assertRaisesRegex(ValueError, "Shared lineage network differs"):
+                recover()
+            self.assertEqual(created, ["fixture"])
+            lineage_isolated = True
+            self.assertEqual(recover()["status"], "CREATED_STOPPED")
+            self.assertEqual(created, ["fixture", "fixture-production"])
+            self.assertEqual(recover()["status"], "VERIFIED_STOPPED")
+            self.assertEqual(created, ["fixture", "fixture-production"])

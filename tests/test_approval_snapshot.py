@@ -59,6 +59,45 @@ class ApprovalSnapshotTests(unittest.TestCase):
         self.assertEqual(call.kwargs['env']['GIT_CONFIG_KEY_0'],'http.https://github.com/.extraheader')
         self.assertEqual(call.kwargs['timeout'],60)
 
+    def test_merge_metadata_is_reused_and_live_authority_is_rechecked(self):
+        commit = 'a' * 40
+        source_commit = 'b' * 40
+        repo = 'owner/manager'
+        item = {'project_id': 'example', 'kind': 'runtime', 'id': 'example_runtime',
+                'request_sha256': 'c' * 64, 'environment': 'development',
+                'repository': 'owner/example', 'branch': 'air-dev', 'commit': source_commit,
+                'path': 'airflow/contracts/runtimes/example_runtime.yml'}
+        record = registry.proposal(item, 42, 'development')
+        project = {'repository_slug': item['repository'], 'branch': item['branch'],
+                   'environment': item['environment']}
+        metadata = {'number': 43, 'merged': True, 'merge_commit_sha': commit,
+                    'base': {'ref': 'main'}, 'merged_by': {'login': 'operator'},
+                    'merged_at': '2026-01-01T00:00:00Z'}
+        registry.merged_pull_requests.cache_clear()
+        self.addCleanup(registry.merged_pull_requests.cache_clear)
+        with patch('resource_requests.authority', return_value={'repository': repo, 'administrators': ['operator']}), \
+             patch('resource_requests.gh', side_effect=[
+                 {'protected': True, 'commit': {'sha': commit}}, [{'number': 43}], metadata,
+                 {'permission': 'admin'}, {'protected': True, 'commit': {'sha': commit}},
+                 {'permission': 'write'}, {'protected': False},
+             ]) as api, \
+             patch('resource_requests.project', return_value=project), \
+             patch('resource_requests.fetch_request'), \
+             patch('resource_requests.envelope', return_value=item), \
+             patch('approval_registry.subprocess.run', side_effect=[
+                 subprocess.CompletedProcess([], 0, stdout=commit),
+                 subprocess.CompletedProcess([], 0, stdout=json.dumps(record)),
+             ] * 2), \
+             patch('approval_registry.subprocess.check_output', return_value=commit):
+            self.assertEqual(approved_decision(item)['pull_request'], 43)
+            self.assertIsNone(approved_decision(item))
+            self.assertIsNone(approved_decision(item))
+        endpoints = [entry.args[1] for entry in api.call_args_list]
+        self.assertEqual(endpoints.count(f'repos/{repo}/commits/{commit}/pulls'), 1)
+        self.assertEqual(endpoints.count(f'repos/{repo}/pulls/43'), 1)
+        self.assertEqual(endpoints.count(f'repos/{repo}/branches/main'), 3)
+        self.assertEqual(endpoints.count(f'repos/{repo}/collaborators/operator/permission'), 2)
+
 
 class ImmutableApprovalDiffTests(unittest.TestCase):
     def setUp(self):

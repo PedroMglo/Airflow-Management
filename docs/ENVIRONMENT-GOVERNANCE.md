@@ -114,13 +114,15 @@ Cada projeto tem um worker Celery/queue próprios, imagem por digest, Secrets
 Backend e volumes próprios. DEV pede menos capacidade que PRD. A configuração é
 administrativa; o contrato do consumidor não escolhe mounts ou credenciais do host.
 Os limites são do grupo de confiança, não uma sandbox para autores não confiáveis.
-
 O procedimento `infrastructure/postgres/provision_project.py` cria apenas bases
 novas registadas e roles limitadas, por ambiente, mantendo o servidor existente.
-Usa o mecanismo TLS/CA existente, inclui HBA estrito para as novas identidades e
-faz reload, sem restart. dlt escreve raw e raw_staging; dbt lê raw e gere as camadas
-seguintes. Nomes de volumes e roles são autorizados no manager, fora dos contratos
-de Connections. Recursos não são eliminados automaticamente.
+Usa o mecanismo TLS/CA existente e recarrega o HBA com regras específicas para
+cada par de base e role. Cada role de um projeto com várias bases fica restrita
+a uma única base. O provisionador concede CONNECT e o projeto aplica as suas
+migrações e grants revistos antes da ativação. No caso tabular de uma única base,
+dlt escreve raw e raw_staging e dbt lê raw e gere as camadas seguintes. Nomes de
+volumes e roles são autorizados no manager, fora dos contratos de Connections.
+Recursos não são eliminados automaticamente.
 
 Uma imagem auditada pode reconhecer vários locks consumidores explicitamente
 registados, correspondentes aos ambientes que contém. Isto permite consumidores
@@ -268,6 +270,21 @@ O template de referência preserva artefactos por UUIDv5 de um run ID único no
 projeto. O gate recusa ausência de artefactos, de runtime histórico comprovável
 ou de evidência nativa; um documento enviado pelo consumidor não preenche gates.
 Aprovações e controlos PRD continuam independentes e são reconciliados de novo.
+
+Para DAGs com produtores separados, o binding administrativo do projeto em
+`policies/project-bindings.json` pode declarar `promotion_artifact_tasks`. Este
+mapa associa cada DAG efetivo a `tasks`, com os IDs das tarefas produtoras de
+`dbt` ou `dlt`, e a `run_key`, com `uuid` para a forma canónica com hífen ou
+`hex` para a forma hexadecimal sem hífen.
+O mapa tem de cobrir todos os DAGs efetivos e todos os componentes aplicáveis,
+e coincidir entre o recibo DEV e o candidato PRD. O gate usa a tarefa
+bem-sucedida e a tentativa da API para ler o diretório
+`UUIDv5(NAMESPACE_URL, dag_id + run_id)/task_id/try_number/{dbt,dlt}`
+no volume do projeto, no formato declarado pelo binding. Um produtor dlt pode
+declarar `state_subdir`, um único subdiretório no diretório de estado DEV do
+projeto. O gate lê o checkpoint da pipeline indicada pelo `LoadInfo`.
+Uma tarefa em falta, mapeada ou sem artefactos da tentativa observada bloqueia
+a qualificação. A ligação não altera os oito campos do manifesto.
 
 Rollouts apenas de código reconciliam o projeto alterado; os restantes mantêm
 os grants vigentes e a sua identidade efetiva é confirmada sem repetir testes

@@ -16,6 +16,7 @@ from urllib.parse import quote, urlsplit
 from deployments import load_manifests, project_binding
 from platform_environment import environment, state_root
 from provision_connections import atomic_json
+from source_access import source_connection
 
 
 def write_once(path,value):
@@ -140,11 +141,11 @@ def bootstrap(ca,known_hosts,*,target_environment=None,state_directory=None,post
     connections={}
     for manifest in load_manifests(target_environment=config['id']):
         p=project_binding(manifest)
-        key=folder/(p['id']+'-git')
-        if not key.exists():
-            subprocess.run(['ssh-keygen','-q','-t','ed25519','-N','','-C','Airflow-Management read-only '+p['id']+' '+config['id'],'-f',str(key)],check=True)
-        connections[p['git_conn_id']]={'conn_type':'git','host':p['repository'],'extra':{
-            'key_file':'/run/airflow-secrets/'+key.name,'known_hosts_file':'/run/airflow-secrets/known_hosts','strict_host_key_checking':'yes'}}
+        if 'source_app' not in p:
+            key=folder/(p['id']+'-git')
+            if not key.exists():
+                subprocess.run(['ssh-keygen','-q','-t','ed25519','-N','','-C','Airflow-Management read-only '+p['id']+' '+config['id'],'-f',str(key)],check=True)
+        connections[p['git_conn_id']]=source_connection(p)
     for path in (folder/'connections.json',native/'connections.json',api_backend/'connections.json'):
         if not path.exists():atomic_json(path,connections)
         else:

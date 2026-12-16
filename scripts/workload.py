@@ -5,6 +5,8 @@ import json
 import re
 from pathlib import Path
 
+from validation.https_egress import private_endpoint_name
+
 if __package__:
     from .platform_environment import environment, state_root, worker_backend
 else:
@@ -59,6 +61,15 @@ def variables(projects):
     return result
 
 
+def source_mount(project, state):
+    pid = project['id']
+    if not re.fullmatch(r'[a-z0-9][a-z0-9-]{2,47}', pid):
+        raise ValueError('Invalid consumer source identity')
+    return {'type': 'bind', 'source': state + f'/resource-inputs/{pid}/github-app/runtime.git',
+            'target': f'/run/airflow-sources/{pid}.git', 'read_only': True,
+            'bind': {'create_host_path': False, 'selinux': 'z'}}
+
+
 def _group_overlay(projects, policy, *, target_environment=None):
     """Render only centrally registered paths; grants are checked separately."""
     selected=environment(target_environment)
@@ -98,8 +109,11 @@ def _group_overlay(projects, policy, *, target_environment=None):
             worker.append({'type':'bind','source':state+'/generated/dbt-profiles/'+pid,
                            'target':'/opt/airflow/dbt-profiles/'+pid,'read_only':True,
                            'bind':{'create_host_path':False,'selinux':'z'}})
-        key = pid + "-git"
-        bind(key, "/run/airflow-secrets/" + key)
+        if 'source_app' in project:
+            worker.append(source_mount(project, state))
+        else:
+            key = pid + "-git"
+            bind(key, "/run/airflow-secrets/" + key)
         for item in project["resource_envelopes"]:
             if (
                 item["project_id"] != pid
@@ -246,6 +260,9 @@ def overlay(projects,policy,*,target_environment=None):
     model={'services':{'dag-processor':{'environment':public_connections(projects,compose=True)},
         'api':{'volumes':[{'type':'bind','source':state+'/secrets/api-connections',
             'target':'/run/airflow-connections','read_only':True,'bind':{'create_host_path':False,'selinux':'z'}}]}},'volumes':{}}
+    sources = [source_mount(p, state) for p in projects if p['enabled'] and 'source_app' in p]
+    if sources:
+        model['services']['dag-processor']['volumes'] = sources
     volume_init=[];group_init_commands=[]
     if not any(p['enabled'] for p in projects):
         model['services']['worker']={'volumes':[
@@ -260,16 +277,27 @@ def overlay(projects,policy,*,target_environment=None):
         backend=state+'/'+worker_backend(group['projects'][0]['id'],policy).relative_to(state_root(selected['id'])).as_posix()
         routes = [item['bindings']['https_proxy'] for project in group['projects']
                   for item in project['resource_envelopes'] if 'https_proxy' in item.get('bindings', {})]
-        if routes:
+        endpoints = [item for project in group['projects'] for item in project['resource_envelopes']
+                     if 'private_endpoint' in item.get('bindings', {})]
+        if routes or endpoints:
             if profile['scope'] != 'project':
-                raise ValueError('HTTPS proxy requires a dedicated project worker')
+                raise ValueError('Private network routes require a dedicated project worker')
             pid = group['projects'][0]['id']
-            name = pid + '-https-proxy'
-            network = selected['compose_project'] + '_' + name
-            if any(route['worker_network'] != network for route in routes):
-                raise ValueError('HTTPS proxy network belongs to another project or environment')
-            worker['networks'] = [name]
-            model.setdefault('networks', {})[name] = {'name': network, 'external': True}
+            worker_networks = {}
+            if routes:
+                name = pid + '-https-proxy'
+                network = selected['compose_project'] + '_' + name
+                if any(route['worker_network'] != network for route in routes):
+                    raise ValueError('HTTPS proxy network belongs to another project or environment')
+                worker_networks[name] = {'name': network, 'external': True}
+            for item in endpoints:
+                name = private_endpoint_name(pid, item['request']['access']['host'])
+                network = selected['compose_project'] + '_' + name
+                if item['project_id'] != pid or item['bindings']['private_endpoint']['worker_network'] != network:
+                    raise ValueError('Private endpoint network belongs to another project or environment')
+                worker_networks[name] = {'name': network, 'external': True}
+            worker['networks'] = list(worker_networks)
+            model.setdefault('networks', {}).update(worker_networks)
         worker['volumes'].extend([
             {'type':'bind','source':backend,'target':'/run/airflow-connections','read_only':True,'bind':{'create_host_path':False,'selinux':'z'}},
             {'type':'bind','source':state+'/generated/runtime-config/'+service,'target':'/opt/airflow/runtime-config','read_only':True,'bind':{'create_host_path':False,'selinux':'z'}},
