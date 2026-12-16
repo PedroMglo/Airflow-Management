@@ -164,6 +164,66 @@
         "app_id": 6251864,
         "installation_id": 193718359
       }
+    },
+    "home-telemetry": {
+      "repository_slug": "PedroMglo-Labs/home-telemetry",
+      "source_key_secret": "AIRFLOW_CONSUMER_READER_PRIVATE_KEY",
+      "source_app": {
+        "app_id": 6251864,
+        "installation_id": 193718359
+      },
+      "git_conn_id": "home_telemetry_git",
+      "deployment_environments": [
+        "development"
+      ]
+    },
+    "home-electricity": {
+      "repository_slug": "PedroMglo-Labs/home-electricity",
+      "source_key_secret": "AIRFLOW_CONSUMER_READER_PRIVATE_KEY",
+      "source_app": {
+        "app_id": 6251864,
+        "installation_id": 193718359
+      },
+      "git_conn_id": "home_electricity_git",
+      "deployment_environments": [
+        "development"
+      ]
+    },
+    "home-water": {
+      "repository_slug": "PedroMglo-Labs/home-water",
+      "source_key_secret": "AIRFLOW_CONSUMER_READER_PRIVATE_KEY",
+      "source_app": {
+        "app_id": 6251864,
+        "installation_id": 193718359
+      },
+      "git_conn_id": "home_water_git",
+      "deployment_environments": [
+        "development"
+      ]
+    },
+    "home-climate": {
+      "repository_slug": "PedroMglo-Labs/home-climate",
+      "source_key_secret": "AIRFLOW_CONSUMER_READER_PRIVATE_KEY",
+      "source_app": {
+        "app_id": 6251864,
+        "installation_id": 193718359
+      },
+      "git_conn_id": "home_climate_git",
+      "deployment_environments": [
+        "development"
+      ]
+    },
+    "home-device-health": {
+      "repository_slug": "PedroMglo-Labs/home-device-health",
+      "source_key_secret": "AIRFLOW_CONSUMER_READER_PRIVATE_KEY",
+      "source_app": {
+        "app_id": 6251864,
+        "installation_id": 193718359
+      },
+      "git_conn_id": "home_device_health_git",
+      "deployment_environments": [
+        "development"
+      ]
     }
   }
 }
