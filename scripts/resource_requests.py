@@ -52,6 +52,13 @@ def gh(method, endpoint, payload=None, *, token=None):
                     raw=response.read()
                 return json.loads(raw) if raw else None
             except (HTTPError, RemoteDisconnected) as exc:
+                if isinstance(exc, HTTPError) and exc.code in (403, 429):
+                    headers = exc.headers or {}
+                    rate = [f'{name}={headers[name]}' for name in
+                            ('x-ratelimit-remaining', 'x-ratelimit-reset', 'retry-after')
+                            if re.fullmatch(r'[0-9]{1,20}', headers.get(name, ''))]
+                    if rate:
+                        exc.add_note('GitHub API response headers: ' + ', '.join(rate))
                 if method != 'GET' or attempt == 2:
                     raise
                 if isinstance(exc, HTTPError) and exc.code not in (502, 503, 504):
