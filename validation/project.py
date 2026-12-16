@@ -13,7 +13,12 @@ import yaml
 from jsonschema import Draft202012Validator
 
 from .governance import load as load_contract
-from .standard import check_dependencies, check_references, check_structure
+from .standard import (
+    check_dependencies,
+    check_references,
+    check_structure,
+    repository_siblings,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 FORBIDDEN_IMPORTS = ('airflow.models', 'airflow.settings', 'airflow.utils.session',
@@ -69,7 +74,17 @@ def check_project(path, approval=None, *, siblings=None, local=False):
         record('AUTH-01', resources['artifact_retention_days'] <= approval['max_artifact_retention_days'], 'retention budget')
         record('DEPS-01', digest == approval['requirements_lock_sha256'], 'approved dependency lock hash')
     if siblings is None:
-        siblings = {p.stem for p in project.iterdir() if p != root} if root != project else set()
+        siblings = set()
+        if root != project:
+            requests = project / 'requests'
+            entries = []
+            if requests.is_dir() and not requests.is_symlink():
+                entries = [
+                    (p.relative_to(project).as_posix(),
+                     not p.is_symlink() and p.is_file() and not (p.stat().st_mode & 0o111))
+                    for p in requests.rglob('*') if p.is_symlink() or not p.is_dir()
+                ]
+            siblings = repository_siblings((p.name for p in project.iterdir()), entries)
     for source in sorted(root.rglob('*.py')):
         try: tree = ast.parse(source.read_text(), filename=str(source))
         except (ValueError,SyntaxError):
