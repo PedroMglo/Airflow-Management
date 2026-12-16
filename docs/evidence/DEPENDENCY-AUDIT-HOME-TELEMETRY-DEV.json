@@ -10,7 +10,7 @@
   "platform": "linux/amd64",
   "reports": [
     {
-      "scope": "dlt",
+      "scope": "declared-dlt-lock",
       "dependencies_sha256": "2a1fcdda7d493114f521f1079dadd409e6439cc8e5e78d6fef139c940ac02e65",
       "report_sha256": "09fee5294d0039968ec89ec2e1b37b1e876fd332fad19b57d2518a5e194f2ee2",
       "packages": 48,
@@ -45,5 +45,12 @@
     "platform_manager_revision": "c1ff637342bf0b876ecc918b747b889c9b293bea",
     "platform_files_and_consumer_lock_verified": true
   },
-  "production_approved": false
+  "production_approved": false,
+  "qualification": {
+    "status": "withdrawn",
+    "reason": "Installed dlt distribution differs from the consumer dependency lock",
+    "expected_dlt": "1.33.0",
+    "observed_dlt": "1.33.0+platform.simplejson.1",
+    "audit_report_scope": "declared dependency lock"
+  }
 }
