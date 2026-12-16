@@ -3,12 +3,32 @@ import ast
 import unittest
 from pathlib import Path
 
-from validation.standard import check_references
+from validation.standard import check_references, repository_siblings
 
 
 class ReferencePathTests(unittest.TestCase):
     def check(self, code, location='scripts/source.py'):
         check_references(ast.parse(code),Path(location),{'other'})
+
+    def test_postgresql_requests_data_does_not_shadow_external_requests(self):
+        entries = [('requests/pdkp/database.json', True)]
+        siblings = repository_siblings(['airflow', 'requests', 'other'], entries)
+        check_references(ast.parse('import requests'), Path('scripts/example.py'), siblings)
+        with self.assertRaisesRegex(ValueError, 'Repository sibling import'):
+            check_references(ast.parse('import other'), Path('scripts/example.py'), siblings)
+
+    def test_requests_sibling_with_code_or_nonregular_entry_is_rejected(self):
+        cases = [
+            (['requests'], []),
+            (['requests'], [('requests/pdkp/library.py', True)]),
+            (['requests'], [('requests/pdkp/database.json', False)]),
+            (['requests', 'requests.py'], [('requests/pdkp/database.json', True)]),
+        ]
+        for names, entries in cases:
+            with self.subTest(names=names, entries=entries):
+                siblings = repository_siblings(names, entries)
+                with self.assertRaisesRegex(ValueError, 'Repository sibling import'):
+                    check_references(ast.parse('import requests'), Path('scripts/example.py'), siblings)
 
     def test_security_validation_and_negative_inputs_are_data(self):
         samples=[
