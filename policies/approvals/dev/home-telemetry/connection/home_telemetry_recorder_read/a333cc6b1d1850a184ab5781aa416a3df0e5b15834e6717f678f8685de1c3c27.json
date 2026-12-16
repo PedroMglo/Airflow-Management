@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home_telemetry_recorder_read",
+  "issue_number": 425,
+  "kind": "connection",
+  "project_id": "home-telemetry",
+  "request_sha256": "a333cc6b1d1850a184ab5781aa416a3df0e5b15834e6717f678f8685de1c3c27",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "ffa0f2c5a1177c376e96ed4e205410c70dd115bc",
+    "path": "airflow/contracts/connections/home_telemetry_recorder_read.yml",
+    "repository": "PedroMglo-Labs/home-telemetry"
+  }
+}
