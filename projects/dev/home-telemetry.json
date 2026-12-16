@@ -1,0 +1,10 @@
+{
+  "branch": "air-dev",
+  "bundle_path": "airflow",
+  "commit_sha": "537cc736ebbd16c890c89fd601aa33096cf18c33",
+  "contract_version": 1,
+  "enabled": true,
+  "environment": "development",
+  "project_id": "home-telemetry",
+  "repository": "PedroMglo-Labs/home-telemetry"
+}
