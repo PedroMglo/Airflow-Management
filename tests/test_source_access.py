@@ -27,14 +27,16 @@ class SourceAccessTests(unittest.TestCase):
 
     def test_app_fetch_uses_one_read_only_repository_and_revokes_token(self):
         token = 'synthetic-test-token-only'
-        with (patch.object(source_access, 'app_jwt', return_value='fixture-jwt'),
-              patch.object(source_access, 'github_request', side_effect=[{
-                  'token': token, 'permissions': {'contents': 'read', 'metadata': 'read'},
-              }, None]) as request,
-              patch.object(source_access.subprocess, 'run',
-                           side_effect=subprocess.CalledProcessError(1, ['git'])) as git):
-            with self.assertRaises(subprocess.CalledProcessError):
-                source_access.fetch_app_source(self.project, '/private', '/private/cache.git')
+        with (
+            patch.object(source_access, 'app_jwt', return_value='fixture-jwt'),
+            patch.object(source_access, 'github_request', side_effect=[{
+                'token': token, 'permissions': {'contents': 'read', 'metadata': 'read'},
+            }, None]) as request,
+            patch.object(source_access.subprocess, 'run',
+                         side_effect=subprocess.CalledProcessError(1, ['git'])) as git,
+            self.assertRaises(subprocess.CalledProcessError),
+        ):
+            source_access.fetch_app_source(self.project, '/private', '/private/cache.git')
         self.assertEqual(request.call_args_list[0].args, (
             'app/installations/456/access_tokens', 'fixture-jwt', 'POST',
             {'repositories': ['example'], 'permissions': {'contents': 'read'}},

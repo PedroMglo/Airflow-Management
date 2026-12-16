@@ -8,7 +8,6 @@ from pathlib import Path
 
 from deployments import get_project, load_manifests
 from platform_environment import VARIABLE
-from source_access import source_settings
 from resource_requests import (
     ROOT,
     authority,
@@ -19,6 +18,7 @@ from resource_requests import (
     project,
     publish,
 )
+from source_access import source_settings
 
 
 def output(name,value):
