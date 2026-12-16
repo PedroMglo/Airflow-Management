@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home-telemetry-py312-v1",
+  "issue_number": 428,
+  "kind": "runtime",
+  "project_id": "home-telemetry",
+  "request_sha256": "2383c575e9ee10e75349260a2ef78ff748115623859bad0ec880bd5f7904c0f1",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "ffa0f2c5a1177c376e96ed4e205410c70dd115bc",
+    "path": "airflow/contracts/runtimes/home-telemetry-py312-v1.yml",
+    "repository": "PedroMglo-Labs/home-telemetry"
+  }
+}
