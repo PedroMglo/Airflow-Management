@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "pdkp_personal_reconcile_secrets",
+  "issue_number": 372,
+  "kind": "access",
+  "project_id": "pdkp",
+  "request_sha256": "0a75e8d8a176652e31c5b77d0198215cb01a5b8ea6bcc7b1c33f1627aa76bc7d",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "ce940cd0a8e0bb7b5ee08ae9794e04ab98c5befb",
+    "path": "airflow/contracts/access/pdkp_personal_reconcile_secrets.yml",
+    "repository": "PedroMglo-Labs/knowledge-base"
+  }
+}
