@@ -2,9 +2,12 @@
 import copy
 import sys
 import unittest
+from http.client import RemoteDisconnected
+from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
+from urllib.error import HTTPError
 
 import yaml
 
@@ -18,9 +21,38 @@ from resource_requests import (
     envelope,
     find_issue,
     find_pending_issue,
+    gh,
 )
 
 from validation.connections import request_hash, validate_request
+
+
+class GitHubApprovalTransportTests(unittest.TestCase):
+    @patch('resource_requests.time.sleep')
+    @patch('resource_requests.urlopen')
+    def test_disconnect_retries_the_same_approval_read(self, urlopen, sleep):
+        urlopen.side_effect = [RemoteDisconnected(), BytesIO(b'[{"number":42}]')]
+        self.assertEqual(gh('GET', 'repos/team/repo/commits/abc/pulls', token='fixture'), [{'number': 42}])
+        first, second = [call.args[0] for call in urlopen.call_args_list]
+        self.assertIs(first, second)
+        sleep.assert_called_once_with(1)
+
+    @patch('resource_requests.time.sleep')
+    @patch('resource_requests.urlopen')
+    def test_failed_approval_read_stays_failed_and_mutation_is_not_retried(self, urlopen, sleep):
+        for method, error, attempts in (
+            ('GET', RemoteDisconnected(), 3),
+            ('POST', RemoteDisconnected(), 1),
+            ('GET', HTTPError('', 403, 'Forbidden', None, None), 1),
+        ):
+            with self.subTest(method=method, error=type(error)):
+                urlopen.reset_mock()
+                sleep.reset_mock()
+                urlopen.side_effect = error
+                with self.assertRaises(type(error)):
+                    gh(method, 'repos/team/repo/issues', token='fixture')
+                self.assertEqual(urlopen.call_count, attempts)
+                self.assertEqual(sleep.call_count, attempts - 1)
 
 
 def request():
