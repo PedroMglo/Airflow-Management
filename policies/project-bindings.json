@@ -175,7 +175,25 @@
       "git_conn_id": "home_telemetry_git",
       "deployment_environments": [
         "development"
-      ]
+      ],
+      "environments": {
+        "dev": {
+          "components": [
+            "airflow",
+            "dbt",
+            "dlt",
+            "openlineage"
+          ],
+          "runtime": "/opt/airflow/runtimes/dbt",
+          "dlt_runtime": "/opt/airflow/runtimes/dlt",
+          "dlt_state_dir": "/opt/airflow/project-state/home-telemetry",
+          "artifact_dir": "/opt/airflow/artifacts/home-telemetry",
+          "dbt_connection_id": "home_telemetry_postgres_dbt",
+          "dbt_schema": "staging",
+          "max_state_mib": 512,
+          "max_artifact_retention_days": 14
+        }
+      }
     },
     "home-electricity": {
       "repository_slug": "PedroMglo-Labs/home-electricity",
