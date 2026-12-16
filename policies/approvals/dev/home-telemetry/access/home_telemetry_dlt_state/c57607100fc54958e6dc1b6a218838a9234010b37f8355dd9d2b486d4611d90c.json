@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home_telemetry_dlt_state",
+  "issue_number": 420,
+  "kind": "access",
+  "project_id": "home-telemetry",
+  "request_sha256": "c57607100fc54958e6dc1b6a218838a9234010b37f8355dd9d2b486d4611d90c",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "ffa0f2c5a1177c376e96ed4e205410c70dd115bc",
+    "path": "airflow/contracts/access/home_telemetry_dlt_state.yml",
+    "repository": "PedroMglo-Labs/home-telemetry"
+  }
+}
