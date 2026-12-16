@@ -16,6 +16,18 @@ The manual **Bootstrap Consumer** and **Update Consumer Standard** workflows def
 
 Apply requires explicit administrator dispatch on current protected main, both the original and rerun actor verified, and the matching GitHub Environment. Configure separate Apps and environments `consumer-bootstrap` and `consumer-update` with `CONSUMER_APP_CLIENT_ID` and `CONSUMER_APP_PRIVATE_KEY`. Optional bootstrap variable `CONSUMER_ORG` defaults to the manager account. Bootstrap uses the supported private-repository creation endpoint for the owner type, then verified App commits and additive branch rules; never overwrite an unrelated repository. Its installation must exclude the manager; do not install an all-repositories write App on the manager account. If plan constraints or the GitHub subscription prevent isolated creation, use a separately controlled consumer account/organization or manual private repository onboarding. Update tokens are narrowed to the exact registered repo; it proposes a PR, never merges. Do not copy owner tokens to consumers.
 
+The owner approved a ruleset exception for two private organization repositories,
+`PedroMglo-Labs/home-core` (`home-core`) and
+`PedroMglo-Labs/knowledge-base` (`knowledge-base`). The protected Manager
+policy binds each project ID to exactly its repository. After validating both
+signed App branches and their managed trees, the workflow reports
+`rulesets: UNAVAILABLE_GITHUB_PLAN` only when the rulesets API confirms this
+subscription limitation. Successful ruleset reads follow the ordinary
+protection path. Authorization failures, an unknown API response, or a ruleset
+conflict still fail the run. The exception records that native rulesets are
+unavailable. Registration and subsequent deployment approval retain their own
+checks and authority.
+
 A failed creation before the verified seed is intentionally not automatically resumed: verify ownership and creation history and resolve the empty repository administratively. For verified partial seeds and exact branches, retry is idempotent. Unknown branches, unverified commits, altered files or existing rulesets that differ are blockers. Registration, source read identity, environment policies and deployment remain separate administrator operations. No actual App installation or remote repository creation is demonstrated by the mock tests; an isolated end-to-end acceptance run is required before marking #76 complete.
 
 New remote bootstrap uses the same optional consumer harness defaults as a new CLI init. Existing registered consumers only receive it when `include_harness=true` is selected or when the local harness marker already exists; update remains a plan by default and apply only proposes a PR. It never activates hooks or changes resource contracts. The deployed consumer standard remains independent of this optional tooling.
