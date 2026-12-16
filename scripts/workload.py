@@ -8,9 +8,9 @@ from pathlib import Path
 from validation.https_egress import private_endpoint_name
 
 if __package__:
-    from .platform_environment import environment, state_root, worker_backend
+    from .platform_environment import environment, runtime_uid, state_root, worker_backend
 else:
-    from platform_environment import environment, state_root, worker_backend
+    from platform_environment import environment, runtime_uid, state_root, worker_backend
 
 
 def public_connections(projects,*,compose=False):
@@ -222,7 +222,7 @@ def _group_overlay(projects, policy, *, target_environment=None):
                 *state_dirs,
             ]
         )
-        tasks.extend(["chown 1000:0 " + targets, "chmod 0770 " + targets])
+        tasks.extend([f"chown {runtime_uid()}:0 {targets}", "chmod 0770 " + targets])
         if private_targets:tasks.append("chmod 0700 "+" ".join(private_targets))
         services["volume-init"] = {"volumes": init, "command": [" && ".join(tasks)]}
     return {"services": services, "volumes": volumes}
@@ -335,7 +335,7 @@ def overlay(projects,policy,*,target_environment=None):
         # Paths originate from fixed validated roots or generated service names.
         unique={m['target']:m for m in volume_init}
         commands=['mkdir -p '+p for p in targets if p.startswith('/opt/airflow/')]
-        commands.extend(['chown 1000:0 /data /logs /bundles /lineage-events '+' '.join(unique),
+        commands.extend([f'chown {runtime_uid()}:0 /data /logs /bundles /lineage-events '+' '.join(unique),
                          'chmod 0770 /data /logs /bundles /lineage-events '+' '.join(unique)])
         # Retain validated per-group initialization after the common defaults:
         # private directories must finish at 0700, not be widened back to 0770.

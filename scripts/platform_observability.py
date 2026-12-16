@@ -11,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import yaml
-from platform_environment import compose_project, environment, state_root
+from platform_environment import compose_project, environment, runtime_uid, state_root
 from resource_requests import (
     LEGACY_MARKER,
     MARKER,
@@ -42,9 +42,10 @@ from airflow.providers.smtp.notifications.smtp import SmtpNotifier
 request=json.load(sys.stdin)
 SmtpNotifier(smtp_conn_id='platform_smtp',to=request['to'],subject=request['subject'],html_content=request['body']).notify({})
 """
-    result=subprocess.run(['docker','run','--rm','--network','bridge','--user','1000:0',
+    uid = runtime_uid()
+    result=subprocess.run(['docker','run','--rm','--network','bridge','--user',f'{uid}:0',
         '--cap-drop','ALL','--security-opt','no-new-privileges','--read-only','--memory','384m','--cpus','1',
-        '--pids-limit','64','--tmpfs','/tmp:rw,size=64m,uid=1000,gid=0',
+        '--pids-limit','64','--tmpfs',f'/tmp:rw,size=64m,uid={uid},gid=0',
         '--env','AIRFLOW_HOME=/tmp/airflow',
         '--volume',str(state_root(root=ROOT)/'secrets/platform-smtp.json')+':/run/airflow-secrets/platform-smtp.json:ro,z',
         '--entrypoint','python','-i',image,'-c',code],

@@ -10,13 +10,23 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT/'scripts')]
 from approval_registry import record_path
 from authorization_batch import batch_scope, marker
-from platform_environment import environment, scoped_policy, state_root
+from platform_environment import environment, runtime_uid, scoped_policy, state_root
 
 from validation.connections import public_connection
 from validation.governance import bindings, fingerprint
 
 
 class EnvironmentGovernanceTests(unittest.TestCase):
+    def test_runtime_uid_accepts_only_non_root_linux_uid(self):
+        with patch.dict('os.environ', {}, clear=True):
+            self.assertEqual(runtime_uid(), 1000)
+        with patch.dict('os.environ', {'AIRFLOW_RUNTIME_UID': '999'}):
+            self.assertEqual(runtime_uid(), 999)
+        for invalid in ('0', '-1', '999:0', '4294967295', ''):
+            with self.subTest(value=invalid), patch.dict('os.environ', {'AIRFLOW_RUNTIME_UID': invalid}):
+                with self.assertRaises(ValueError):
+                    runtime_uid()
+
     def test_scoped_record_and_batch_identity(self):
         item={'project_id':'synthetic','kind':'connection','id':'synthetic_sql','request_sha256':'a'*64}
         legacy=record_path(item)
