@@ -235,6 +235,20 @@ commit aprovado num espelho Git montado para leitura. O GitDagBundle lê esse
 espelho e mantém as revisões aprovadas para recuperação. Cada worker vê só os
 espelhos dos projetos do seu grupo. A chave da App fica na administração central.
 
+## Serviços privados por consumidor
+
+Para um serviço privado de um único consumidor, registe o alias TCP e porta em
+`environment_overrides.<dev|prd>.network_destinations`. Em `private_endpoints`,
+associe ao projeto o nome do container, o ID imutável da imagem e a rede
+`<compose-project>_<project>-private-<alias>`. O operador disponibiliza esta
+rede bridge interna e liga apenas o serviço com o alias registado. O GitOps
+liga o worker dedicado à mesma rede quando o acesso estiver aprovado.
+
+A topologia entra no hash do contrato de acesso. Antes de admitir o worker,
+o manager confirma a imagem, o alias, a ausência de portas publicadas e que
+a rede contém apenas esse worker e o serviço aprovado. O proxy HTTPS continua
+na sua própria rede. Os mapeamentos são independentes em DEV e PRD.
+
 ## Medição dos automatismos
 
 O inventário Actions em UTC de 15-12-2026, 10:38–11:38, é a referência anterior

@@ -21,7 +21,11 @@ from runtime_policy import (
     production_image_exception_matches,
 )
 
-from validation.https_egress import https_proxy_binding
+from validation.https_egress import (
+    https_proxy_binding,
+    private_endpoint_binding,
+    private_endpoint_name,
+)
 
 
 def github_git_endpoints():
@@ -227,6 +231,36 @@ def verified_https_proxy(item, profile, worker, policy):
     return str(ipaddress.IPv4Address(networks[front]['IPAddress'])), expected['port']
 
 
+def verified_private_endpoint(item, profile, worker, policy):
+    expected = private_endpoint_binding(item['request'], policy)
+    if expected != item.get('bindings', {}).get('private_endpoint'):
+        raise ValueError('Private endpoint differs from the immutable approval')
+    if expected is None:
+        return None
+
+    access = item['request']['access']
+    host = access['host']
+    project = item['project_id']
+    network_name = f'{compose_project()}_{private_endpoint_name(project, host)}'
+    if (profile['scope'] != 'project' or profile['trusted_projects'] != [project]
+            or expected['worker_network'] != network_name
+            or network_name not in worker['NetworkSettings']['Networks']):
+        raise ValueError('Private endpoint requires a dedicated project network')
+
+    peer, = json.loads(docker('inspect', expected['container']))
+    network, = json.loads(docker('network', 'inspect', network_name))
+    attachment = peer['NetworkSettings']['Networks'].get(network_name) or {}
+    config = peer['HostConfig']
+    if (peer['Name'] != '/' + expected['container'] or not peer['State']['Running']
+            or peer['Image'] != expected['image']
+            or config['Privileged'] or config.get('PortBindings') or config.get('PublishAllPorts')
+            or host not in (attachment.get('Aliases') or []) or not attachment.get('IPAddress')
+            or network['Name'] != network_name or network['Driver'] != 'bridge' or not network['Internal']
+            or set(network['Containers'] or {}) != {worker['Id'], peer['Id']}):
+        raise ValueError('Running private endpoint differs from the approved topology')
+    return str(ipaddress.IPv4Address(attachment['IPAddress'])), access['port']
+
+
 def reconcile_network(project_id,approved_items):
     profile,worker=inspect_worker(project_id)
     policy=authority()
@@ -254,6 +288,10 @@ def reconcile_network(project_id,approved_items):
             proxy = verified_https_proxy(item, profile, worker, policy)
             if proxy is not None:
                 endpoints.add(proxy)
+                continue
+            endpoint = verified_private_endpoint(item, profile, worker, policy)
+            if endpoint is not None:
+                endpoints.add(endpoint)
                 continue
         else:continue
         target=policy.get('network_destinations',{}).get(host)

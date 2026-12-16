@@ -78,10 +78,15 @@ def bindings(kind,value,read_bytes,runtimes=None,*,administrative=None):
             if registered and registered.get('name',request['volume'])!=request['volume']:
                 result['volume']={k:registered[k] for k in ('name','mount_path','mode')}
         else:
-            from .https_egress import https_proxy_binding
+            from .https_egress import https_proxy_binding, private_endpoint_binding
             proxy = https_proxy_binding(value, administrative)
+            endpoint = private_endpoint_binding(value, administrative)
+            if proxy is not None and endpoint is not None:
+                raise ValueError('A network access may bind only one transport')
             if proxy is not None:
                 result['https_proxy'] = proxy
+            if endpoint is not None:
+                result['private_endpoint'] = endpoint
     if kind=='runtime' and value[kind]['dependencies_file']:
         path=value[kind]['dependencies_file']
         content=read_bytes(path)
