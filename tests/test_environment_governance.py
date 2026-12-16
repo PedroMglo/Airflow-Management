@@ -23,9 +23,12 @@ class EnvironmentGovernanceTests(unittest.TestCase):
         with patch.dict('os.environ', {'AIRFLOW_RUNTIME_UID': '999'}):
             self.assertEqual(runtime_uid(), 999)
         for invalid in ('0', '-1', '999:0', '4294967295', ''):
-            with self.subTest(value=invalid), patch.dict('os.environ', {'AIRFLOW_RUNTIME_UID': invalid}):
-                with self.assertRaises(ValueError):
-                    runtime_uid()
+            with (
+                self.subTest(value=invalid),
+                patch.dict('os.environ', {'AIRFLOW_RUNTIME_UID': invalid}),
+                self.assertRaises(ValueError),
+            ):
+                runtime_uid()
 
     def test_scoped_record_and_batch_identity(self):
         item={'project_id':'synthetic','kind':'connection','id':'synthetic_sql','request_sha256':'a'*64}

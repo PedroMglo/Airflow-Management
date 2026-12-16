@@ -8,9 +8,19 @@ from pathlib import Path
 from validation.https_egress import private_endpoint_name
 
 if __package__:
-    from .platform_environment import environment, runtime_uid, state_root, worker_backend
+    from .platform_environment import (
+        environment,
+        runtime_uid,
+        state_root,
+        worker_backend,
+    )
 else:
-    from platform_environment import environment, runtime_uid, state_root, worker_backend
+    from platform_environment import (
+        environment,
+        runtime_uid,
+        state_root,
+        worker_backend,
+    )
 
 
 def public_connections(projects,*,compose=False):
