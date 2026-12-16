@@ -16,7 +16,7 @@ from network_policy import apply as apply_network
 from platform_environment import compose_project
 from resource_requests import ROOT, authority, gh
 from runtime_policy import (
-    production_exception_matches,
+    dependency_exception_matches,
     production_image_accepted,
     production_image_exception_matches,
 )
@@ -160,26 +160,42 @@ def provision_access(item):
 def provision_exception(item):
     value=item['request']['security_exception']
     environment=item.get('environment')
-    if environment!=value['environment'] or environment not in {'conformance','production'} or value['policy_id'] not in {'DEPS-SECURITY','IMAGE-SECURITY'}:
+    policy=value['policy_id']
+    if (environment!=value['environment'] or environment not in {'conformance','development','production'}
+            or policy not in {'DEPS-SECURITY','IMAGE-SECURITY'}):
         return 'PENDING_CONTROL',{'reason':'Security exception outside the authorized environment or policy'}
-    if value['policy_id']=='DEPS-SECURITY' and value['artifact']!='pkg:pypi/orjson@3.13.0':return 'PENDING_CONTROL',{'reason':'Artifact outside authorized exception scope'}
-    if value['policy_id']=='IMAGE-SECURITY' and environment!='production':
+    if policy=='IMAGE-SECURITY' and environment!='production':
         return 'PENDING_CONTROL',{'reason':'Image acceptance is production-scoped only'}
-    if environment=='production':
-        runtime=item['bindings']['runtime']
-        image=runtime['image']
+    if environment=='conformance' and value['artifact']!='pkg:pypi/orjson@3.13.0':
+        return 'PENDING_CONTROL',{'reason':'Artifact outside authorized exception scope'}
+    resolved=item.get('bindings',{})
+    runtime=resolved.get('runtime',{})
+    if not isinstance(runtime,dict) or not runtime.get('image') or not runtime.get('dependencies_sha256'):
+        return 'PENDING_SECURITY',{'reason':'Security exception lacks an immutable runtime binding'}
+    legacy='dependency_audit' not in resolved
+    if environment in {'development','production'}:
+        image=runtime.get('image')
+        digest=runtime.get('dependencies_sha256')
         attestation=json.loads((ROOT/'policies/runtime-images.json').read_text())['images'].get(image,{})
-        match=production_image_exception_matches if value['policy_id']=='IMAGE-SECURITY' else production_exception_matches
-        if not match(item,attestation,image,runtime['dependencies_sha256']):
-            return 'PENDING_SECURITY',{'reason':'Production exception differs from the authorized fingerprint'}
+        matched=(production_image_exception_matches(item,attestation,image,digest) if policy=='IMAGE-SECURITY'
+                 else dependency_exception_matches(item,attestation,image,digest,environment))
+        if not matched:
+            return 'PENDING_SECURITY',{'reason':'Security exception differs from the audited scope'}
+    if environment=='production':
         if ((not attestation.get('production_allowed') or attestation.get('image_audit_matches',0)!=0)
-                and not production_image_accepted(item['project_id'],value['runtime_id'],attestation,image,runtime['dependencies_sha256'])):
+                and not production_image_accepted(item['project_id'],value['runtime_id'],attestation,image,digest)):
             return 'PENDING_SECURITY',{'reason':'Independent production image audit gate is pending'}
         profile,worker=inspect_worker(item['project_id'])
-        if profile['scope']!='project' or 'DLT_USE_JSON=simplejson' not in worker['Config']['Env']:
+        if profile['scope']!='project':
+            return 'DRIFT',{'reason':'Production exception requires a dedicated project worker'}
+        if (legacy or policy=='IMAGE-SECURITY') and 'DLT_USE_JSON=simplejson' not in worker['Config']['Env']:
             return 'DRIFT',{'reason':'Dedicated worker does not have the required official dlt JSON backend'}
-    return 'VERIFIED',{'artifact':value['artifact'],'environment':value['environment'],'runtime':item['bindings']['runtime'],
-        'mitigation':'DLT_USE_JSON=simplejson; orjson must not be imported by dlt workload'}
+    effective={'artifact':value['artifact'],'environment':environment,'runtime':runtime}
+    if legacy:
+        effective['mitigation']='DLT_USE_JSON=simplejson; orjson must not be imported by dlt workload'
+    else:
+        effective['dependency_audit']=resolved['dependency_audit']
+    return 'VERIFIED',effective
 
 
 def worker_identity(container_id):
