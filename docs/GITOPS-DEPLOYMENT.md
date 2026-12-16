@@ -221,6 +221,20 @@ no worker, análise DEV/PRD ou recibo POST.
 A interface PostgreSQL documentada com o #263 está em
 [Integração PostgreSQL](POSTGRES-MANAGER-INTERFACE.md).
 
+## Origens privadas com GitHub App
+
+No registo administrativo do consumidor, `source_app` fixa `app_id` e
+`installation_id`. `source_key_secret` aponta para a chave da App nos Actions
+do manager. A App tem apenas leitura de conteúdo, nos repositórios autorizados.
+Cada checkout recebe um token de instalação limitado ao repositório indicado.
+
+No runner, entregar o PEM da App em `source-apps/<app_id>.pem`, com modo `0600`
+no estado do ambiente. Esse diretório fica fora de `secrets`, que é montado no
+Airflow. O GitOps verifica a origem, o SHA e o bundle antes de disponibilizar o
+commit aprovado num espelho Git montado para leitura. O GitDagBundle lê esse
+espelho e mantém as revisões aprovadas para recuperação. Cada worker vê só os
+espelhos dos projetos do seu grupo. A chave da App fica na administração central.
+
 ## Medição dos automatismos
 
 O inventário Actions em UTC de 15-12-2026, 10:38–11:38, é a referência anterior

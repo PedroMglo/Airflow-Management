@@ -52,6 +52,8 @@ def closed_before(repo, number, before=None, *, merge=None, api=None):
 
 
 def targets(bindings, selected="", environment=""):
+    from source_access import source_settings
+
     entries = []
     for project, binding in bindings.items():
         if selected and selected != project:
@@ -60,11 +62,9 @@ def targets(bindings, selected="", environment=""):
             if environment and env != environment:
                 continue
             repo = binding["repository_slug"]
-            secret = binding["source_key_secret"]
             if (
                 not re.fullmatch("[a-z][a-z0-9-]{2,47}", project)
                 or not re.fullmatch("[A-Za-z0-9-]+/[A-Za-z0-9_.-]+", repo)
-                or not re.fullmatch("[A-Z][A-Z0-9_]+", secret)
                 or env not in TARGETS
             ):
                 raise ValueError("Invalid administrative registration")
@@ -74,9 +74,8 @@ def targets(bindings, selected="", environment=""):
                 "repository": repo,
                 "environment": env,
                 "branch": branch,
-                "source_key_secret": secret,
                 "path": f"projects/{folder}/{project}.json",
-            }
+            } | source_settings(binding)
             if entry in entries:
                 raise ValueError("Duplicate registration")
             entries.append(entry)

@@ -18,6 +18,7 @@ from resource_requests import (
     project,
     publish,
 )
+from source_access import source_settings
 
 
 def output(name,value):
@@ -27,9 +28,8 @@ def output(name,value):
 
 def source_config(project_id,target_environment=None):
     p=get_project(project_id,target_environment=target_environment)
-    secret=p['source_key_secret']
-    if not re.fullmatch('[A-Z][A-Z0-9_]+',secret):raise ValueError('Invalid central source key reference')
-    return {'id':project_id,'repository':p['repository_slug'],'branch':p['branch'],'source_key_secret':secret,'environment':p['environment']}
+    return {'id':project_id,'repository':p['repository_slug'],'branch':p['branch'],
+            'environment':p['environment']} | source_settings(p)
 
 
 def plan(issue_number=None):

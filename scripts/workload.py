@@ -59,6 +59,15 @@ def variables(projects):
     return result
 
 
+def source_mount(project, state):
+    pid = project['id']
+    if not re.fullmatch(r'[a-z0-9][a-z0-9-]{2,47}', pid):
+        raise ValueError('Invalid consumer source identity')
+    return {'type': 'bind', 'source': state + f'/resource-inputs/{pid}/github-app/runtime.git',
+            'target': f'/run/airflow-sources/{pid}.git', 'read_only': True,
+            'bind': {'create_host_path': False, 'selinux': 'z'}}
+
+
 def _group_overlay(projects, policy, *, target_environment=None):
     """Render only centrally registered paths; grants are checked separately."""
     selected=environment(target_environment)
@@ -98,8 +107,11 @@ def _group_overlay(projects, policy, *, target_environment=None):
             worker.append({'type':'bind','source':state+'/generated/dbt-profiles/'+pid,
                            'target':'/opt/airflow/dbt-profiles/'+pid,'read_only':True,
                            'bind':{'create_host_path':False,'selinux':'z'}})
-        key = pid + "-git"
-        bind(key, "/run/airflow-secrets/" + key)
+        if 'source_app' in project:
+            worker.append(source_mount(project, state))
+        else:
+            key = pid + "-git"
+            bind(key, "/run/airflow-secrets/" + key)
         for item in project["resource_envelopes"]:
             if (
                 item["project_id"] != pid
@@ -246,6 +258,9 @@ def overlay(projects,policy,*,target_environment=None):
     model={'services':{'dag-processor':{'environment':public_connections(projects,compose=True)},
         'api':{'volumes':[{'type':'bind','source':state+'/secrets/api-connections',
             'target':'/run/airflow-connections','read_only':True,'bind':{'create_host_path':False,'selinux':'z'}}]}},'volumes':{}}
+    sources = [source_mount(p, state) for p in projects if p['enabled'] and 'source_app' in p]
+    if sources:
+        model['services']['dag-processor']['volumes'] = sources
     volume_init=[];group_init_commands=[]
     if not any(p['enabled'] for p in projects):
         model['services']['worker']={'volumes':[
