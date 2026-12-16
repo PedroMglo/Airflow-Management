@@ -13,7 +13,7 @@ from pathlib import Path
 
 from airflow_api import client
 from network_policy import apply as apply_network
-from platform_environment import compose_project
+from platform_environment import compose_project, runtime_uid
 from resource_requests import ROOT, authority, gh
 from runtime_policy import (
     dependency_exception_matches,
@@ -152,7 +152,7 @@ def provision_access(item):
         if mode not in {'0700','0770'}:raise ValueError('Unsupported private volume mode')
         observed=json.loads(docker('exec',worker['Id'],'python','-c',
             "import json,os,stat,sys; s=os.stat(sys.argv[1]); print(json.dumps([s.st_uid,stat.S_IMODE(s.st_mode)]))",value['mount_path']))
-        if observed != [1000,int(mode,8)]:
+        if observed != [runtime_uid(),int(mode,8)]:
             return 'DRIFT',{'reason':'Volume ownership or private directory mode differs'}
     return 'VERIFIED',{'configuration':value,'scope':profile['scope'],'worker_hostname':worker['Config']['Hostname']}
 
