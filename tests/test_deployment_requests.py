@@ -491,6 +491,12 @@ class DeploymentRequestTests(unittest.TestCase):
             propose(
                 path, render("sample", "team/example", "development", []), apply=True
             )
+            metadata = path / "requests/sample/database.json"
+            metadata.parent.mkdir(parents=True)
+            metadata.write_text('{}\n')
+            script = path / "airflow/scripts/http_reader.py"
+            script.parent.mkdir(exist_ok=True)
+            script.write_text('import requests\n')
 
             def git(*args):
                 return subprocess.check_output(

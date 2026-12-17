@@ -26,7 +26,7 @@ from resource_requests import (
 from validation.evidence import markdown, report, static_checks
 from validation.governance import load
 from validation.project import check_project
-from validation.standard import check_repository
+from validation.standard import check_repository, git_repository_siblings
 
 BOT = "github-actions[bot]"
 TARGETS = {"development": ("air-dev", "dev"), "production": ("main", "prd")}
@@ -168,8 +168,7 @@ def validate_candidate(target, checkout, manifest, evidence=None):
     check_repository(
         lambda path: git_file(project, sha, path.as_posix()), value["components"]
     )
-    roots = source(project, ["ls-tree", "--name-only", "-z", sha]).split("\0")
-    siblings = {Path(name).stem for name in roots if name and name != "airflow"}
+    siblings = git_repository_siblings(lambda args: source(project, args), sha)
     results = check_project(checkout, siblings=siblings)
     passed, failures = static_checks(results, repository=True)
     proofs.update(passed)

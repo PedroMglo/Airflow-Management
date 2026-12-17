@@ -67,12 +67,23 @@ compilação, scan de secrets, construção da imagem e verificação dos ambien
 O repositório é privado; limitar writers a operadores de confiança.
 
 `deploy.yml` é iniciado automaticamente após CI bem-sucedido de um merge na
-main, pelo agendamento nativo ou por workflow_dispatch. Usa a label exclusiva
-`airflow-production`, environment production e uma fila nativa partilhada com a
-reconciliação de recursos. Nunca cancela um rollout em execução. O runner oficial
-2.339.0 fica em `.local/runner`, registo limitado ao gestor; código de PRs corre
-nos runners GitHub-hosted e em containers de validação sem secrets/rede/socket.
-A unidade de arranque da conta pertence ao sysworkspace.
+main, pelo agendamento nativo ou por workflow_dispatch. O deploy, a reconciliação
+de recursos e a manutenção usam `airflow-production` para DEV e
+`airflow-production-vps` para PRD. Registar a label PRD exclusivamente no
+runner da VPS `pedrolabs-prd`. O estado administrativo privado e o acesso ao
+PostgreSQL de produção devem estar disponíveis nesse anfitrião antes da promoção.
+A API de produção mantém a escuta local em `127.0.0.1:19880` na VPS.
+
+Os workflows usam o UID do runner, proprietário do estado administrativo,
+nas imagens GitOps, containers e volumes. Numa execução manual, defina
+`AIRFLOW_RUNTIME_UID` com a identidade de destino quando esta difere de `1000`.
+Num restauro para um UID diferente, prepare primeiro os volumes e os ficheiros
+da cópia com essa identidade e valide o acesso antes da ativação.
+
+O deploy usa a fila nativa e preserva os rollouts em execução. O runner oficial
+2.339.0 fica em `.local/runner`, com registo limitado ao gestor. O código de PRs
+corre em runners GitHub-hosted e em containers de validação sem secrets, rede ou
+socket. A unidade de arranque da conta pertence ao sysworkspace.
 
 A fonte administrativa é `projects/<project_id>.json`, proposta por PR. Depois do
 merge, `gitops_deploy.py` lê objetos imutáveis, valida a associação ao runtime e

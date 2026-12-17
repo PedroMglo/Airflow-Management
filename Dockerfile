@@ -13,9 +13,13 @@ COPY --from=project_dependencies requirements.lock /tmp/dlt.lock
 RUN /opt/airflow/runtimes/dlt/bin/pip install --no-cache-dir --require-hashes -r /tmp/dlt.lock \
  && /opt/airflow/runtimes/dlt/bin/pip check
 FROM ${PLATFORM_RUNTIME_IMAGE} AS platform
+ARG AIRFLOW_RUNTIME_UID=1000
 USER root
-RUN if ! getent passwd 1000 >/dev/null; then \
-      useradd --uid 1000 --gid 0 --home-dir /home/airflow --no-create-home --shell /bin/bash airflow_runtime; \
+RUN test "${AIRFLOW_RUNTIME_UID}" -gt 0 \
+ && if ! getent passwd "${AIRFLOW_RUNTIME_UID}" >/dev/null; then \
+      runtime_user=airflow_runtime; \
+      if [ "${AIRFLOW_RUNTIME_UID}" != 1000 ]; then runtime_user="airflow_runtime_${AIRFLOW_RUNTIME_UID}"; fi; \
+      useradd --uid "${AIRFLOW_RUNTIME_UID}" --gid 0 --home-dir /home/airflow --no-create-home --shell /bin/bash "$runtime_user"; \
     fi
 # Audited dependency bases may already contain root-owned provenance here.
 RUN mkdir -p /opt/airflow/runtime-locks \
@@ -23,18 +27,18 @@ RUN mkdir -p /opt/airflow/runtime-locks \
  && for tool in airflow dbt dlt; do \
       if test -f /tmp/$tool.lock; then \
         cp /tmp/$tool.lock /opt/airflow/runtime-locks/$tool.lock \
-        && chown 1000:0 /opt/airflow/runtime-locks/$tool.lock || exit 1; \
+        && chown "${AIRFLOW_RUNTIME_UID}:0" /opt/airflow/runtime-locks/$tool.lock || exit 1; \
       fi; \
     done \
- && chown 1000:0 /opt/airflow/runtime-locks
-USER 1000:0
-COPY --chown=1000:0 scripts /opt/airflow/management
-COPY --chown=1000:0 projects /opt/airflow/projects
-COPY --chown=1000:0 policies /opt/airflow/policies
-COPY --chown=1000:0 infrastructure/airflow /opt/airflow/config
-COPY --from=manager_configuration --chown=1000:0 project-index.json /opt/airflow/config/approved.json
-COPY --chown=1000:0 validation /opt/airflow/validation
-COPY --chown=1000:0 contracts /opt/airflow/contracts
-COPY --chown=1000:0 templates/project /opt/airflow/templates/project
-COPY --chown=1000:0 runtime /opt/airflow/runtime
+ && chown "${AIRFLOW_RUNTIME_UID}:0" /opt/airflow/runtime-locks
+USER ${AIRFLOW_RUNTIME_UID}:0
+COPY --chown=${AIRFLOW_RUNTIME_UID}:0 scripts /opt/airflow/management
+COPY --chown=${AIRFLOW_RUNTIME_UID}:0 projects /opt/airflow/projects
+COPY --chown=${AIRFLOW_RUNTIME_UID}:0 policies /opt/airflow/policies
+COPY --chown=${AIRFLOW_RUNTIME_UID}:0 infrastructure/airflow /opt/airflow/config
+COPY --from=manager_configuration --chown=${AIRFLOW_RUNTIME_UID}:0 project-index.json /opt/airflow/config/approved.json
+COPY --chown=${AIRFLOW_RUNTIME_UID}:0 validation /opt/airflow/validation
+COPY --chown=${AIRFLOW_RUNTIME_UID}:0 contracts /opt/airflow/contracts
+COPY --chown=${AIRFLOW_RUNTIME_UID}:0 templates/project /opt/airflow/templates/project
+COPY --chown=${AIRFLOW_RUNTIME_UID}:0 runtime /opt/airflow/runtime
 ENV PYTHONPATH=/opt/airflow/config:/opt/airflow

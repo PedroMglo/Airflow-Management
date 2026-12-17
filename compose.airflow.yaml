@@ -6,7 +6,7 @@ x-airflow: &airflow
   init: true
   dns_opt: ['timeout:1', 'attempts:1']
   image: ${AIRFLOW_RUNTIME_IMAGE:?Set immutable runtime image in .local/release.env}
-  user: "1000:0"
+  user: "${AIRFLOW_RUNTIME_UID:-1000}:0"
   entrypoint: [python, /opt/airflow/management/entrypoint.py]
   env_file: ${AIRFLOW_STATE_DIR:-./.local}/runtime.env
   environment:
@@ -47,7 +47,9 @@ services:
     image: ${REDIS_IMAGE:?Set pinned Redis image}
     user: "0:0"
     entrypoint: [sh, -ec]
-    command: ['chown 1000:0 /data /logs /bundles /lineage-events && chmod 0770 /data /logs /bundles /lineage-events']
+    environment:
+      AIRFLOW_RUNTIME_UID: ${AIRFLOW_RUNTIME_UID:-1000}
+    command: ['chown "$${AIRFLOW_RUNTIME_UID}:0" /data /logs /bundles /lineage-events && chmod 0770 /data /logs /bundles /lineage-events']
     volumes:
       - type: volume
         source: redis
@@ -74,7 +76,7 @@ services:
   redis:
     image: ${REDIS_IMAGE:?Set pinned Redis image}
     command: [redis-server, /run/airflow-secrets/redis.conf]
-    user: "1000:0"
+    user: "${AIRFLOW_RUNTIME_UID:-1000}:0"
     volumes:
       - ${AIRFLOW_STATE_DIR:-./.local}/secrets/redis.conf:/run/airflow-secrets/redis.conf:ro,z
       - type: volume
@@ -137,8 +139,8 @@ services:
     command: [celery, worker]
     read_only: true
     tmpfs:
-      - /tmp:rw,size=256m,uid=1000,gid=0
-      - /home/airflow/.cache:rw,size=64m,uid=1000,gid=0
+      - /tmp:rw,size=256m,uid=${AIRFLOW_RUNTIME_UID:-1000},gid=0
+      - /home/airflow/.cache:rw,size=64m,uid=${AIRFLOW_RUNTIME_UID:-1000},gid=0
     volumes:
       - ${AIRFLOW_STATE_DIR:-./.local}/secrets/known_hosts:/run/airflow-secrets/known_hosts:ro,z
       - ${AIRFLOW_STATE_DIR:-./.local}/secrets/broker-url:/run/airflow-secrets/broker-url:ro,z

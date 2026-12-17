@@ -4,7 +4,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from platform_environment import environment, state_root, worker_backend
+from platform_environment import environment, runtime_uid, state_root, worker_backend
 from provision_connections import atomic_json
 from resource_provisioning import inspect_worker, worker_identity
 from resource_requests import ROOT, authority
@@ -111,7 +111,7 @@ def provision_connection(item, *, network, action="grant"):
         "--network",
         "container:" + worker["Id"],
         "--user",
-        "1000:0",
+        f"{runtime_uid()}:0",
         "--cap-drop",
         "ALL",
         "--security-opt",
