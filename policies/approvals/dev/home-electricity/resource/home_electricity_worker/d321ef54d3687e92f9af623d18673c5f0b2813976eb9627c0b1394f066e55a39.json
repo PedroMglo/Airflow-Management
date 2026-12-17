@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home_electricity_worker",
+  "issue_number": 505,
+  "kind": "resource",
+  "project_id": "home-electricity",
+  "request_sha256": "d321ef54d3687e92f9af623d18673c5f0b2813976eb9627c0b1394f066e55a39",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "06edee47a4714cecac3700ab3505e844ac5b6302",
+    "path": "airflow/contracts/resources/home_electricity_worker.yml",
+    "repository": "PedroMglo-Labs/home-electricity"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home_electricity_postgres_dbt",
+  "issue_number": 459,
+  "kind": "connection",
+  "project_id": "home-electricity",
+  "request_sha256": "c72e63c07a587667a3286fc49c5fad4ec44a3096b07e22d21d910a7b138ef028",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "57665aca1f81ac6416ef3a701f77f6f6c14d477a",
+    "path": "airflow/contracts/connections/home_electricity_postgres_dbt.yml",
+    "repository": "PedroMglo-Labs/home-electricity"
+  }
+}

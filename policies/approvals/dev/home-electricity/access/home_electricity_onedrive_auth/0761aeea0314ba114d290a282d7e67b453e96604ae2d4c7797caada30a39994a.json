@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home_electricity_onedrive_auth",
+  "issue_number": 455,
+  "kind": "access",
+  "project_id": "home-electricity",
+  "request_sha256": "0761aeea0314ba114d290a282d7e67b453e96604ae2d4c7797caada30a39994a",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "57665aca1f81ac6416ef3a701f77f6f6c14d477a",
+    "path": "airflow/contracts/access/home_electricity_onedrive_auth.yml",
+    "repository": "PedroMglo-Labs/home-electricity"
+  }
+}
