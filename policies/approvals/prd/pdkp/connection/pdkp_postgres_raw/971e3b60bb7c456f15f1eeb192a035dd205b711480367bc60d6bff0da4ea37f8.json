@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "production",
+  "id": "pdkp_postgres_raw",
+  "issue_number": 540,
+  "kind": "connection",
+  "project_id": "pdkp",
+  "request_sha256": "971e3b60bb7c456f15f1eeb192a035dd205b711480367bc60d6bff0da4ea37f8",
+  "source": {
+    "branch": "main",
+    "commit_sha": "05780e56f9139bea67c7967aee59aca5c7e381b0",
+    "path": "airflow/contracts/connections/pdkp_postgres_raw.yml",
+    "repository": "PedroMglo-Labs/knowledge-base"
+  }
+}

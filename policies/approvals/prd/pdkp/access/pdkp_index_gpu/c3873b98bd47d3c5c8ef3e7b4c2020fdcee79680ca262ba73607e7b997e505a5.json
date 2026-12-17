@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "production",
+  "id": "pdkp_index_gpu",
+  "issue_number": 522,
+  "kind": "access",
+  "project_id": "pdkp",
+  "request_sha256": "c3873b98bd47d3c5c8ef3e7b4c2020fdcee79680ca262ba73607e7b997e505a5",
+  "source": {
+    "branch": "main",
+    "commit_sha": "05780e56f9139bea67c7967aee59aca5c7e381b0",
+    "path": "airflow/contracts/access/pdkp_index_gpu.yml",
+    "repository": "PedroMglo-Labs/knowledge-base"
+  }
+}
