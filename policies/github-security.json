@@ -44,6 +44,9 @@
     "consumer-update"
   ],
   "self_hosted_jobs": {
+    "install-prd-source-app.yml:install": [
+      "airflow-production-vps"
+    ],
     "deploy.yml:deploy": [
       "${{ matrix.target == 'prd' && 'airflow-production-vps' || 'airflow-production' }}"
     ],
