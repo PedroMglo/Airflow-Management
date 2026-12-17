@@ -252,6 +252,18 @@ def repository_siblings(names, request_entries=()):
     }
 
 
+def git_repository_siblings(read_git, revision):
+    roots = read_git(["ls-tree", "--name-only", "-z", revision]).split("\0")
+    entries = []
+    if "requests" in roots:
+        tree = read_git(["ls-tree", "-r", "-z", revision, "--", "requests"])
+        for entry in tree.split("\0"):
+            if entry:
+                mode, path = entry.split("\t", 1)
+                entries.append((path, mode.startswith("100644 blob ")))
+    return repository_siblings(roots, entries)
+
+
 def check_references(tree, relative, siblings):
     """Conservative source checks for trusted authors, never Python confinement."""
     dynamic = {
