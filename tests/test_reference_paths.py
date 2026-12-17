@@ -11,7 +11,11 @@ class ReferencePathTests(unittest.TestCase):
         check_references(ast.parse(code),Path(location),{'other'})
 
     def test_postgresql_requests_data_does_not_shadow_external_requests(self):
-        entries = [('requests/pdkp/database.json', True)]
+        entries = [
+            ('requests/pdkp/database.json', True),
+            ('requests/dev/pdkp/database.json', True),
+            ('requests/prd/pdkp/database.json', True),
+        ]
         siblings = repository_siblings(['airflow', 'requests', 'other'], entries)
         check_references(ast.parse('import requests'), Path('scripts/example.py'), siblings)
         with self.assertRaisesRegex(ValueError, 'Repository sibling import'):
@@ -22,6 +26,11 @@ class ReferencePathTests(unittest.TestCase):
             (['requests'], []),
             (['requests'], [('requests/pdkp/library.py', True)]),
             (['requests'], [('requests/pdkp/database.json', False)]),
+            (['requests'], [('requests/stage/pdkp/database.json', True)]),
+            (['requests'], [('requests/prd/pdkp/library.py', True)]),
+            (['requests'], [('requests/prd/pdkp/database.json', False)]),
+            (['requests'], [('requests/prd/pdkp/nested/database.json', True)]),
+            (['requests'], [('requests/prd/../database.json', True)]),
             (['requests', 'requests.py'], [('requests/pdkp/database.json', True)]),
         ]
         for names, entries in cases:

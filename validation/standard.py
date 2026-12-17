@@ -243,7 +243,7 @@ def repository_siblings(names, request_entries=()):
     """Keep Python siblings while recognizing PostgreSQL's data-only request tree."""
     declarations = tuple(request_entries)
     requests_are_data = declarations and all(
-        regular and re.fullmatch(r"requests/[a-z][a-z0-9_-]*/[a-zA-Z0-9_.-]+\.json", path)
+        regular and re.fullmatch(r"requests/(?:(?:dev|prd)/)?[a-z][a-z0-9_-]*/[a-zA-Z0-9_.-]+\.json", path)
         for path, regular in declarations
     )
     return {
