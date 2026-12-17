@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home_telemetry_energy_feed",
+  "issue_number": 506,
+  "kind": "connection",
+  "project_id": "home-telemetry",
+  "request_sha256": "bc8e797fee96fbfce2d5cafa22e9ade70df98f6f9141a26ca6cd43bdc12a04bc",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "244e71d687765d745b799f87e531723b30fb1e48",
+    "path": "airflow/contracts/connections/home_telemetry_energy_feed.yml",
+    "repository": "PedroMglo-Labs/home-telemetry"
+  }
+}
