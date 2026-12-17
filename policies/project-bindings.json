@@ -114,7 +114,8 @@
       "source_key_secret": "AIRFLOW_CONSUMER_READER_PRIVATE_KEY",
       "git_conn_id": "knowledge_base_git",
       "deployment_environments": [
-        "development"
+        "development",
+        "production"
       ],
       "criticality": "medium",
       "components": [
