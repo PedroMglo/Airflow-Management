@@ -174,7 +174,8 @@
       },
       "git_conn_id": "home_telemetry_git",
       "deployment_environments": [
-        "development"
+        "development",
+        "production"
       ],
       "environments": {
         "dev": {
