@@ -84,18 +84,19 @@ class ProductionSourceAppTests(unittest.TestCase):
 
 
 class SourceRegistrationTests(unittest.TestCase):
-    project = {
-        'source_app': {'app_id': 6251864, 'installation_id': 101},
-        'source_key_secret': 'FIXTURE_READER',
-        'repository_slug': 'Owner/example',
-        'commit': 'a' * 40,
-    }
-    app = {'id': 6251864, 'permissions': {'contents': 'read', 'metadata': 'read'}}
-    installation = {
-        'id': 101, 'app_id': 6251864, 'account': {'login': 'owner'},
-        'repository_selection': 'selected', 'suspended_at': None,
-        'permissions': {'contents': 'read', 'metadata': 'read'},
-    }
+    def setUp(self):
+        self.project = {
+            'source_app': {'app_id': 6251864, 'installation_id': 101},
+            'source_key_secret': 'FIXTURE_READER',
+            'repository_slug': 'Owner/example',
+            'commit': 'a' * 40,
+        }
+        self.app = {'id': 6251864, 'permissions': {'contents': 'read', 'metadata': 'read'}}
+        self.installation = {
+            'id': 101, 'app_id': 6251864, 'account': {'login': 'owner'},
+            'repository_selection': 'selected', 'suspended_at': None,
+            'permissions': {'contents': 'read', 'metadata': 'read'},
+        }
 
     def test_checks_native_app_scope_before_proving_commit_access(self):
         with (
