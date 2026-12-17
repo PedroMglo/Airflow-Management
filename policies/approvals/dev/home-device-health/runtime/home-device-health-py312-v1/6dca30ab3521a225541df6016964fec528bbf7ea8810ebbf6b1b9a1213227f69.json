@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home-device-health-py312-v1",
+  "issue_number": 474,
+  "kind": "runtime",
+  "project_id": "home-device-health",
+  "request_sha256": "6dca30ab3521a225541df6016964fec528bbf7ea8810ebbf6b1b9a1213227f69",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "ddc853e3d03551587c451acd6e9810b667736f57",
+    "path": "airflow/contracts/runtimes/home-device-health-py312-v1.yml",
+    "repository": "PedroMglo-Labs/home-device-health"
+  }
+}
