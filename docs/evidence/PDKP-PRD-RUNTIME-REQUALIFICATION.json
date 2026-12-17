@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "observed_date": "2026-12-17",
+  "project_id": "pdkp",
+  "runtime_id": "pdkp-py312-v1",
+  "image": "sha256:88ec77005fb5562787842d846d5651ddecdb8c6b39359f44c7199cd5277ce605",
+  "platform": "linux/amd64",
+  "platform_image_config": "sha256:e4e5699b53214cf8bef0aaa87d40ee5fd51927445c6e39250465872be939e917",
+  "layers": 47,
+  "dependencies_sha256": "69effe68c374d048fff83e3da3d15f514fb5cbcd8fef9d38d45f51c00035fb1b",
+  "image_audit": {
+    "scanner": "Grype 0.122.1",
+    "database_built_at": "2026-12-16T06:19:50Z",
+    "database_schema_version": "v6.1.10",
+    "findings": 0,
+    "ignored_findings": 0,
+    "report_sha256": "5b6b58fde47857b62b1595034d5e4caec4de197d37c1960e796998a12d3d3670"
+  },
+  "local_validation": {
+    "catalogue_airflow_dbt_dlt_lock_hashes": "PASS",
+    "pip_check_dlt": "PASS",
+    "pip_check_dbt": "PASS",
+    "offline_imports_uid_999": "PASS"
+  },
+  "production_functional_validation": "PENDING_AUTHORIZED_RUN"
+}

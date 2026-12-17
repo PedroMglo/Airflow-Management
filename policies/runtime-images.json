@@ -125,10 +125,10 @@
       },
       "audit_findings": [],
       "image_audit_matches": 0,
-      "audit_date": "2026-12-14",
-      "production_allowed": false,
+      "audit_date": "2026-12-17",
+      "production_allowed": true,
       "validation": "docs/evidence/DOCUMENT-HARDENED-RUNTIME-VALIDATION.json",
-      "image_audit": "docs/evidence/DOCUMENT-HARDENED-RUNTIME-VALIDATION.json"
+      "image_audit": "docs/evidence/PDKP-PRD-RUNTIME-REQUALIFICATION.json"
     },
     "sha256:079967d254a38c8a5de88fec2fd677eda552d6b57e6b1ca81f698f2482aaf7a7": {
       "dependencies_sha256": "2a1fcdda7d493114f521f1079dadd409e6439cc8e5e78d6fef139c940ac02e65",
