@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home-climate-py312-v1",
+  "issue_number": 468,
+  "kind": "runtime",
+  "project_id": "home-climate",
+  "request_sha256": "f815cf4a14e5d133fc783bea33cec92cb25f626fb44b8d984e30b4872d17e736",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "aa0926c4c834d08b5a4e48cffe2bef0f94e27eb2",
+    "path": "airflow/contracts/runtimes/home-climate-py312-v1.yml",
+    "repository": "PedroMglo-Labs/home-climate"
+  }
+}

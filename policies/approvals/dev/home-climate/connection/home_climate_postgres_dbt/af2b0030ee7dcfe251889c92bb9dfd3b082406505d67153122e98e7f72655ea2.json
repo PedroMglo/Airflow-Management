@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home_climate_postgres_dbt",
+  "issue_number": 466,
+  "kind": "connection",
+  "project_id": "home-climate",
+  "request_sha256": "af2b0030ee7dcfe251889c92bb9dfd3b082406505d67153122e98e7f72655ea2",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "aa0926c4c834d08b5a4e48cffe2bef0f94e27eb2",
+    "path": "airflow/contracts/connections/home_climate_postgres_dbt.yml",
+    "repository": "PedroMglo-Labs/home-climate"
+  }
+}
