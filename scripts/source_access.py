@@ -7,6 +7,7 @@ import re
 import stat
 import subprocess
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -109,11 +110,17 @@ def app_jwt(app_id, key):
     return (value + b'.' + encode(signature)).decode('ascii')
 
 
-def fetch_app_source(project, state, cache):
-    """Fetch with a short-lived token scoped to one repository and read-only contents."""
+def require_read_permissions(permissions):
+    if permissions.get('contents') != 'read' or set(permissions.items()) - {('contents', 'read'), ('metadata', 'read')}:
+        raise ValueError('Expected GitHub App Contents read and Metadata read only')
+
+
+@contextmanager
+def installation_token(project, key):
+    """Issue and revoke a token scoped to read one registered repository."""
     options = source_settings(project)
     app = project['source_app']
-    bearer = app_jwt(app['app_id'], app_key_path(state, project))
+    bearer = app_jwt(app['app_id'], key)
     result = github_request(f"app/installations/{app['installation_id']}/access_tokens", bearer, 'POST', {
         'repositories': [options['source_name']], 'permissions': {'contents': 'read'},
     })
@@ -121,9 +128,15 @@ def fetch_app_source(project, state, cache):
     if not re.fullmatch(r'[A-Za-z0-9_\-.]{20,1024}', token):
         raise ValueError('Malformed GitHub installation token')
     try:
-        permissions = result['permissions']
-        if permissions.get('contents') != 'read' or set(permissions.items()) - {('contents', 'read'), ('metadata', 'read')}:
-            raise ValueError('Unexpected permissions on GitHub installation token')
+        require_read_permissions(result['permissions'])
+        yield token
+    finally:
+        github_request('installation/token', token, 'DELETE')
+
+
+def fetch_app_source(project, state, cache):
+    """Fetch with a short-lived token scoped to one repository and read-only contents."""
+    with installation_token(project, app_key_path(state, project)) as token:
         env = {name: value for name, value in os.environ.items()
                if not name.startswith(('GIT_CONFIG', 'GIT_TRACE')) and name != 'GIT_CURL_VERBOSE'}
         env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull,
@@ -137,5 +150,3 @@ def fetch_app_source(project, state, cache):
             '-c', 'http.followRedirects=false', '-C', str(cache), 'fetch', 'origin',
             f'+refs/heads/{branch}:refs/remotes/origin/{branch}',
         ], check=True, capture_output=True, env=env, timeout=90)
-    finally:
-        github_request('installation/token', token, 'DELETE')
