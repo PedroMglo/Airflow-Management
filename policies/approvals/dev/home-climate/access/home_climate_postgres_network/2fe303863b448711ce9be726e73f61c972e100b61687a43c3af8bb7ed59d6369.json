@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home_climate_postgres_network",
+  "issue_number": 465,
+  "kind": "access",
+  "project_id": "home-climate",
+  "request_sha256": "2fe303863b448711ce9be726e73f61c972e100b61687a43c3af8bb7ed59d6369",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "aa0926c4c834d08b5a4e48cffe2bef0f94e27eb2",
+    "path": "airflow/contracts/access/home_climate_postgres_network.yml",
+    "repository": "PedroMglo-Labs/home-climate"
+  }
+}
