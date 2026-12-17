@@ -13,6 +13,7 @@ import subprocess
 import tempfile
 import time
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 
 from airflow_api import active_runs, client, list_dags
@@ -49,7 +50,7 @@ from infrastructure.airflow.resource_gate import read_maintenance
 from validation import evidence
 from validation.dags.parse import parse
 from validation.project import check_project
-from validation.standard import check_repository, repository_siblings
+from validation.standard import check_repository, git_repository_siblings
 
 
 def command(*args):
@@ -113,15 +114,7 @@ def prepare(output, *, receipt=None):
             components=p['components']
             if p['environment']!='conformance':
                 check_repository(lambda path,p=p:git_file(p,p['commit'],path.as_posix()),components)
-            roots=source(p,['ls-tree','--name-only','-z',p['commit']]).split('\0')
-            entries=[]
-            if 'requests' in roots:
-                declarations=source(p,['ls-tree','-r','-z',p['commit'],'--','requests'])
-                for entry in declarations.split('\0'):
-                    if entry:
-                        mode,name=entry.split('\t',1)
-                        entries.append((name,mode.startswith('100644 blob ')))
-            siblings=repository_siblings(roots,entries)
+            siblings=git_repository_siblings(partial(source,p),p['commit'])
             results=check_project(snapshots[pid],p,siblings=siblings)
             failures=[r for r in results if r['status']=='FAIL']
             if failures:raise ValueError('Project compliance failed')
