@@ -13,6 +13,12 @@ from resource_requests import gh, pages
 
 from validation.connections import public_connection
 
+PUBLIC_MANAGER = 'PedroMglo/PostgresSQL-Manager'
+PRIVATE_AUTHORITIES = {
+    'dev': 'PedroMglo/postgresql-dev-authority',
+    'prd': 'PedroMglo/postgresql-prd-authority',
+}
+
 
 def private_evidence(folder, name, limit):
     path = folder / name
@@ -22,10 +28,12 @@ def private_evidence(folder, name, limit):
     return path
 
 
-def native_receipt(folder, connection_id, binding):
+def native_receipt(folder, connection_id, binding, repository=PUBLIC_MANAGER):
     """Use the authority's current machine report, including withdrawals and drift."""
     issue = private_evidence(folder, connection_id + '.issue', 24).read_text().strip()
-    token = private_evidence(folder.parent, 'github-read-token', 4096).read_text().strip()
+    token_name = ('github-read-token' if repository == PUBLIC_MANAGER
+                  else repository.split('/')[1] + '.github-read-token')
+    token = private_evidence(folder.parent, token_name, 4096).read_text().strip()
     digest = binding['request_sha256']
     if not re.fullmatch(r'[1-9][0-9]{0,14}', issue) or not re.fullmatch(r'[0-9a-f]{64}', digest) or not token:
         raise ValueError('Invalid PostgreSQL issue or reader registration')
@@ -34,8 +42,19 @@ def native_receipt(folder, connection_id, binding):
     def api(method, endpoint):
         return gh(method, endpoint, token=token)
 
+    issue_path = f'repos/{repository}/issues/{issue}'
+    if repository != PUBLIC_MANAGER:
+        ticket = api('GET', issue_path)
+        first_line = (ticket.get('body') or '').partition('\n')[0]
+        labels = {label['name'] for label in ticket['labels']}
+        canonical = rf'<!-- postgres-request:v1 {digest} [0-9a-f]{{40}} -->'
+        if (ticket.get('state') != 'closed' or ticket.get('state_reason') != 'completed'
+                or ticket['user']['login'] != 'github-actions[bot]' or 'pg-state:VERIFIED' not in labels
+                or 'pull_request' in ticket or not re.fullmatch(canonical, first_line)):
+            raise ValueError('The private PostgreSQL authority has no verified canonical issue')
+
     reports = [comment['body'] for comment in pages(
-        f'repos/PedroMglo/PostgresSQL-Manager/issues/{issue}/comments', api=api
+        issue_path + '/comments', api=api
     ) if comment['user']['login'] == 'github-actions[bot]' and comment['body'].splitlines()[:1] == [marker]]
     if len(reports) != 1 or len(reports[0].encode()) > 65536:
         raise ValueError('The PostgreSQL authority has no unique current receipt')
@@ -67,9 +86,15 @@ def postgres_connection_lease(item, policy, state):
     for key in ('issuer_key_sha256', 'system_identifier_sha256'):
         if not re.fullmatch(r'[0-9a-f]{64}', registration[key]):
             raise ValueError('Invalid PostgreSQL certificate or instance fingerprint')
-    revision = registration['manager_commit']
-    if not re.fullmatch(r'[0-9a-f]{40}', revision):
-        raise ValueError('Invalid approved PostgreSQL Manager revision')
+    source = registration.get('receipt_source', 'file')
+    repository = registration.get('receipt_repository', PUBLIC_MANAGER)
+    if repository != PUBLIC_MANAGER and (repository != PRIVATE_AUTHORITIES[environment] or source != 'github'):
+        raise ValueError('Invalid PostgreSQL authority repository for this environment')
+    verifier_commit = registration.get('manager_commit', '')
+    receipt_commit = registration.get('receipt_commit', verifier_commit if repository == PUBLIC_MANAGER else '')
+    if any(not isinstance(sha, str) or not re.fullmatch(r'[0-9a-f]{40}', sha)
+           for sha in (verifier_commit, receipt_commit)):
+        raise ValueError('Invalid approved PostgreSQL verifier or receipt revision')
 
     authority_path = state / 'secrets' / 'postgres-authority'
     folder = authority_path / item['project_id']
@@ -91,23 +116,26 @@ def postgres_connection_lease(item, policy, state):
     tools = state / 'tools' / 'postgres-authority'
     checkout = tools / 'checkout'
     git = ['git', '-C', str(checkout)]
-    if (subprocess.check_output([*git, 'rev-parse', 'HEAD'], text=True, timeout=10).strip() != revision
-            or subprocess.check_output([*git, 'status', '--porcelain', '--untracked-files=all'], timeout=10)):
+    status = ['status', '--porcelain', '--untracked-files=all']
+    if repository != PUBLIC_MANAGER:
+        status.append('--ignored')
+    if (subprocess.check_output([*git, 'rev-parse', 'HEAD'], text=True, timeout=10).strip() != verifier_commit
+            or subprocess.check_output([*git, *status], timeout=10)):
         raise ValueError('PostgreSQL verifier must be at the approved clean revision')
 
     def verify(receipt_path, binding_path):
-        command = [str(tools / 'bin' / 'python'), str(checkout / 'postgresctl'), 'admin', 'verify-receipt',
-                   str(receipt_path), str(binding_path), str(key_path), revision, '--environment', environment]
+        command = [str(tools / 'bin' / 'python'), '-IB', str(checkout / 'postgresctl'), 'admin', 'verify-receipt',
+                   str(receipt_path), str(binding_path), str(key_path), receipt_commit, '--environment', environment]
         return subprocess.run(command, cwd=checkout, capture_output=True, check=True, timeout=25)
 
-    if registration.get('receipt_source', 'file') == 'github':
-        effective_binding, receipt = native_receipt(folder, item['id'], binding)
+    if source == 'github':
+        effective_binding, receipt = native_receipt(folder, item['id'], binding, repository)
         with TemporaryDirectory(prefix='airflow-postgres-receipt-') as name:
             pair = Path(name)
             (pair / 'binding.json').write_text(json.dumps(effective_binding))
             (pair / 'receipt.json').write_text(receipt)
             result = verify(pair / 'receipt.json', pair / 'binding.json')
-    elif registration.get('receipt_source', 'file') == 'file':
+    elif source == 'file':
         result = verify(private_evidence(folder, item['id'] + '.receipt.json', 65536), binding_path)
     else:
         raise ValueError('Unknown PostgreSQL receipt source')
