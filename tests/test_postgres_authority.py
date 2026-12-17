@@ -94,3 +94,79 @@ class PostgresAuthorityTests(unittest.TestCase):
             report['body'] = marker + '\nEstado `DRIFT` · PRE `PASS` · POST `FAIL`.'
             with self.assertRaisesRegex(ValueError, 'withdrawn'):
                 bridge.native_receipt(self.folder, 'fixture_db', binding)
+
+    def test_private_receipt_uses_its_authority_and_a_distinct_receipt_revision(self):
+        repository = 'PedroMglo/postgresql-dev-authority'
+        self.registration.update(receipt_source='github', receipt_repository=repository, receipt_commit='b' * 40)
+        for path, value in ((self.folder / 'fixture_db.issue', '42'),
+                            (self.folder.parent / 'postgresql-dev-authority.github-read-token', 'private-reader')):
+            path.write_text(value)
+            path.chmod(0o600)
+        digest = 'd' * 64
+        self.write_evidence(self.binding | {'request_sha256': digest, 'receipt_sha256': 'e' * 64})
+        marker = f'<!-- postgres-status:v1 {digest} -->'
+        bot = {'login': 'github-actions[bot]'}
+        ticket = {
+            'body': f'<!-- postgres-request:v1 {digest} {"f" * 40} -->\nPedido.',
+            'state': 'closed', 'state_reason': 'completed', 'user': bot,
+            'labels': [{'name': 'pg-state:VERIFIED'}],
+        }
+        report = {'body': (f'{marker}\nEstado `VERIFIED` · PRE `PASS` · POST `PASS`.\n\n'
+                           f'SHA-256 do recibo `{"e" * 64}`\n\n'
+                           '```json\n{"payload": {"issue": 42}}\n```'), 'user': bot}
+        proof = {'verified_at': '2026-01-01T10:00:00Z'}
+        endpoint = f'repos/{repository}/issues/42'
+
+        def verify(command, **_):
+            self.assertEqual(command[-3:], ['b' * 40, '--environment', 'dev'])
+            return subprocess.CompletedProcess(command, 0, json.dumps(proof).encode())
+
+        with (patch.object(bridge.subprocess, 'check_output', side_effect=['a' * 40, b'']),
+              patch.object(bridge.subprocess, 'run', side_effect=verify) as verifier,
+              patch.object(bridge, 'gh', side_effect=lambda method, path, *, token: {
+                  ('GET', endpoint, 'private-reader'): ticket,
+                  ('GET', endpoint + '/comments?per_page=100&page=1', 'private-reader'): [report],
+              }[(method, path, token)]) as getter):
+            self.assertEqual(bridge.postgres_connection_lease(self.item, self.policy, self.state),
+                             '2026-01-01T12:00:00+00:00')
+            self.assertEqual(getter.call_count, 2)
+            verifier.assert_called_once()
+
+        ticket['state'] = 'open'
+        with (patch.object(bridge, 'gh', return_value=ticket),
+              patch.object(bridge, 'pages') as pages,
+              self.assertRaisesRegex(ValueError, 'canonical issue')):
+            bridge.native_receipt(self.folder, 'fixture_db', self.binding | {'request_sha256': digest}, repository)
+        pages.assert_not_called()
+
+        ticket['state'] = 'closed'
+        for label in ('REVOKED', 'DRIFT'):
+            ticket['labels'] = [{'name': f'pg-state:{label}'}]
+            with (self.subTest(label=label),
+                  patch.object(bridge.subprocess, 'check_output', side_effect=['a' * 40, b'']),
+                  patch.object(bridge.subprocess, 'run') as verifier,
+                  patch.object(bridge, 'gh', return_value=ticket),
+                  patch.object(bridge, 'pages') as pages,
+                  self.assertRaisesRegex(ValueError, 'canonical issue')):
+                bridge.postgres_connection_lease(self.item, self.policy, self.state)
+            verifier.assert_not_called()
+            pages.assert_not_called()
+
+        ticket['labels'] = [{'name': 'pg-state:VERIFIED'}]
+        drift = {'body': marker + '\nEstado `DRIFT` · PRE `CHECKED` · POST `MISMATCH`.', 'user': bot}
+        with (patch.object(bridge.subprocess, 'check_output', side_effect=['a' * 40, b'']),
+              patch.object(bridge.subprocess, 'run') as verifier,
+              patch.object(bridge, 'gh', return_value=ticket),
+              patch.object(bridge, 'pages', return_value=[drift]),
+              self.assertRaisesRegex(ValueError, 'withdrawn or not yet verified')):
+            bridge.postgres_connection_lease(self.item, self.policy, self.state)
+        verifier.assert_not_called()
+
+        self.registration['receipt_repository'] = 'PedroMglo/postgresql-prd-authority'
+        with self.assertRaisesRegex(ValueError, 'Invalid PostgreSQL authority repository'):
+            bridge.postgres_connection_lease(self.item, self.policy, self.state)
+
+        self.registration['receipt_repository'] = repository
+        self.registration.pop('receipt_commit')
+        with self.assertRaisesRegex(ValueError, 'receipt revision'):
+            bridge.postgres_connection_lease(self.item, self.policy, self.state)

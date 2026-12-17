@@ -92,6 +92,14 @@ Cada entrada declara `project` e `instance` PostgreSQL, `manager_commit`
 aprovado, `issuer_key_sha256` do PEM público e `system_identifier_sha256`
 da instância. DEV e PRD têm registos independentes.
 
+Para a autoridade privada, escolha `receipt_source: "github"` e fixe
+`receipt_repository` para `PedroMglo/postgresql-dev-authority` em DEV ou
+`PedroMglo/postgresql-prd-authority` em PRD. Declare duas revisões completas.
+`manager_commit` é o checkout aprovado do verificador. `receipt_commit` é
+a revisão pública de aprovação incluída no payload assinado pelo Manager.
+Verifique a proveniência de ambas antes de as registar. O formato anterior
+mantém a compatibilidade usando `manager_commit` nas duas verificações.
+
 Na autoridade privada do runner, disponibilize a árvore PostgreSQL imutável
 desse commit em `tools/postgres-authority/checkout` e o Python com as
 dependências fixadas em `tools/postgres-authority/bin/python`. Em
@@ -102,11 +110,14 @@ Os caminhos são relativos ao estado do ambiente. A emissão e atualização do
 recibo ficam no PostgreSQL Manager. A entrega pode usar ficheiros privados ou
 leitura automática dos pedidos PostgreSQL. Neste último modo, registe
 `receipt_source: "github"` no projeto, guarde o número do issue canónico em
-`<conn_id>.issue` e a credencial de leitura em
-`secrets/postgres-authority/github-read-token`. A credencial fica limitada a
-leitura de issues em `PostgresSQL-Manager`. A reconciliação usa o relatório
-nativo atual e falha quando o emissor publicar revogação ou drift. O hash do
-recibo muda com a renovação. O âmbito e o pedido permanecem fixados no binding.
+`<conn_id>.issue` e a credencial `Issues: read` da autoridade em
+`secrets/postgres-authority/postgresql-dev-authority.github-read-token` em DEV
+ou `secrets/postgres-authority/postgresql-prd-authority.github-read-token` em PRD.
+O formato anterior, com recibos no repositório público, mantém o ficheiro
+`secrets/postgres-authority/github-read-token`. A reconciliação privada confere
+o issue canónico encerrado e o relatório nativo atual. A revogação e o drift
+impedem a admissão da Connection. O hash do recibo muda com a renovação. O
+âmbito e o pedido permanecem fixados no binding.
 
 O Airflow compara o projeto PostgreSQL, a instância, o ambiente, a base, a
 role e a referência opaca à credencial. O verificador oficial confirma a
@@ -116,3 +127,9 @@ Connection. Operations mostra `Blocked` com a razão
 a `VERIFIED` após o teste do provider no worker. O gate Airflow aplica a
 expiração do recibo antes de admitir novas tasks. A equipa mantém a prova no
 canal privado e renova-a antes do limite de duas horas ou da expiração do grant.
+
+Para um lote selado, a renovação é uma nova execução autorizada do workflow
+PostgreSQL com o manifesto previamente aprovado. O reconciliador revê os
+recursos no PRE e no POST e atualiza o relatório do mesmo issue. Se a nova
+assinatura citar outra revisão pública do Manager, aprove o novo
+`receipt_commit` no registo Airflow. O período de vigência mantém-se.
