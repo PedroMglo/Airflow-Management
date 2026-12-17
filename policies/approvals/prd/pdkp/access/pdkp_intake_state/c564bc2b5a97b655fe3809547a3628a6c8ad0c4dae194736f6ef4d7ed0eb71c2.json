@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "production",
+  "id": "pdkp_intake_state",
+  "issue_number": 524,
+  "kind": "access",
+  "project_id": "pdkp",
+  "request_sha256": "c564bc2b5a97b655fe3809547a3628a6c8ad0c4dae194736f6ef4d7ed0eb71c2",
+  "source": {
+    "branch": "main",
+    "commit_sha": "05780e56f9139bea67c7967aee59aca5c7e381b0",
+    "path": "airflow/contracts/access/pdkp_intake_state.yml",
+    "repository": "PedroMglo-Labs/knowledge-base"
+  }
+}
