@@ -1,0 +1,27 @@
+name: Install production source reader
+on: workflow_dispatch
+permissions:
+  contents: read
+  actions: read
+jobs:
+  install:
+    if: >-
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: [airflow-production-vps]
+    environment: production
+    timeout-minutes: 5
+    env:
+      AIRFLOW_MANAGEMENT_ENVIRONMENT: prd
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python3 -I scripts/runner_state.py --attach
+      - name: Install and verify the registered read-only GitHub App identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AIRFLOW_CONSUMER_READER_PRIVATE_KEY: ${{ secrets.AIRFLOW_CONSUMER_READER_PRIVATE_KEY }}
+        run: '"$MANAGER_PYTHON" scripts/provision_prd_source_app.py'
