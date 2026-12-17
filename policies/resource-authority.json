@@ -182,6 +182,21 @@
       "network_mode": "restricted-private",
       "production_enabled": true
     },
+    "prd-pdkp": {
+      "service": "worker-pdkp",
+      "scope": "project",
+      "trusted_projects": [
+        "pdkp"
+      ],
+      "queue": "pdkp_prd",
+      "max_cpu": 2,
+      "max_memory_mb": 2048,
+      "max_gpu_count": 0,
+      "max_concurrent_tasks": 1,
+      "runtime_image": "sha256:88ec77005fb5562787842d846d5651ddecdb8c6b39359f44c7199cd5277ce605",
+      "network_mode": "restricted-private",
+      "production_enabled": true
+    },
     "prd-casa-inteligente": {
       "service": "worker-casa-inteligente",
       "scope": "project",
@@ -592,7 +607,8 @@
       "project_profiles": {
         "conformance-tabular": "prd-conformance-tabular",
         "conformance-files": "prd-conformance-files",
-        "casa-inteligente": "prd-casa-inteligente"
+        "casa-inteligente": "prd-casa-inteligente",
+        "pdkp": "prd-pdkp"
       },
       "volumes": {
         "conformance-tabular": {
