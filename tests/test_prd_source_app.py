@@ -77,10 +77,46 @@ class ProductionSourceAppTests(unittest.TestCase):
             patch.object(provision, 'environment', return_value={'id': 'prd'}),
             patch.object(provision, 'state_root', return_value=self.state),
             patch.object(provision, 'reviewed_main') as review,
-            self.assertRaisesRegex(ValueError, 'deployment lock'),
+            self.assertRaisesRegex(provision.InstallationBlocked, '^DEPLOY_LOCK_INVALID$'),
         ):
             provision.main(b'synthetic-test-value')
         review.assert_not_called()
+
+    def test_busy_lock_is_distinct_from_invalid_state(self):
+        with (
+            patch.object(provision, 'environment', return_value={'id': 'prd'}),
+            patch.object(provision, 'state_root', return_value=self.state),
+            patch.object(provision.fcntl, 'flock', side_effect=BlockingIOError('fixture detail')),
+            patch.object(provision, 'reviewed_main') as review,
+            self.assertRaisesRegex(provision.InstallationBlocked, '^DEPLOY_LOCK_BUSY$'),
+        ):
+            provision.main(b'synthetic-test-value')
+        review.assert_not_called()
+
+    def test_unready_revision_stops_before_reading_the_app_binding(self):
+        with (
+            patch.object(provision, 'environment', return_value={'id': 'prd'}),
+            patch.object(provision, 'state_root', return_value=self.state),
+            patch.object(provision, 'reviewed_main', side_effect=ValueError('fixture review detail')),
+            patch.object(provision, 'get_project') as project,
+            self.assertRaisesRegex(provision.InstallationBlocked, '^REVIEWED_MAIN_NOT_READY$') as failure,
+        ):
+            provision.main(b'synthetic-test-value')
+        self.assertTrue(failure.exception.__suppress_context__)
+        project.assert_not_called()
+        self.verify.assert_not_called()
+        self.assertFalse(self.target.parent.exists())
+
+    def test_missing_key_and_failed_publication_have_distinct_codes(self):
+        with self.assertRaisesRegex(provision.InstallationBlocked, '^SOURCE_KEY_INPUT_INVALID$'):
+            self.install(b'')
+        self.verify.assert_not_called()
+        with (
+            patch.object(provision.os, 'link', side_effect=PermissionError('fixture detail')),
+            self.assertRaisesRegex(provision.InstallationBlocked, '^SOURCE_KEY_PUBLICATION_FAILED$'),
+        ):
+            self.install()
+        self.assertEqual(list(self.target.parent.iterdir()), [])
 
 
 class SourceRegistrationTests(unittest.TestCase):
@@ -131,7 +167,17 @@ class SourceRegistrationTests(unittest.TestCase):
                     self.app | app_delta, self.installation | installation_delta,
                 ]),
                 patch.object(provision, 'installation_token') as token,
-                self.assertRaises(ValueError),
+                self.assertRaisesRegex(provision.InstallationBlocked, '^SOURCE_APP_METADATA_UNVERIFIED$'),
             ):
                 provision.verify_source(self.project, Path('/fixture/app.pem'))
             token.assert_not_called()
+
+    def test_signing_failure_redacts_the_exception_text(self):
+        with (
+            patch.object(provision, 'app_jwt', side_effect=ValueError('fixture signing detail')),
+            patch.object(provision, 'github_request') as api,
+            self.assertRaisesRegex(provision.InstallationBlocked, '^SOURCE_KEY_SIGNING_FAILED$') as failure,
+        ):
+            provision.verify_source(self.project, Path('/fixture/app.pem'))
+        self.assertTrue(failure.exception.__suppress_context__)
+        api.assert_not_called()
