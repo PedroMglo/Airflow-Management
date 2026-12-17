@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "production",
+  "id": "pdkp_home_reconcile",
+  "issue_number": 542,
+  "kind": "resource",
+  "project_id": "pdkp",
+  "request_sha256": "6878a80ac746762883b51fa27ab032b31b240d7520a3d9b3d3bc6d726e80b936",
+  "source": {
+    "branch": "main",
+    "commit_sha": "05780e56f9139bea67c7967aee59aca5c7e381b0",
+    "path": "airflow/contracts/resources/pdkp_home_reconcile.yml",
+    "repository": "PedroMglo-Labs/knowledge-base"
+  }
+}
