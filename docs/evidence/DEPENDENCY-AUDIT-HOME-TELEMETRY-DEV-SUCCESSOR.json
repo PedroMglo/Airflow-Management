@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "scope": {
+    "project_id": "home-telemetry",
+    "environment": "development",
+    "source_revision": "ffa0f2c5a1177c376e96ed4e205410c70dd115bc"
+  },
+  "image": "sha256:079967d254a38c8a5de88fec2fd677eda552d6b57e6b1ca81f698f2482aaf7a7",
+  "parent_image": "sha256:72157a7f5c68c8968b8febe12de4ec9d350d22b682550dfa8f3dfee6e8fa3815",
+  "platform": "linux/amd64",
+  "reports": [
+    {
+      "scope": "dlt",
+      "dependencies_sha256": "2a1fcdda7d493114f521f1079dadd409e6439cc8e5e78d6fef139c940ac02e65",
+      "report_sha256": "09fee5294d0039968ec89ec2e1b37b1e876fd332fad19b57d2518a5e194f2ee2",
+      "packages": 48,
+      "vulnerabilities": 4,
+      "findings": [
+        {
+          "name": "orjson",
+          "version": "3.13.0",
+          "advisory_ids": [
+            "PYSEC-2026-4403",
+            "PYSEC-2026-4404",
+            "PYSEC-2026-4405",
+            "PYSEC-2026-4406"
+          ]
+        }
+      ]
+    }
+  ],
+  "image_audit": {
+    "scanner": "Grype 0.122.1",
+    "database_built_at": "2026-12-14T06:33:18Z",
+    "raw_report_sha256": "eb43d3b0fc2a215d9b7f16ff25ff58b10bae562315d193c07a52f56978ef8025",
+    "matches": []
+  },
+  "verification": {
+    "base_layers_verified": 45,
+    "candidate_layers_verified_in_platform": 47,
+    "image_audit_diff_ids_verified": 47,
+    "pip_check": [
+      "airflow",
+      "dbt",
+      "dlt"
+    ],
+    "installed_dlt": "1.33.0",
+    "dlt_wheel": "dlt-1.33.0-py3-none-any.whl",
+    "dlt_wheel_sha256": "9eaca253a17af574e108abfc64cb2a5f1eccae765723f2e13c9a7e0c0a77dc7a",
+    "clean_dlt_environment": true,
+    "platform_manager_revision": "b9642a1b48e1869581a7b75936b01b0e32a729b1",
+    "platform_files_and_consumer_lock_verified": true
+  },
+  "production_approved": false,
+  "supersedes": "docs/evidence/DEPENDENCY-AUDIT-HOME-TELEMETRY-DEV.json"
+}

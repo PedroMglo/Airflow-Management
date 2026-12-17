@@ -13,6 +13,7 @@ import subprocess
 import tempfile
 import time
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 
 from airflow_api import active_runs, client, list_dags
@@ -21,7 +22,7 @@ from dbt_profiles import DbtPostgresMetadataNotProvisioned
 from deployment_snapshot import capture, live_services
 from deployments import load_manifests, project_binding
 from generate_release import ExecutionProfileNotProvisioned, generate, write_artifacts
-from platform_environment import compose_project, environment, state_root
+from platform_environment import compose_project, environment, runtime_uid, state_root
 from project_maintenance import maintenance_path
 from provision_connections import atomic_json
 from reconcile_resources import current_states, reconcile
@@ -49,7 +50,7 @@ from infrastructure.airflow.resource_gate import read_maintenance
 from validation import evidence
 from validation.dags.parse import parse
 from validation.project import check_project
-from validation.standard import check_repository
+from validation.standard import check_repository, git_repository_siblings
 
 
 def command(*args):
@@ -113,8 +114,7 @@ def prepare(output, *, receipt=None):
             components=p['components']
             if p['environment']!='conformance':
                 check_repository(lambda path,p=p:git_file(p,p['commit'],path.as_posix()),components)
-            roots=source(p,['ls-tree','--name-only','-z',p['commit']]).split('\0')
-            siblings={Path(name).stem for name in roots if name and name!='airflow'}
+            siblings=git_repository_siblings(partial(source,p),p['commit'])
             results=check_project(snapshots[pid],p,siblings=siblings)
             failures=[r for r in results if r['status']=='FAIL']
             if failures:raise ValueError('Project compliance failed')
@@ -208,7 +208,8 @@ def prepare(output, *, receipt=None):
 def build(plan,output):
     output=Path(output)
     base=plan['runtime_image']
-    image_key=hashlib.sha256(json.dumps([inputs_digest(None),base],sort_keys=True).encode()).hexdigest()
+    uid = runtime_uid()
+    image_key=hashlib.sha256(json.dumps([inputs_digest(None),base,uid],sort_keys=True).encode()).hexdigest()
     cached=state_root(root=ROOT)/'deployments/prepared'/(image_key+'.json')
     if cached.exists():
         value=json.loads(cached.read_text())
@@ -222,6 +223,7 @@ def build(plan,output):
     dependency_context=Path(next(iter(plan['snapshots'].values())))/'airflow' if plan['snapshots'] else ROOT/'runtime'
     subprocess.run(['docker','build','--pull=false','--network=none','--target','platform',
         '--build-arg','PLATFORM_RUNTIME_IMAGE='+alias,
+        '--build-arg',f'AIRFLOW_RUNTIME_UID={uid}',
         '--build-context','manager_configuration='+str(output),
         '--build-context','project_dependencies='+str(dependency_context),
         '--iidfile',str(output/'image.id'),str(ROOT)],check=True)
@@ -485,7 +487,11 @@ def compose(env,*args,model=None):
     base='compose.production.base.yaml' if environment()['id']=='prd' else 'compose.airflow.yaml'
     options=['-f',str(model)] if model else ['-f',str(ROOT/base),'-f',str(env.parent/'workloads.json')]
     subprocess.run(['docker','compose','--project-directory',str(ROOT),'--env-file',str(env),
-        *options,*args],check=True,env={**os.environ,'AIRFLOW_STATE_DIR':str(state_root(root=ROOT).resolve())})
+        *options,*args],check=True,env={
+            **os.environ,
+            'AIRFLOW_RUNTIME_UID': str(runtime_uid()),
+            'AIRFLOW_STATE_DIR': str(state_root(root=ROOT).resolve()),
+        })
 
 
 def restore_pauses(values):
@@ -680,20 +686,22 @@ def rollout_checks(plan, validation, revision, output, *, observed=None, api=Non
 
 def finish_publication(current, receipt, plan):
     """Retry reporting separately from the already committed release."""
-    if not receipt.get('publication_pending'):
+    pending=receipt.get('publication_pending')
+    if not pending:
         return
     from deployment_requests import publish_report, retire_applied_predecessors
     repo=authority()['repository']
     checks=receipt['deployment_checks']
     requests=plan.get('requests',{})
-    if set(checks)!=set(requests) or receipt['status']!='PASS':
+    issues=pending['issues']
+    if checks.keys()!=requests.keys() or checks.keys()!=issues.keys() or receipt['status']!='PASS':
         raise RuntimeError('Deployment evidence differs from the authorized requests')
     for name,matrix in checks.items():
         request=requests[name]
         manifest=request['manifest']
         expected={'project':name,'environment':manifest['environment'],'branch':manifest['branch'],
                   'sha':manifest['commit_sha'],'manager':receipt['manager_commit'],'status':'PASS'}
-        if (receipt['publication_pending']['issues'].get(name)!=request['issue']
+        if (issues[name]!=request['issue']
                 or any(matrix.get(k)!=v for k,v in expected.items())):
             raise RuntimeError('Deployment report has a different scope')
     for name,matrix in checks.items():
@@ -703,7 +711,8 @@ def finish_publication(current, receipt, plan):
         if gh('GET',path)['state']!='closed':
             gh('PATCH',path,{'state':'closed','state_reason':'completed'})
         retire_applied_predecessors(repo,requests[name]['manifest'],issue)
-    gh('POST',f"repos/{repo}/actions/workflows/issue-organization.yml/dispatches",{'ref':'main'})
+    if checks:
+        gh('POST',f"repos/{repo}/actions/workflows/issue-organization.yml/dispatches",{'ref':'main'})
     completed=receipt.copy()
     del completed['publication_pending']
     atomic_json(current,completed)

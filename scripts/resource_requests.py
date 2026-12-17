@@ -3,6 +3,7 @@
 Data-only source discovery. No consumer imports, command evaluation or service.
 """
 import argparse
+import hashlib
 import html
 import json
 import os
@@ -23,11 +24,13 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from validation.connections import canonical
 from validation.governance import (
+    DEPENDENCY_AUDIT_EVIDENCE,
     FOLDERS,
     bindings,
     fingerprint,
     identity,
     load,
+    resolve_security_bindings,
     validate,
 )
 
@@ -35,23 +38,42 @@ MARKER='<!-- airflow-resource-v1 '
 LEGACY_MARKER='<!-- airflow-connection-v1 '
 END=' -->'
 DISPLAY_VERSION=5
+CONDITIONAL_ADMIN_READ = re.compile(r'repos/[^/]+/[^/]+/(?:branches/main|collaborators/[^/]+/permission)')
+_conditional_admin_responses = {}
 
 def gh(method, endpoint, payload=None, *, token=None):
     token = os.environ.get('GH_TOKEN') if token is None else token
     if token:
+        headers = {'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json',
+                   'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json'}
+        cache_key = None
+        cached = None
+        if method == 'GET' and payload is None and CONDITIONAL_ADMIN_READ.fullmatch(endpoint):
+            cache_key = (hashlib.sha256(token.encode()).digest(), endpoint)
+            cached = _conditional_admin_responses.get(cache_key)
+            if cached:
+                headers['If-None-Match'] = cached[0]
         request = Request('https://api.github.com/'+endpoint,
                           data=json.dumps(payload).encode() if payload is not None else None,
-                          method=method, headers={'Authorization':'Bearer '+token,
-                          'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',
-                          'Content-Type':'application/json'})
+                          method=method, headers=headers)
         # A transient read failure must not be interpreted as missing authority.
         # Retry only idempotent GETs, never a possibly completed mutation.
         for attempt in range(3):
             try:
                 with urlopen(request,timeout=30) as response:
                     raw=response.read()
-                return json.loads(raw) if raw else None
+                    result = json.loads(raw) if raw else None
+                    if cache_key is not None:
+                        etag = response.headers.get('ETag')
+                        _conditional_admin_responses.pop(cache_key, None)
+                        if etag and len(_conditional_admin_responses) < 128:
+                            _conditional_admin_responses[cache_key] = (etag, raw)
+                return result
             except (HTTPError, RemoteDisconnected) as exc:
+                # GitHub must revalidate access and the representation on every read.
+                if isinstance(exc, HTTPError) and exc.code == 304 and cached:
+                    exc.close()
+                    return json.loads(cached[1]) if cached[1] else None
                 if isinstance(exc, HTTPError) and exc.code in (403, 429):
                     headers = exc.headers or {}
                     rate = [f'{name}={headers[name]}' for name in
@@ -149,7 +171,8 @@ def manager_file(commit,path):
     if not re.fullmatch('[0-9a-f]{40}',commit):raise ValueError('Immutable manager commit required')
     allowed=['policies/resource-authority.json','policies/runtime-images.json',
              'docs/evidence/CASA-CANDIDATE-READINESS.json']
-    if path not in allowed and not re.fullmatch(r'policies/security-exceptions/[a-z][a-z0-9_-]+\.yml',path):
+    if (path not in allowed and not re.fullmatch(r'policies/security-exceptions/[a-z][a-z0-9_-]+\.yml',path)
+            and not DEPENDENCY_AUDIT_EVIDENCE.fullmatch(path)):
         raise ValueError('Unauthorized administrative source path')
     command=['git','-C',str(ROOT)]
     if subprocess.run([*command,'merge-base','--is-ancestor',commit,'origin/main'],capture_output=True,check=False).returncode:
@@ -177,11 +200,9 @@ def security_bindings(p,commit,value):
     if not audited or resolved['dependencies_sha256'] not in audited.get(
             'dependency_locks_sha256',[audited.get('dependencies_sha256')]):
         raise ValueError('Exception requires the exact audited image and dependency lock')
-    administrative=None
-    if value['security_exception'].get('policy_id')=='IMAGE-SECURITY':
-        from validation.governance import image_audit_binding
-        administrative={'image_audit':image_audit_binding(audited,lambda path:manager_file(commit,path))}
-    return bindings('security_exception',value,None,{runtime_id:{'image':image,**resolved}},administrative=administrative)
+    return resolve_security_bindings(
+        value,{runtime_id:{'image':image,**resolved}},lambda path:manager_file(commit,path),audit=audited,
+    )
 
 
 

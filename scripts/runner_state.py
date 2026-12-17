@@ -39,3 +39,4 @@ if __name__ == "__main__":
     python = installation(Path.cwd(), attach=parser.parse_args().attach)
     with Path(os.environ["GITHUB_ENV"]).open("a") as stream:
         stream.write(f"MANAGER_PYTHON={python}\n")
+        stream.write(f"AIRFLOW_RUNTIME_UID={os.getuid()}\n")

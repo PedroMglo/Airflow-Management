@@ -17,6 +17,7 @@ from .connections import public_connection, request_hash, validate_request
 ROOT=Path(__file__).resolve().parents[1]
 FOLDERS={'connections':'connection','runtimes':'runtime','resources':'resource','access':'access'}
 KINDS=(*FOLDERS.values(),'security_exception')
+DEPENDENCY_AUDIT_EVIDENCE=re.compile(r'docs/evidence/DEPENDENCY-AUDIT-[A-Z0-9_-]+\.json')
 
 
 class StrictLoader(yaml.SafeLoader):
@@ -100,6 +101,8 @@ def bindings(kind,value,read_bytes,runtimes=None,*,administrative=None):
             if not administrative or not administrative.get('image_audit'):
                 raise ValueError('Image exception requires the trusted image audit binding')
             result['image_audit']=administrative['image_audit']
+        if value[kind].get('policy_id')=='DEPS-SECURITY' and administrative and 'dependency_audit' in administrative:
+            result['dependency_audit']=administrative['dependency_audit']
     return result
 
 
@@ -125,6 +128,58 @@ def fingerprint(kind,value,resolved=None):
     return request_hash({'contract':value,'bindings':resolved or {}})
 
 
+def historical_production_dependency_exception(audit, digest):
+    # This pre-existing decision predates dependency report bindings. Freeze its
+    # identity so catalogue entries cannot create more report-less exceptions.
+    historical = 'a54a88b6c48f84873da0c59eded8d67c51eeea719a76821ab74f26340bd2fab9'
+    return digest == historical == audit.get('production_security_exception_sha256')
+
+
+def dependency_audit_binding(audit, runtime, read_bytes):
+    """Bind the reviewed report and exact findings for this image and lock."""
+    lock = runtime['dependencies_sha256']
+    image = runtime['image']
+    if (not isinstance(lock, str) or not re.fullmatch('[a-f0-9]{64}', lock)
+            or not isinstance(image, str) or not re.fullmatch('sha256:[a-f0-9]{64}', image)):
+        raise ValueError('Dependency report requires an immutable image and lock')
+    catalogue = audit.get('dependency_audit_reports')
+    report_sha = catalogue.get(lock) if isinstance(catalogue, dict) else None
+    path = audit.get('validation', '')
+    if not isinstance(report_sha, str) or not re.fullmatch('[a-f0-9]{64}', report_sha):
+        raise ValueError('No reviewed dependency report for the exact lock')
+    if not isinstance(path, str) or not DEPENDENCY_AUDIT_EVIDENCE.fullmatch(path):
+        raise ValueError('Expected manager-owned dependency evidence path')
+    evidence_bytes = read_bytes(path)
+    evidence = json.loads(evidence_bytes)
+    reports = evidence.get('reports') if isinstance(evidence, dict) else None
+    if not isinstance(reports, list) or not all(isinstance(report, dict) for report in reports):
+        raise ValueError('Invalid dependency audit evidence')
+    selected = [report for report in reports if report.get('report_sha256') == report_sha]
+    findings = audit['audit_findings']
+    if (evidence.get('image') != image or len(selected) != 1
+            or selected[0].get('dependencies_sha256') != lock
+            or not isinstance(findings, list) or not findings or selected[0].get('findings') != findings):
+        raise ValueError('Dependency report identity or findings differ')
+    return {'path': path, 'report_sha256': report_sha, 'evidence_sha256': hashlib.sha256(evidence_bytes).hexdigest()}
+
+
+def resolve_security_bindings(value, runtimes, read_manager_file, *, audit=None):
+    exception = value['security_exception']
+    runtime = runtimes[exception['runtime_id']]
+    policy = exception.get('policy_id')
+    environment = exception.get('environment')
+    administrative = None
+    if policy == 'IMAGE-SECURITY' or (policy == 'DEPS-SECURITY' and environment in {'development', 'production'}):
+        if audit is None:
+            audit = json.loads(read_manager_file('policies/runtime-images.json'))['images'][runtime['image']]
+        if policy == 'IMAGE-SECURITY':
+            administrative = {'image_audit': image_audit_binding(audit, read_manager_file)}
+        elif not (environment == 'production' and historical_production_dependency_exception(
+                audit, fingerprint('security_exception', value, {'runtime': runtime}))):
+            administrative = {'dependency_audit': dependency_audit_binding(audit, runtime, read_manager_file)}
+    return bindings('security_exception', value, None, runtimes, administrative=administrative)
+
+
 def discover_security(project_id,runtimes,*,environment=None):
     """Manager-only exceptions, bound to the exact selected immutable runtimes."""
     result=[]
@@ -144,12 +199,7 @@ def discover_security(project_id,runtimes,*,environment=None):
         if environment is not None and exception.get('environment')!=environment:continue
         errors=validate('security_exception',value,path.name,project_id,manager=True)
         if errors:raise ValueError(path.name+': '+'; '.join(errors))
-        administrative=None
-        if exception.get('policy_id')=='IMAGE-SECURITY':
-            image=runtimes[exception['runtime_id']]['image']
-            audit=json.loads((ROOT/'policies/runtime-images.json').read_text())['images'][image]
-            administrative={'image_audit':image_audit_binding(audit,lambda name:(ROOT/name).read_bytes())}
-        resolved=bindings('security_exception',value,None,runtimes,administrative=administrative)
+        resolved=resolve_security_bindings(value,runtimes,lambda name:(ROOT/name).read_bytes())
         result.append({'kind':'security_exception','id':identity('security_exception',value),
             'contract':value,'bindings':resolved,'request_sha256':fingerprint('security_exception',value,resolved),
             'path':str(path.relative_to(ROOT))})
