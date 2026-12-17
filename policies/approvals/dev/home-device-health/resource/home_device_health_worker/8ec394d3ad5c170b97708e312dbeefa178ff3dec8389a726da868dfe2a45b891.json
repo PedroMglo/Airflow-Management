@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home_device_health_worker",
+  "issue_number": 473,
+  "kind": "resource",
+  "project_id": "home-device-health",
+  "request_sha256": "8ec394d3ad5c170b97708e312dbeefa178ff3dec8389a726da868dfe2a45b891",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "ddc853e3d03551587c451acd6e9810b667736f57",
+    "path": "airflow/contracts/resources/home_device_health_worker.yml",
+    "repository": "PedroMglo-Labs/home-device-health"
+  }
+}

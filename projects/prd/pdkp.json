@@ -1,0 +1,10 @@
+{
+  "branch": "main",
+  "bundle_path": "airflow",
+  "commit_sha": "8aa8a9a32e34e4fd6caefe3c11b193377a7d1a4d",
+  "contract_version": 1,
+  "enabled": true,
+  "environment": "production",
+  "project_id": "pdkp",
+  "repository": "PedroMglo-Labs/knowledge-base"
+}

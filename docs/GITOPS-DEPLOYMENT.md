@@ -235,6 +235,17 @@ commit aprovado num espelho Git montado para leitura. O GitDagBundle lê esse
 espelho e mantém as revisões aprovadas para recuperação. Cada worker vê só os
 espelhos dos projetos do seu grupo. A chave da App fica na administração central.
 
+Para a App partilhada `6251864` em PRD, o proprietário pode executar **Install
+production source reader** na `main` revista através de Actions. O workflow
+usa o secret existente `AIRFLOW_CONSUMER_READER_PRIVATE_KEY`. Verifica que a App
+e a instalação têm permissões de leitura de conteúdo e metadados, que a
+instalação usa repositórios selecionados e que um token limitado ao Knowledge Base
+consegue ler a revisão selecionada.
+O resultado `INSTALLED_VERIFIED` ou `ALREADY_VERIFIED` confirma a presença da
+identidade no estado privado do runner de produção. Consultar o relatório GitOps
+do consumidor para confirmar o estado do rollout. Para trocar ou revogar a
+chave, seguir a operação de custódia da App.
+
 ## Serviços privados por consumidor
 
 Para um serviço privado de um único consumidor, registe o alias TCP e porta em

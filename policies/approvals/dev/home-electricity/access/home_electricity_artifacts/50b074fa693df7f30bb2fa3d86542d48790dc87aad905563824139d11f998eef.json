@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home_electricity_artifacts",
+  "issue_number": 450,
+  "kind": "access",
+  "project_id": "home-electricity",
+  "request_sha256": "50b074fa693df7f30bb2fa3d86542d48790dc87aad905563824139d11f998eef",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "57665aca1f81ac6416ef3a701f77f6f6c14d477a",
+    "path": "airflow/contracts/access/home_electricity_artifacts.yml",
+    "repository": "PedroMglo-Labs/home-electricity"
+  }
+}

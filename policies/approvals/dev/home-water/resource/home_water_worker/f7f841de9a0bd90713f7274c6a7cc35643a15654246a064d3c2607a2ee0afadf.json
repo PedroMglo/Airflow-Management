@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home_water_worker",
+  "issue_number": 446,
+  "kind": "resource",
+  "project_id": "home-water",
+  "request_sha256": "f7f841de9a0bd90713f7274c6a7cc35643a15654246a064d3c2607a2ee0afadf",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "774a8c9eed04f7adc890044714606ec624c63132",
+    "path": "airflow/contracts/resources/home_water_worker.yml",
+    "repository": "PedroMglo-Labs/home-water"
+  }
+}

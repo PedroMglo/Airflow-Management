@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home-water-py312-v1",
+  "issue_number": 447,
+  "kind": "runtime",
+  "project_id": "home-water",
+  "request_sha256": "13c5cead46d693de0319317b40d29cec20ab96ba8f0212b5b1b6e5d5767db3d9",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "774a8c9eed04f7adc890044714606ec624c63132",
+    "path": "airflow/contracts/runtimes/home-water-py312-v1.yml",
+    "repository": "PedroMglo-Labs/home-water"
+  }
+}
