@@ -57,6 +57,28 @@ def count_api(method,endpoint,payload,attempt=0):
     if attempt:_api_counts['retries']+=1
 
 
+def api_failure_kind(error):
+    """Classify native rate failures without returning API bodies or payloads."""
+    if not isinstance(error,HTTPError):return 'TRANSPORT_UNCONFIRMED'
+    headers=error.headers or {}
+    if error.code==429 or (error.code==403 and headers.get('x-ratelimit-remaining')=='0'):
+        return 'RATE_LIMIT'
+    if error.code==403:
+        if headers.get('retry-after','').isdigit():return 'RATE_LIMIT'
+        try:
+            raw=error.read(32769)
+            value=json.loads(raw) if raw and len(raw)<=32768 else {}
+            message=value.get('message','')
+            if isinstance(message,str) and message.startswith((
+                'You have exceeded a secondary rate limit',
+                'You have triggered an abuse detection mechanism',
+                'was submitted too quickly',
+            )):return 'SECONDARY_RATE_LIMIT'
+        except (OSError,ValueError,TypeError,AttributeError):pass
+        return 'FORBIDDEN'
+    return 'API_FAILURE'
+
+
 def read_retry_delay(error,attempt):
     """Honor bounded native backoff; permission failures are never rate limits."""
     if isinstance(error,HTTPError):

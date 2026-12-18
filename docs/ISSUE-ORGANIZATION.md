@@ -88,6 +88,10 @@ contadores blocked_by/total_blocked_by são inteiros zero. Dependências conclu�
 continuam a ser lidas quando o total é positivo; dados ausentes ou incoerentes
 exigem a consulta completa. A primeira migração dispõe de 30 minutos; qualquer
 retoma aproveita as relações já verificadas, sem cancelar mutações em curso.
+Os comentários de lineage são publicados a intervalos mínimos de dois segundos,
+até 200 alterações por ronda. Um limite ou falha conserva o readback de Projects
+e as publicações concluídas no relatório; a execução seguinte compara o índice
+já existente antes de retomar. Corpos de erro da API não são publicados.
 
 ## Lineage operacional
 
@@ -130,6 +134,10 @@ mostram Multiple. Trabalho genérico sem ambiente mostra Unspecified. O vínculo
 entre issue e PR de deployment exige número do issue, projeto, ambiente e digest.
 As propostas agrupadas de recursos só se refletem em issues com a mesma
 identidade e hash. Referências em trabalho de Engineering não afetam esses pedidos.
+Um hash igual não mistura repositórios ou branches de origem. Um pedido de origem
+anterior pode conservar a decisão histórica e aparecer em Historical review;
+não volta a pedir provisionamento na nova origem nem perde o histórico. Sinais
+operacionais explícitos, como drift, continuam separados dessa decisão.
 
 | Situação observada | Status | Next action |
 | --- | --- | --- |

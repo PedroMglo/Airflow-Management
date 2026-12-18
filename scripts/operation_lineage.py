@@ -5,10 +5,17 @@ It also describes the manager boundary for #263 without another repository write
 """
 import json
 import re
+import time
 
 from approval_registry import record_path
 from authorization_batch import batch_scope
-from resource_requests import LEGACY_MARKER, MARKER, marker_item, normalized
+from resource_requests import (
+    LEGACY_MARKER,
+    MARKER,
+    api_failure_kind,
+    marker_item,
+    normalized,
+)
 
 MARKER_LINEAGE='<!-- airflow-operational-lineage:v1 -->'
 
@@ -33,11 +40,12 @@ def graph(repo,issues,pulls,classified,comments,dependencies,*,revision,registry
             except (ValueError,TypeError,KeyError):continue
             source_repo=item.get('repository');sha=item.get('commit');path=item.get('path')
             digest=item['request_sha256']
-            contract=node('contract:'+':'.join((*scope,item['kind'],item['id'],digest)),'contract',
+            contract=node('contract:'+':'.join((*scope,source_repo,item.get('branch',''),item['kind'],item['id'],digest)),'contract',
                           f'https://github.com/{source_repo}/blob/{sha}/{path}')
             edge(request,contract,'declares')
             record=(registry_records or {}).get(record_path(item))
-            if record and record.get('request_sha256')==digest and record.get('environment')==scope[1]:
+            if (record and record.get('request_sha256')==digest and record.get('environment')==scope[1]
+                and all((record.get('source') or {}).get(k)==item.get(k) for k in ('repository','branch'))):
                 registry=node('registry:'+record_path(item),'recorded '+record['decision'],base+'/blob/'+revision+'/'+record_path(item))
                 edge(contract,registry,'administrative record')
         elif c.get('category')=='deployments':
@@ -123,9 +131,9 @@ def graph(repo,issues,pulls,classified,comments,dependencies,*,revision,registry
             'nodes':nodes,'edges':[list(v) for v in sorted(edges)],'adjacency':adjacency,'proposals':proposals}
 
 
-def publish(repo,index,issues,comments,*,api):
+def publish(repo,index,issues,comments,*,api,errors=None,max_changes=200,write_interval=2):
     """One bot-owned index comment; read before write, preserve every receipt."""
-    changes=[]
+    changes=[];last_write=None;failures=0
     for n in issues:
         key=f'issue:{n}'
         if key not in index['nodes']:continue
@@ -138,10 +146,23 @@ def publish(repo,index,issues,comments,*,api):
                   and (v.get('body') or '').startswith(MARKER_LINEAGE)]
         if len(existing)>1:continue  # Preserve ambiguous history for inspection.
         if existing and existing[0]['body']==body:continue
-        if existing:
-            fresh=api('GET',f"repos/{repo}/issues/comments/{existing[0]['id']}")
-            if fresh['body']!=existing[0]['body']:continue
-            api('PATCH',f"repos/{repo}/issues/comments/{fresh['id']}",{'body':body})
-        else:api('POST',f'repos/{repo}/issues/{n}/comments',{'body':body})
+        if len(changes)>=max_changes:
+            if errors is not None:errors.append({'stage':'lineage','issue':n,'status':'DEFERRED_PUBLICATION_BUDGET'})
+            break
+        try:
+            if last_write is not None:
+                delay=write_interval-(time.monotonic()-last_write)
+                if delay>0:time.sleep(delay)
+            if existing:
+                fresh=api('GET',f"repos/{repo}/issues/comments/{existing[0]['id']}")
+                if fresh['body']!=existing[0]['body']:continue
+                api('PATCH',f"repos/{repo}/issues/comments/{fresh['id']}",{'body':body})
+            else:api('POST',f'repos/{repo}/issues/{n}/comments',{'body':body})
+            last_write=time.monotonic()
+        except (OSError,RuntimeError) as exc:
+            reason=api_failure_kind(exc);failures+=1
+            if errors is not None:errors.append({'stage':'lineage','issue':n,'status':'LINEAGE_NOT_VERIFIED','reason':reason})
+            if reason in ('RATE_LIMIT','SECONDARY_RATE_LIMIT','TRANSPORT_UNCONFIRMED') or failures>=5:break
+            continue  # Preserve an inaccessible issue; do not starve other scopes.
         changes.append(f'lineage #{n}')
     return changes

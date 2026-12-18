@@ -98,10 +98,13 @@ def approval_display(item):
         value=json.loads(target.read_text())
         if validate_record(value,path):return None
     except (ValueError,KeyError,OSError):return None
+    origin=value.get('source') or {}
+    if any(origin.get(key)!=item.get(key) for key in ('repository','branch')):
+        return 'historical'  # A same-hash record from another origin is not this request's current decision.
     return value['decision']
 
 
-def request_lifecycle(issues,classified):
+def request_lifecycle(issues,classified,*,sources=None):
     # A later issue is only a presentation hint, not proof of supersession.
     # The effective provisioner alone records verified supersession.
     requests={n:normalized(marker_item(i)) for n,i in issues.items()
@@ -116,6 +119,9 @@ def request_lifecycle(issues,classified):
     for number,item in requests.items():
         value=classified.get(number)
         if not value:continue
+        source=(sources or {}).get((item['project_id'],item.get('environment','conformance')))
+        if source and any(item.get(k)!=source.get(k) for k in ('repository','branch')):
+            value['historical_source']=True
         decision=approval_display(item)
         if decision:value['approval']=decision
         elif latest[identity(item)]>number:
@@ -290,6 +296,12 @@ def action_fields(issue,classification,blockers=()):
     enters My Actions. Technical remediation belongs to its operator/author.
     """
     status=status_for(issue,classification,[])  # Dependencies do not erase state.
+    native={v['name'].removeprefix('resource-state:').upper() for v in issue.get('labels',[])
+            if v['name'].startswith('resource-state:')}
+    if classification.get('resource_request') and issue['state']=='open' and len(native)==1:
+        state=next(iter(native))
+        if state in RESOURCE_STATES and state!='PENDING_APPROVAL':
+            status='Verifying' if state=='VERIFIED' else RESOURCE_STATES[state]
     terminal=status in HISTORY-{'Historical review','Closed without verification'} or classification.get('parent',False)
     decision={'approve':'Approved','reject':'Rejected','historical':'Unknown'}.get(classification.get('approval'),'Pending')
     if classification.get('parent') or not (classification.get('resource_request') or classification.get('request')):
@@ -404,12 +416,14 @@ def status_for(issue,classification,dependencies):
             return 'Closed without verification'
         if issue.get('state_reason') in ('not_planned','duplicate'):return 'Cancelled'
         return 'Done'
+    if (classification.get('historical_source') or classification.get('approval')=='historical') and native in (set(),{'PENDING_APPROVAL'}):
+        return 'Historical review'
     if dependencies:return 'Blocked'
     if issue.get('draft'):return 'Draft'
     if classification.get('pr_status'):return classification['pr_status']
     if classification.get('deployment_status'):return classification['deployment_status']
     if classification.get('proposal_status'):return classification['proposal_status']
-    if classification.get('approval')=='historical':return 'Historical review'
+    if classification.get('approval')=='historical' and not native:return 'Historical review'
     if classification.get('approval')=='reject' and not native:return 'Rejected'
     if resource and len(native)==1:
         state=next(iter(native))
@@ -457,7 +471,9 @@ def await_projection(project_id,items,classification,lane,issue_classification,e
 
 def reconcile(*,with_projects=True,dry_run=False,consumer=None,environment=None):
     config=json.loads(CONFIG.read_text());repo=config['repository'];changes=[];errors=[];scope_reports=[]
-    manifests={v['project_id']:v for env in ('dev','prd') for v in load_manifests(target_environment=env)}
+    registrations=[v for env in ('dev','prd') for v in load_manifests(target_environment=env)]
+    manifests={v['project_id']:v for v in registrations}
+    sources={(v['project_id'],v['environment']):v for v in registrations}
     issues={v['number']:v for v in pages(f'repos/{repo}/issues?state=all') if 'pull_request' not in v}
     pulls={v['number']:v for v in pages(f'repos/{repo}/pulls?state=all')}
     pull_classified={n:classify_pr(pr,config) for n,pr in pulls.items()}
@@ -470,7 +486,7 @@ def reconcile(*,with_projects=True,dry_run=False,consumer=None,environment=None)
         except (ValueError,TypeError,KeyError,IndexError):
             errors.append({'issue':number,'status':'INVALID_METADATA'})
     classified={number:value for number,value in classified.items() if value}
-    classified=request_lifecycle(issues,classified)
+    classified=request_lifecycle(issues,classified,sources=sources)
     def selected(c):
         return (c['lane']=='operations' and (not consumer or c['project_id']==consumer)
                 and (not environment or c.get('environment')==environment))
@@ -660,7 +676,7 @@ def reconcile(*,with_projects=True,dry_run=False,consumer=None,environment=None)
             if not validate_record(value,relative):records[relative]=value
         lineage=graph(repo,issues,pulls,operational,comment_cache,dependency_cache,revision=revision,registry_records=records)
         import os
-        if os.getenv('GITHUB_ACTIONS')=='true':changes.extend(publish(repo,lineage,issues,comment_cache,api=gh))
+        if os.getenv('GITHUB_ACTIONS')=='true':changes.extend(publish(repo,lineage,issues,comment_cache,api=gh,errors=errors))
     return {'status':'NOT_VERIFIED' if errors else 'PASS','projects':project_report,'consumer_parents':parents,'lineage':lineage,
             'scopes':scope_reports,'errors':errors,'issues':sorted(classified),'pull_requests':sorted(pulls),'changes':changes,'mutations':len(changes),'api':api_metrics()}
 
