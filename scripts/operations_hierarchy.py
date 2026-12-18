@@ -91,7 +91,7 @@ def reconcile_scope(project,environment,issues,classified,config,changes,*,api=g
     desired={n:ids[k] for n,k in leaves.items()}
     desired.update({ids[k]:ids[parent] for k,parent in nodes.items()})
     managed={n for n,c in classified.items() if c.get('parent') and c['project_id']==project}
-    children={n:list(pages(f'{prefix}/{n}/sub_issues',api=api)) for n in managed}
+    children={n:list(pages(f'{prefix}/{n}/sub_issues',api=api)) for n in ids.values()}
     parents={child['number']:n for n,values in children.items() for child in values}
     # Leaf first, then small ranges, then environment. This frees #225 at 100.
     order=sorted(desired,key=lambda n: (classified[n].get('parent',False),
@@ -114,11 +114,14 @@ def reconcile_scope(project,environment,issues,classified,config,changes,*,api=g
         observed=api('GET',f'{prefix}/{number}/parent')
         if not observed or observed['number']!=parent:raise RuntimeError('Hierarchy readback did not converge')
         old_parent=parents.get(number)
-        if old_parent:children[old_parent]=[v for v in children[old_parent] if v['number']!=number]
+        if old_parent in children:children[old_parent]=[v for v in children[old_parent] if v['number']!=number]
         children[parent].append(fresh);parents[number]=parent
         changes.append(f'parent #{number} -> #{parent}')
     # Bottom-up aggregation includes unmanaged native children as well.
     for number in sorted(ids.values(),key=lambda n:(-len(key_for(classified[n])),classified[n].get('level',5))):
+        expected='closed' if children[number] and all(v['state']=='closed' for v in children[number]) else 'open'
+        if issues[number]['state']==expected:continue
+        # Re-read native children/parent before a state change, not for a no-op.
         values=list(pages(f'{prefix}/{number}/sub_issues',api=api))
         state='closed' if values and all(v['state']=='closed' for v in values) else 'open'
         fresh=api('GET',f'{prefix}/{number}')
@@ -126,6 +129,9 @@ def reconcile_scope(project,environment,issues,classified,config,changes,*,api=g
             payload={'state':state}
             if state=='closed':payload['state_reason']='completed'
             issues[number]=api('PATCH',f'{prefix}/{number}',payload)
+            for group in children.values():
+                for child in group:
+                    if child['number']==number:child.update(issues[number])
             changes.append(f'set parent #{number} {state}')
     return {'consumer':project,'environment':environment,'root':root,'parents':desired,
             'requests':sorted(numbers),'status':'PASS'}
