@@ -20,6 +20,83 @@ import promotion_checks as promotion
 from validation.evidence import CHECKS, markdown, report, requirements, static_checks
 
 
+class CrossHostPromotionTests(unittest.TestCase):
+    def setUp(self):
+        self.repo = "team/manager"
+        self.revision = "b" * 40
+        self.image = "sha256:" + "c" * 64
+        self.manifest = {"project_id": "wave", "repository": "owner/wave", "branch": "main",
+                         "environment": "production", "commit_sha": "a" * 40, "enabled": True,
+                         "bundle_path": "airflow", "contract_version": 1}
+        self.dev = {"id": "wave", "repository_slug": "owner/wave", "commit": "a" * 40,
+                    "environment": "development", "enabled": True, "components": ["airflow", "dbt", "dlt"],
+                    "requirements_lock_sha256": "d" * 64, "runtime_id": "worker-runtime",
+                    "resource_envelopes": [{"kind": "runtime", "id": "worker-runtime",
+                                            "request": {"runtime": {"image": self.image}}}]}
+        self.candidate = self.dev | {"environment": "production"}
+        state = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (state / "deployments").mkdir()
+        (state / "deploy.lock").touch()
+        self.receipt = state / "deployments/current.json"
+        self.receipt.write_text(json.dumps({"status": "PASS", "projects": [self.dev]}))
+        self.enterContext(patch.object(promotion, "state_root", return_value=state))
+        self.enterContext(patch.object(promotion, "authority", return_value={"repository": self.repo}))
+        self.enterContext(patch.object(promotion, "reviewed_main", return_value=self.revision))
+        self.enterContext(patch.object(promotion, "production_manifest", return_value=self.manifest))
+        self.enterContext(patch.object(promotion.time, "time", return_value=1000))
+        required = set().union(*promotion.promotion_requirements(self.dev["components"]).values())
+        self.observe = self.enterContext(patch.object(promotion, "dev_proofs", return_value={
+            key: "private-native-reference" for key in required
+        }))
+        self.env = self.enterContext(patch.dict(promotion.os.environ, {
+            "GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": "workflow_dispatch",
+            "GITHUB_REF": "refs/heads/main", "GITHUB_REF_PROTECTED": "true",
+            "GITHUB_REPOSITORY": self.repo, "GITHUB_JOB": "promotion-dev-proof",
+            "GITHUB_WORKFLOW_REF": f"{self.repo}/.github/workflows/deploy.yml@refs/heads/main",
+            "GITHUB_SHA": self.revision, "GITHUB_WORKFLOW_SHA": self.revision,
+            "GITHUB_RUN_ID": "200", "GITHUB_RUN_ATTEMPT": "2", "AIRFLOW_PROMOTION_PROJECT": "wave",
+        }, clear=True))
+
+    def test_scoped_evidence_is_consumed_without_private_artifact_references(self):
+        proof = promotion.export_dev_proofs("wave")
+        self.observe.assert_called_once_with(self.dev, self.image)
+        raw = json.dumps(proof)
+        self.assertNotIn("private-native-reference", raw)
+        self.env.update(GITHUB_JOB="deploy", AIRFLOW_DEV_PROMOTION_PROOF=raw)
+        self.assertEqual(promotion.observe_dev_proofs(self.candidate, self.image),
+                         dict.fromkeys(proof["checks"], "Protected DEV job in GitHub Actions run 200, attempt 2"))
+        self.assertEqual(promotion.observe_dev_proofs(self.dev, self.image), {})
+
+    def test_previous_attempt_stale_proof_and_other_candidate_fail_closed(self):
+        proof = promotion.export_dev_proofs("wave")
+        self.observe.reset_mock()
+        self.env["GITHUB_JOB"] = "deploy"
+        for altered in (proof | {"attempt": "1"}, proof | {"observed_at": 99}, proof | {"run": "199"},
+                        proof | {"checks": proof["checks"][:-1]}, [], None):
+            with self.subTest(altered=altered):
+                self.env["AIRFLOW_DEV_PROMOTION_PROOF"] = json.dumps(altered)
+                self.assertEqual(promotion.observe_dev_proofs(self.candidate, self.image), {})
+        self.env["AIRFLOW_DEV_PROMOTION_PROOF"] = json.dumps(proof)
+        for changed in (self.candidate | {"commit": "e" * 40},
+                        self.candidate | {"requirements_lock_sha256": "f" * 64},
+                        self.candidate | {"promotion_artifact_tasks": {"wave.run": {}}}):
+            self.assertEqual(promotion.observe_dev_proofs(changed, self.image), {})
+        self.assertEqual(promotion.observe_dev_proofs(self.candidate, "sha256:" + "f" * 64), {})
+        self.env["GITHUB_REF_PROTECTED"] = "false"
+        self.assertEqual(promotion.observe_dev_proofs(self.candidate, self.image), {})
+        self.observe.assert_not_called()
+
+    def test_pending_dev_publication_and_missing_observations_do_not_export(self):
+        self.receipt.write_text(json.dumps({"status": "PASS", "projects": [self.dev], "publication_pending": {}}))
+        with self.assertRaisesRegex(ValueError, "publication must finish"):
+            promotion.export_dev_proofs("wave")
+        self.observe.assert_not_called()
+        self.receipt.write_text(json.dumps({"status": "PASS", "projects": [self.dev]}))
+        self.observe.return_value = {"integration": "native"}
+        with self.assertRaisesRegex(ValueError, "native promotion requirements"):
+            promotion.export_dev_proofs("wave")
+
+
 class EvidenceTests(unittest.TestCase):
     def setUp(self):
         self.manifest = {
