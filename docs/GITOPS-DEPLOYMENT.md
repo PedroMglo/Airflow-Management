@@ -19,6 +19,23 @@ imutável em `.local/deployments/validated/`. Inputs idênticos reutilizam os
 resultados. Aprovações, expiração e disponibilidade de recursos são reconciliadas
 novamente; um cache de testes nunca concede uma autorização.
 
+Snapshots administrativos desatualizados produzem DEFERRED_REVISION, não uma
+rejeição de recurso. O executor conserva a transação e os recibos anteriores.
+`administrative_recovery.py` consulta a main protegida, exige o CI nativo da nova
+revisão e utiliza um dispatch do workflow existente quando não há sucessor em
+curso. CI pendente e limites prolongados aguardam o fallback periódico. Não muda
+o checkout durante uma mutação, não reenvia rollback/reativação com inputs
+implícitos e não aprova nem integra PRs. APPLYING/RESUMING continuam protegidos.
+
+Request Deployment lê a main administrativa atual e vincula a proposta ao HEAD
+real do checkout; o SHA antigo do evento em fila não invalida uma proposta nova
+legítima. Cada consumidor da reconciliação de recursos e cada PR da manutenção de
+CI têm resultado próprio. Falhas não são convertidas em concessões ou retiradas;
+consumidores independentes continuam e o resultado agregado fica NOT_VERIFIED.
+Uma retoma consulta novamente Git, decisões e estado efetivo. Leituras transitórias
+têm até três tentativas e backoff nativo limitado; mutações ambíguas não são
+reenviadas. Branches data-only mantêm o HEAD esperado e a admissão existente.
+
 O rollout verifica pela API pública as execuções queued/running no âmbito
 afetado. Alterações incompatíveis de runtime, recursos ou configuração do
 worker aguardam o drain do respetivo grupo. Alterações ao plano de controlo
