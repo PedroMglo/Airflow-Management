@@ -32,6 +32,7 @@ from resource_requests import (
     LEGACY_MARKER,
     MARKER,
     RESOURCE_STATES,
+    api_metrics,
     authority,
     gh,
     marker_item,
@@ -358,6 +359,18 @@ def parent_state(children):
     return 'closed' if children and all(v['state']=='closed' for v in children) else 'open'
 
 
+def dependency_inventory(repo,issue):
+    """Use GitHub's zero-total summary; missing/uncertain summaries still read.
+
+    total_blocked_by includes completed blockers. Reading only blocked_by would
+    lose historical dependency edges. This is projection, never authorization.
+    """
+    summary=issue.get('issue_dependencies_summary')
+    if (isinstance(summary,dict) and type(summary.get('total_blocked_by')) is int
+        and type(summary.get('blocked_by')) is int and summary['blocked_by']==summary['total_blocked_by']==0):return []
+    return list(pages(f"repos/{repo}/issues/{issue['number']}/dependencies/blocked_by"))
+
+
 def classify_pr(pr,config):
     if deployment:=deployment_classification(pr):return deployment
     raw=pr.get('body') or ''
@@ -489,7 +502,7 @@ def reconcile(*,with_projects=True,dry_run=False,consumer=None,environment=None)
             nodes,leaves=layout(project_id,env,numbers)
             plans.append({'consumer':project_id,'environment':env,'requests':sorted(leaves),'hierarchy_nodes':len(nodes)})
         return {'status':'NOT_VERIFIED' if errors else 'PLANNED','dry_run':True,'mutations':0,
-                'scopes':plans,'issues':sorted(classified),'pull_requests':sorted(pulls),'errors':errors}
+                'scopes':plans,'issues':sorted(classified),'pull_requests':sorted(pulls),'errors':errors,'api':api_metrics()}
     wanted.update({project_label(v):'0e8a16' for v in consumers})
     for name,color in wanted.items():
         if name not in labels:
@@ -504,6 +517,8 @@ def reconcile(*,with_projects=True,dry_run=False,consumer=None,environment=None)
         except (OSError,ValueError,RuntimeError,KeyError):
             failed_scopes.add((project_id,env))
             errors.append({'consumer':project_id,'environment':env,'status':'HIERARCHY_NOT_VERIFIED'})
+        print(json.dumps({'stage':'hierarchy','consumer':project_id,'environment':env,
+                          'status':'NOT_VERIFIED' if (project_id,env) in failed_scopes else 'PASS','api':api_metrics()}))
     # Scoped retries never mutate unrelated Engineering or consumers.
     if consumer or environment:
         classified={n:c for n,c in classified.items() if selected(c)}
@@ -529,6 +544,8 @@ def reconcile(*,with_projects=True,dry_run=False,consumer=None,environment=None)
         for blocker in required:
             if blocker not in existing:
                 gh('POST',f'repos/{repo}/issues/{number}/dependencies/blocked_by',{'issue_id':issues[blocker]['id']})
+                # The inventory preceded this write; its zero summary is stale.
+                issues[number].pop('issue_dependencies_summary',None)
                 changes.append('dependency #'+str(number)+' blocked by #'+str(blocker))
     for number,classification in classified.items():
         desired={classification['lane']}
@@ -606,7 +623,7 @@ def reconcile(*,with_projects=True,dry_run=False,consumer=None,environment=None)
                     if lane=='operations' and (classification['project_id'],classification.get('environment','Unspecified')) in failed_scopes:continue
                     try:
                         if number in issues and number not in dependency_cache:
-                            dependency_cache[number]=list(pages(f'repos/{repo}/issues/{number}/dependencies/blocked_by'))
+                            dependency_cache[number]=dependency_inventory(repo,issues[number])
                         blockers=[v['number'] for v in dependency_cache.get(number,[]) if v['state']!='closed']
                         item=issues.get(number,pulls.get(number))
                         values={'Status':status_for(item,classification,blockers)}
@@ -645,7 +662,7 @@ def reconcile(*,with_projects=True,dry_run=False,consumer=None,environment=None)
         import os
         if os.getenv('GITHUB_ACTIONS')=='true':changes.extend(publish(repo,lineage,issues,comment_cache,api=gh))
     return {'status':'NOT_VERIFIED' if errors else 'PASS','projects':project_report,'consumer_parents':parents,'lineage':lineage,
-            'scopes':scope_reports,'errors':errors,'issues':sorted(classified),'pull_requests':sorted(pulls),'changes':changes,'mutations':len(changes)}
+            'scopes':scope_reports,'errors':errors,'issues':sorted(classified),'pull_requests':sorted(pulls),'changes':changes,'mutations':len(changes),'api':api_metrics()}
 
 
 def event_scope(config,known,*,event=None,name=None):
@@ -672,6 +689,7 @@ def write_summary(result,path):
         lines.append(f"| {scope['consumer']} | {scope['environment']} | {scope.get('status','PLANNED')} | {count} |")
     index=result.get('lineage') or {}
     lines+=['',f"Lineage: {len(index.get('nodes',{}))} nós, {len(index.get('edges',[]))} ligações bidirecionais.",
+            'Chamadas API observadas: `'+json.dumps(result.get('api',{}),sort_keys=True)+'`.',
             'A apresentação não concede autorização. Os pedidos só terminam com evidência efetiva.']
     for error in result.get('errors',[]):lines.append('\n- `'+json.dumps(error,sort_keys=True)+'`')
     with Path(path).open('a') as stream:stream.write('\n'.join(lines)+'\n')

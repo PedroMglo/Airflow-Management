@@ -40,6 +40,21 @@ END=' -->'
 DISPLAY_VERSION=5
 CONDITIONAL_ADMIN_READ = re.compile(r'repos/[^/]+/[^/]+/(?:branches/main|collaborators/[^/]+/permission)')
 _conditional_admin_responses = {}
+_api_counts = {'rest_reads':0,'rest_mutations':0,'graphql_reads':0,'graphql_mutations':0,'retries':0,'not_modified':0}
+
+
+def api_metrics():
+    """Process-local transport counts only, without credentials or payloads."""
+    return dict(_api_counts)
+
+
+def count_api(method,endpoint,payload,attempt=0):
+    if endpoint=='graphql':
+        mutation=(payload or {}).get('query','').lstrip().startswith('mutation')
+        key='graphql_mutations' if mutation else 'graphql_reads'
+    else:key='rest_reads' if method=='GET' else 'rest_mutations'
+    _api_counts[key]+=1
+    if attempt:_api_counts['retries']+=1
 
 
 def read_retry_delay(error,attempt):
@@ -74,6 +89,7 @@ def gh(method, endpoint, payload=None, *, token=None):
         # A transient read failure must not be interpreted as missing authority.
         # Retry only idempotent GETs, never a possibly completed mutation.
         for attempt in range(3):
+            count_api(method,endpoint,payload,attempt)
             try:
                 with urlopen(request,timeout=30) as response:
                     raw=response.read()
@@ -87,6 +103,7 @@ def gh(method, endpoint, payload=None, *, token=None):
             except (HTTPError, URLError, RemoteDisconnected, TimeoutError, ConnectionError) as exc:
                 # GitHub must revalidate access and the representation on every read.
                 if isinstance(exc, HTTPError) and exc.code == 304 and cached:
+                    _api_counts['not_modified']+=1
                     exc.close()
                     return json.loads(cached[1]) if cached[1] else None
                 if isinstance(exc, HTTPError) and exc.code in (403, 429):
@@ -106,6 +123,7 @@ def gh(method, endpoint, payload=None, *, token=None):
                 exc.close() if isinstance(exc,HTTPError) else None
                 time.sleep(delay)
     command = ['gh', 'api', '--method', method, endpoint]
+    count_api(method,endpoint,payload)
     if payload is not None:
         command += ['--input', '-']
     result = subprocess.run(command, input=json.dumps(payload) if payload is not None else None,

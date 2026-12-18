@@ -82,6 +82,12 @@ Os campos de um cartão são enviados numa operação GraphQL nativa e lidos de
 novo. Campos e vistas já equivalentes dispensam novas leituras de detalhes.
 O Job Summary regista resultados por âmbito e falhas; o relatório JSON inclui
 o inventário e o índice de lineage. Nenhum campo de Project autoriza recursos.
+O resumo também conta chamadas REST/GraphQL, retries e leituras 304, sem tokens
+ou payloads. A ausência de dependências usa o resumo nativo quando os dois
+contadores blocked_by/total_blocked_by são inteiros zero. Dependências concluídas
+continuam a ser lidas quando o total é positivo; dados ausentes ou incoerentes
+exigem a consulta completa. A primeira migração dispõe de 30 minutos; qualquer
+retoma aproveita as relações já verificadas, sem cancelar mutações em curso.
 
 ## Lineage operacional
 
