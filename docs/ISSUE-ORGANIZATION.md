@@ -19,10 +19,14 @@ A leitura posterior dos campos verifica estado, âmbito e pertença de todos os 
 
 ## Manutenção contínua
 
-`.github/workflows/issue-organization.yml` executa perante eventos de issues e PRs, dispatch explícito e conclusão de CI relevante. A agenda
+`.github/workflows/issue-organization.yml` executa perante eventos de issues, dispatch explícito e conclusão de CI relevante dos PRs e da main. A agenda
 nativa de Actions reconcilia a cada 30 minutos, cobrindo eventos suprimidos pelo
 GITHUB_TOKEN e alterações de campos/dependências. Todas as execuções são
 serializadas. Não exige triagem administrativa manual.
+O evento pull_request_target é bloqueado por defeito pelo GitHub em repositórios
+públicos. O organizador conserva essa proteção e usa a conclusão de CI já existente.
+Outras transições de PR ficam cobertas pela agenda; o filtro nativo is:open
+retira imediatamente de My Actions um PR encerrado.
 
 Só é executado código administrativo de main. O runner não faz checkout de
 consumidores ou PRs nem interpreta comandos/código dos issues. O conteúdo é

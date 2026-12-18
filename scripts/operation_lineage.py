@@ -57,7 +57,8 @@ def graph(repo,issues,pulls,classified,comments,dependencies,*,revision,registry
         else:continue
         if (re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+',source_repo or '')
             and re.fullmatch('[0-9a-f]{40}',sha or '')):
-            commit=node(f'commit:{source_repo}:{sha}','consumer commit',f'https://github.com/{source_repo}/commit/{sha}')
+            kind='administrative source commit' if item and item['kind']=='security_exception' else 'consumer commit'
+            commit=node(f'commit:{source_repo}:{sha}',kind,f'https://github.com/{source_repo}/commit/{sha}')
             edge(request,commit,'source revision')
         for blocker in dependencies.get(number,[]):
             if blocker.get('url') or blocker.get('html_url'):

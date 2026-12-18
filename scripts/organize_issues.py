@@ -120,7 +120,7 @@ def request_lifecycle(issues,classified,*,sources=None):
         value=classified.get(number)
         if not value:continue
         source=(sources or {}).get((item['project_id'],item.get('environment','conformance')))
-        if source and any(item.get(k)!=source.get(k) for k in ('repository','branch')):
+        if source and item['kind']!='security_exception' and any(item.get(k)!=source.get(k) for k in ('repository','branch')):
             value['historical_source']=True
         decision=approval_display(item)
         if decision:value['approval']=decision

@@ -8,6 +8,8 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.error import HTTPError
 
+import yaml
+
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 import resource_requests as requests
 from operation_lineage import publish
@@ -21,6 +23,16 @@ from resource_requests import body
 
 
 class OrganizationBudgetTests(unittest.TestCase):
+    def test_metadata_uses_existing_ci_fallback_without_relaxing_public_event_policy(self):
+        path=Path(__file__).resolve().parents[1]/'.github/workflows/issue-organization.yml'
+        workflow=yaml.load(path.read_text(),Loader=yaml.BaseLoader)
+        self.assertNotIn('pull_request_target',workflow['on'])
+        self.assertEqual(workflow['on']['workflow_run']['types'],['completed'])
+        self.assertTrue(workflow['on']['schedule'])
+        self.assertIn('workflow_dispatch',workflow['on'])
+        self.assertEqual(workflow['concurrency']['cancel-in-progress'],'false')
+        self.assertEqual(workflow['jobs']['organize']['timeout-minutes'],'30')
+
     @patch('organize_issues.approval_display',return_value='approve')
     def test_past_origin_keeps_its_recorded_decision_but_is_not_pending_provisioning(self,_approval):
         item={'display_version':4,'project_id':'sample','environment':'development','kind':'access','id':'sample_state',
@@ -38,6 +50,10 @@ class OrganizationBudgetTests(unittest.TestCase):
         fields=action_fields(issue,c[7])
         self.assertEqual(fields['Operational state'],'Failed')
         self.assertEqual(fields['Administrative decision'],'Approved')
+        administrative=item|{'kind':'security_exception','repository':'owner/manager','branch':'main'}
+        value={8:{'lane':'operations','resource_request':True,'project_id':'sample','environment':'development'}}
+        request_lifecycle({8:issue|{'body':body(administrative)}},value,sources=sources)
+        self.assertNotIn('historical_source',value[8])
 
     @patch('organize_issues.record_path',return_value='record.json')
     @patch('validation.approval.validate_record',return_value=[])
