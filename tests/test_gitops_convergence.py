@@ -23,7 +23,7 @@ from resource_requests import read_retry_delay
 
 class NativeHierarchy:
     def __init__(self):
-        self.issues={};self.children={};self.mutations=[];self.next=100000
+        self.issues={};self.children={};self.mutations=[];self.reads=[];self.next=100000
 
     def add(self,n,state='open',parent=None):
         value={'number':n,'id':n+1000000,'node_id':'I_'+str(n),'body':'request '+str(n),
@@ -40,6 +40,7 @@ class NativeHierarchy:
             self.mutations.append((method,path,payload));return copy.deepcopy(value)
         n=int(parts[4])
         if method=='GET':
+            self.reads.append(path)
             if suffix=='sub_issues':
                 from urllib.parse import parse_qs
                 page=int(parse_qs(path.partition('?')[2]).get('page',['1'])[0])
@@ -65,6 +66,29 @@ class NativeHierarchy:
 
 
 class HierarchyTests(unittest.TestCase):
+    def test_scoped_noop_reuses_children_without_reading_other_environment(self):
+        native=NativeHierarchy();native.add(225);native.add(226,parent=225)
+        native.add(227,parent=226);native.add(1,parent=227);native.add(228,parent=225)
+        descriptors={225:('pdkp',),226:('pdkp','development'),227:('pdkp','development',0,0),
+                     228:('pdkp','production')}
+        classified={}
+        for n,key in descriptors.items():
+            value=hierarchy.descriptor(key)
+            native.issues[n]['body']=hierarchy.MARKER+json.dumps(value)+' -->'
+            classified[n]={'lane':'operations','parent':True,'category':'consumer',**value}
+        classified[1]={'lane':'operations','project_id':'pdkp','environment':'development','parent':False}
+        hierarchy.reconcile_scope('pdkp','development',copy.deepcopy(native.issues),classified,
+                                  {'repository':'owner/manager'},[],api=native.api)
+        self.assertEqual(native.mutations,[])
+        self.assertEqual({v.split('?')[0] for v in native.reads},{f'repos/owner/manager/issues/{n}/sub_issues' for n in (225,226,227)})
+        self.assertEqual(len(native.reads),3)
+        native.issues[1]['state']='closed'
+        hierarchy.reconcile_scope('pdkp','development',copy.deepcopy(native.issues),classified,
+                                  {'repository':'owner/manager'},[],api=native.api)
+        self.assertEqual([native.issues[n]['state'] for n in (226,227)],['closed','closed'])
+        self.assertEqual(native.issues[225]['state'],'open')  # PRD remains open.
+        self.assertEqual(native.issues[228]['state'],'open')
+
     def test_saturated_root_migrates_all_environments_and_second_run_is_read_only(self):
         native=NativeHierarchy();root=native.add(225)
         root['body']=hierarchy.MARKER+json.dumps({'project_id':'pdkp'})+' -->'
