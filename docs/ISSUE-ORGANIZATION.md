@@ -98,6 +98,9 @@ Não há cache persistente de recibos/autorizações; falhas de leitura excluem 
 âmbito afetado da atualização de cartões/índices, com NOT_VERIFIED explícito.
 Na hierarquia, só são lidos os parents do ambiente selecionado; os filhos já
 observados são reutilizados e alterações de estado exigem nova leitura nativa.
+O CI conserva o scanner obrigatório com o binário nativo fixado e verificado,
+sem consulta de conta/licença pela API. A verificação percorre o histórico completo
+alcançável pelo HEAD e falha perante deteções ou erros do scanner.
 
 Os comentários de lineage são publicados a intervalos mínimos de dois segundos,
 até 200 alterações por ronda. Um limite ou falha conserva o readback de Projects
