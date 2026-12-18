@@ -1,0 +1,26 @@
+contract_version: 1
+security_exception:
+  id: home-electricity-py312-v2-prd-deps
+  policy_id: DEPS-SECURITY
+  artifact: pkg:pypi/orjson@3.13.0
+  advisory_ids:
+  - PYSEC-2026-4403
+  - PYSEC-2026-4404
+  - PYSEC-2026-4405
+  - PYSEC-2026-4406
+  runtime_id: home-electricity-py312-v2
+  environment: production
+  expires_at: '2027-01-15T23:59:00Z'
+request:
+  project_id: home-electricity
+  required_by:
+  - home-electricity.electricity.publish_billing_reviews
+  - home-electricity.electricity.publish_cost_intelligence
+  - home-electricity.energy.build_electricity_consumption
+  - home-electricity.energy.build_eredes_archive
+  - home-electricity.energy.ingest_onedrive_originals
+  - home-electricity.energy.publish_electrical_inventory
+  - home-electricity.energy.publish_mesh_consumption
+  justification: Proposta temporária para revisão do runtime Electricity neste ambiente.
+    O relatório existente vincula os findings, o digest e o lock. A validade proposta
+    e a decisão de risco aguardam aprovação nativa para este pedido.
