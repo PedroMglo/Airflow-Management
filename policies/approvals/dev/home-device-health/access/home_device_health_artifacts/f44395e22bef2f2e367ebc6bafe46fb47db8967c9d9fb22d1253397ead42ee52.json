@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home_device_health_artifacts",
+  "issue_number": 780,
+  "kind": "access",
+  "project_id": "home-device-health",
+  "request_sha256": "f44395e22bef2f2e367ebc6bafe46fb47db8967c9d9fb22d1253397ead42ee52",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "39a79f3765ef30682eaec9e6d27bffabd0f8965d",
+    "path": "airflow/contracts/access/home_device_health_artifacts.yml",
+    "repository": "PedroMglo-Labs/home-device-health"
+  }
+}
