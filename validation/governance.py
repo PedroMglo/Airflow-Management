@@ -19,6 +19,7 @@ from .connections import (
     request_hash,
     validate_request,
 )
+from .https_egress import https_proxy_binding, private_endpoint_binding
 
 ROOT=Path(__file__).resolve().parents[1]
 FOLDERS={'connections':'connection','runtimes':'runtime','resources':'resource','access':'access'}
@@ -80,6 +81,8 @@ def bindings(kind,value,read_bytes,runtimes=None,*,administrative=None):
         if effective!=value['connection']:result['connection']=effective
         if certificate_only(value, administrative):
             result['authentication'] = POSTGRES_CLIENT_CERTIFICATE
+        if endpoint := private_endpoint_binding(value, administrative, connection=effective):
+            result['private_endpoint'] = endpoint
     if kind=='access' and administrative is not None:
         if value[kind]['type']=='volume':
             request=value[kind]
@@ -87,7 +90,6 @@ def bindings(kind,value,read_bytes,runtimes=None,*,administrative=None):
             if registered and registered.get('name',request['volume'])!=request['volume']:
                 result['volume']={k:registered[k] for k in ('name','mount_path','mode')}
         else:
-            from .https_egress import https_proxy_binding, private_endpoint_binding
             proxy = https_proxy_binding(value, administrative)
             endpoint = private_endpoint_binding(value, administrative)
             if proxy is not None and endpoint is not None:
