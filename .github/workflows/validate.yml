@@ -226,8 +226,9 @@ jobs:
         run: python scripts/resource_workflow.py plan --issue "${ISSUE_NUMBER:-0}"
   resource-prs:
     needs: resource-plan
-    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'resource-prs' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'resource-prs' && github.ref == 'refs/heads/main' && github.ref_protected
     runs-on: ubuntu-latest
+    environment: proposal-publication
     strategy:
       max-parallel: 1
       fail-fast: false
@@ -271,8 +272,20 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           submodules: false
+      - id: proposal-app
+        if: vars.PROPOSAL_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.PROPOSAL_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PROPOSAL_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-pull-requests: write
       - name: Discover immutable requests and open verified authorization PRs
         env:
+          PROPOSAL_APP_ENABLED: ${{ vars.PROPOSAL_APP_CLIENT_ID != '' }}
+          PROPOSAL_APP_TOKEN: ${{ steps.proposal-app.outputs.token }}
+          PROPOSAL_APP_SLUG: ${{ steps.proposal-app.outputs.app-slug }}
           GH_TOKEN: ${{ github.token }}
           RESOURCE_SOURCE_REPOSITORY: ${{ github.workspace }}/.local/connection-source
           PROJECT_ID: ${{ matrix.id }}

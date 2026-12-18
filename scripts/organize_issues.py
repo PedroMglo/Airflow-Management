@@ -28,6 +28,7 @@ from github_projects import (
     set_issue_fields,
 )
 from operations_hierarchy import project_label
+from proposal_publisher import managed_proposal
 from resource_requests import (
     LEGACY_MARKER,
     MARKER,
@@ -129,8 +130,10 @@ def request_lifecycle(issues,classified,*,sources=None):
     return classified
 
 
-def deployment_classification(item):
-    if (item.get('user') or {}).get('login')!='github-actions[bot]':return None
+def deployment_classification(item, *, proposal=False):
+    if proposal:
+        if not managed_proposal(item):return None
+    elif (item.get('user') or {}).get('login')!=BOT:return None
     match=re.match(r'^<!-- platform-deployment ([a-z][a-z0-9-]{2,47}) (development|production) ([0-9a-f]{64}) -->',item.get('body') or '')
     if match:
         return {'lane':'operations','project_id':match[1],'parent':False,'request':True,
@@ -263,7 +266,7 @@ def resource_pr_lifecycle(issues, pulls, classified, pull_classified):
     pattern = re.compile(r'^\| #([1-9][0-9]*) \| ([a-z_]+) \| ([a-z0-9_-]+) \| (?:approve|reject) \| `([0-9a-f]{64})` \|$', re.MULTILINE)
     for number, p in pulls.items():
         state = pull_classified[number].get('pr_status')
-        batch = batch_scope(p.get('body')) if state and (p.get('user') or {}).get('login') == BOT else None
+        batch = batch_scope(p.get('body')) if state and managed_proposal(p) else None
         if not batch:
             continue
         for issue_number, kind, resource, digest in pattern.findall(p['body']):
@@ -422,9 +425,9 @@ def comment_inventory(repo,issues):
 
 
 def classify_pr(pr,config):
-    if deployment:=deployment_classification(pr):return deployment
+    if deployment:=deployment_classification(pr,proposal=True):return deployment
     raw=pr.get('body') or ''
-    batch=batch_scope(raw) if trusted_marker(pr,config) else None
+    batch=batch_scope(raw) if managed_proposal(pr) or trusted_marker(pr,config) else None
     if batch:return {'lane':'operations','project_id':batch[1],'environment':batch[0],'category':'consumer','request':True,'parent':False}
     match=re.match(r'^<!-- resource-authorization (?:(dev|prd)/)?([a-z][a-z0-9_-]{2,47}):(connection|runtime|resource|access|security_exception):([a-z0-9_-]+):([0-9a-f]{64}):(approve|reject) -->',raw) if trusted_marker(pr,config) else None
     if match:
