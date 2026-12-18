@@ -57,6 +57,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.enabled == 'true'
     runs-on: ubuntu-latest
+    environment: proposal-publication
     timeout-minutes: 10
     strategy:
       fail-fast: false
@@ -99,8 +100,20 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           submodules: false
+      - id: proposal-app
+        if: vars.PROPOSAL_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.PROPOSAL_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PROPOSAL_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-pull-requests: write
       - name: Validate data and reconcile deployment request
         env:
+          PROPOSAL_APP_ENABLED: ${{ vars.PROPOSAL_APP_CLIENT_ID != '' }}
+          PROPOSAL_APP_TOKEN: ${{ steps.proposal-app.outputs.token }}
+          PROPOSAL_APP_SLUG: ${{ steps.proposal-app.outputs.app-slug }}
           GH_TOKEN: ${{ github.token }}
           COMMIT_SHA: ${{ inputs.commit_sha }}
           PROJECT_ID: ${{ matrix.id }}
