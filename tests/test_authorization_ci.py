@@ -5,7 +5,7 @@ import json
 import sys
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path[:0]=[str(Path(__file__).resolve().parents[1]/'scripts')]
 from authorization_ci import (
@@ -16,6 +16,7 @@ from authorization_ci import (
     report_dispatched_validation,
     successful_dispatched_validation,
 )
+from proposal_publisher import APP_BOT, APP_BOT_ID, APP_SLUG, publication_token
 
 
 class AuthorizationCITests(unittest.TestCase):
@@ -81,6 +82,10 @@ class DeploymentCITests(unittest.TestCase):
     @patch('authorization_ci.project_binding')
     def test_registered_manifest_only_no_extra_code_or_scope(self,binding):
         self.assertTrue(deployment_data_only(self.pr,self.files,self.repo,self.api))
+        app_pr=self.pr|{'user':{'login':APP_BOT,'type':'Bot','id':APP_BOT_ID}}
+        self.assertTrue(deployment_data_only(app_pr,self.files,self.repo,self.api))
+        self.assertFalse(deployment_data_only(app_pr|{'user':{'login':APP_BOT,'type':'User'}},
+                                              self.files,self.repo,self.api))
         for mutate in [lambda p:p['user'].update(login='attacker'),
                        lambda p:p['head']['repo'].update(full_name='attacker/manager'),
                        lambda p:p['head'].update(repo=None),
@@ -93,12 +98,23 @@ class DeploymentCITests(unittest.TestCase):
                       [self.files[0]|{'status':'removed'}],
                       [self.files[0]|{'changes':101}]]:
             self.assertFalse(deployment_data_only(self.pr,files,self.repo,self.api))
+
         for key,value in [('extra','unsafe'),('branch','main'),('enabled',False),('commit_sha','mutable')]:
             old=copy.deepcopy(self.value);self.value[key]=value
             self.assertFalse(deployment_data_only(self.pr,self.files,self.repo,self.api))
             self.value=old
         binding.side_effect=ValueError('Unauthorized origin')
         self.assertFalse(deployment_data_only(self.pr,self.files,self.repo,self.api))
+
+    def test_proposal_installation_scope_must_be_exact(self):
+        with patch.dict('os.environ',{'PROPOSAL_APP_ENABLED':'true','PROPOSAL_APP_TOKEN':'fixture',
+                                     'PROPOSAL_APP_SLUG':APP_SLUG}):
+            for scope in ([], [self.repo,'owner/extra'], ['owner/extra']):
+                api=Mock(return_value={'total_count':len(scope),
+                                       'repositories':[{'full_name':repo} for repo in scope]})
+                with self.assertRaisesRegex(ValueError,'only the manager'):
+                    publication_token(self.repo,api)
+                api.assert_called_once_with('GET','installation/repositories?per_page=2',token='fixture')
 
     @patch('deployment_requests.approval',return_value={'decision':'approve'})
     @patch('authorization_ci.project_binding')

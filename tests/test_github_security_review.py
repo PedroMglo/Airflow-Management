@@ -33,8 +33,11 @@ class SecurityReviewTests(unittest.TestCase):
             "collaborators": [{"login": "owner", "permissions": {
                 "admin": True, "push": True, "maintain": True}}],
             "environments": {"environments": [{"name": name, "deployment_branch_policy": {
-                "protected_branches": True, "custom_branch_policies": False}}
+                "protected_branches": name != "proposal-publication",
+                "custom_branch_policies": name == "proposal-publication"}}
                 for name in self.policy["administrative_environments"]]},
+            "environments/proposal-publication/deployment-branch-policies": {
+                "branch_policies": [{"name": "main", "type": "branch"}]},
         }
 
     def api(self, method, endpoint):
@@ -72,6 +75,16 @@ class SecurityReviewTests(unittest.TestCase):
         result = review.audit(self.policy, self.config, self.api)
         self.assertEqual(result["GH-08"], review.UNKNOWN)
         self.assertIsNone(review.paginated(lambda *_: [{}] * 100, "test"))
+
+    def test_publisher_secret_requires_only_main(self):
+        publication = next(v for v in self.responses["environments"]["environments"]
+                           if v["name"] == "proposal-publication")
+        publication["deployment_branch_policy"] = {"protected_branches": True}
+        self.assertEqual(review.audit(self.policy,self.config,self.api)["GH-12"], review.FAIL)
+        publication["deployment_branch_policy"] = {"custom_branch_policies": True}
+        policies = self.responses["environments/proposal-publication/deployment-branch-policies"]
+        policies["branch_policies"].append({"name": "development", "type": "branch"})
+        self.assertEqual(review.audit(self.policy,self.config,self.api)["GH-12"], review.FAIL)
 
     def test_static_workflow_boundaries_and_negative_fixtures(self):
         self.assertEqual(review.static_workflow_review(ROOT, self.policy),
