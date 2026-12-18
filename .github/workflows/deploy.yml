@@ -1,6 +1,11 @@
 name: Reconcile reviewed GitOps deployments
 on:
   workflow_dispatch:
+    inputs:
+      promotion_project:
+        description: Registered PRD project to promote with native proof from the DEV runner
+        type: string
+        default: ''
   workflow_run:
     workflows: [Validate management release]
     types: [completed]
@@ -12,14 +17,49 @@ permissions:
   issues: write
   pull-requests: read
 jobs:
+  promotion-dev-proof:
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.promotion_project &&
+      github.ref == 'refs/heads/main' && github.ref_protected
+    concurrency:
+      group: airflow-deployment-dev
+      cancel-in-progress: false
+      queue: single
+    runs-on: [airflow-production]
+    environment: development
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      proof: ${{ steps.observe.outputs.proof }}
+    env:
+      AIRFLOW_MANAGEMENT_ENVIRONMENT: dev
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Attach owner-controlled private administrative state
+        run: python3 scripts/runner_state.py --attach
+      - name: Observe the exact DEV release and native artifacts
+        id: observe
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROMOTION_PROJECT: ${{ inputs.promotion_project }}
+        run: '"$MANAGER_PYTHON" scripts/promotion_checks.py --export-project "$PROMOTION_PROJECT"'
   deploy:
+    needs: promotion-dev-proof
     strategy:
       fail-fast: false
       matrix:
-        target: [dev, prd]
+        target: ${{ fromJSON(inputs.promotion_project && '["prd"]' || '["dev", "prd"]') }}
     env:
       AIRFLOW_MANAGEMENT_ENVIRONMENT: ${{ matrix.target }}
     if: >-
+      !cancelled() &&
+      (!inputs.promotion_project || needs.promotion-dev-proof.result == 'success') &&
       github.ref == 'refs/heads/main' &&
       (github.event_name != 'workflow_run' ||
        (github.event.workflow_run.head_branch == 'main' &&
@@ -50,8 +90,14 @@ jobs:
       - name: Generate, validate and apply reviewed immutable deployments
         env:
           GH_TOKEN: ${{ github.token }}
+          AIRFLOW_PROMOTION_PROJECT: ${{ inputs.promotion_project }}
+          AIRFLOW_DEV_PROMOTION_PROOF: ${{ needs.promotion-dev-proof.outputs.proof }}
         run: |
           revision=$(git rev-parse HEAD)
+          if test -n "$AIRFLOW_PROMOTION_PROJECT" && test "$revision" != "$GITHUB_SHA"; then
+            echo 'Protected main changed during promotion'
+            exit 1
+          fi
           state=.local
           if test "$AIRFLOW_MANAGEMENT_ENVIRONMENT" = prd; then state=.local/environments/prd; fi
           output="$state/deployments/$revision"
