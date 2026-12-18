@@ -160,6 +160,39 @@
       "dependency_audit_reports": {
         "2a1fcdda7d493114f521f1079dadd409e6439cc8e5e78d6fef139c940ac02e65": "09fee5294d0039968ec89ec2e1b37b1e876fd332fad19b57d2518a5e194f2ee2"
       }
+    },
+    "sha256:0e5cd6f4d84d3bb8679c6ce9e18fc8ef1f6789067a30e1d029b34ce3d581a69c": {
+      "audit_date": "2026-12-18",
+      "validation": "docs/evidence/DEPENDENCY-AUDIT-HOME-ELECTRICITY-CANDIDATE.json",
+      "dependencies_sha256": "19ff80497c43746dd1398e0cc483ebe9808edafe59c931a758848be1ec0ebcd0",
+      "audit_findings": [
+        {
+          "name": "orjson",
+          "version": "3.13.0",
+          "advisory_ids": [
+            "PYSEC-2026-4403",
+            "PYSEC-2026-4404",
+            "PYSEC-2026-4405",
+            "PYSEC-2026-4406"
+          ]
+        }
+      ],
+      "dependency_audit_reports": {
+        "19ff80497c43746dd1398e0cc483ebe9808edafe59c931a758848be1ec0ebcd0": "87bce0020cdbc16488a9574202e5ca86567d2e88757308053f50ed7a1a71b76e"
+      },
+      "image_audit_matches": 1,
+      "production_allowed": false,
+      "locks": {
+        "/tmp/airflow.lock": "fcc4152933393ab92c4c48ca3b67a8d6a670d78f10579a2aaa158499439a6ffd",
+        "/tmp/dbt.lock": "c57ed39c1db9224e9874e6bc56a6c8d1915faa6f079bc0eef49e8cc5c8270933",
+        "/tmp/dlt.lock": "19ff80497c43746dd1398e0cc483ebe9808edafe59c931a758848be1ec0ebcd0"
+      },
+      "production_image_exception_sha256": "37e0500726e9b70b75073a86da31e5877b0d30a85e572a549135abcc7c81cc51",
+      "production_image_exception_audit": {
+        "report_sha256": "281b0cc911adfc3dc1330835a5b69898a449e844f1d2fe85674877557baf84ef",
+        "findings_sha256": "345dd324674237cb08fb8b3bb4bcd4799aa0f62e2692e8c2635a52a4b8092d31",
+        "matches": 1
+      }
     }
   }
 }
