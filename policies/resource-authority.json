@@ -673,6 +673,18 @@
           "ports": [
             443
           ]
+        },
+        "pdkp-paperless-api": {
+          "ports": [
+            8000
+          ],
+          "private_endpoints": {
+            "pdkp": {
+              "container": "pdkp-production-paperless-airflow-gateway",
+              "image": "sha256:eef3e23e8b3737f129779bbe0073e3e9d8f57aec15d9a225ba970857058a6bdd",
+              "worker_network": "airflow-management-production_pdkp-private-pdkp-paperless-api"
+            }
+          }
         }
       }
     }
