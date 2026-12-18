@@ -164,6 +164,52 @@
       "source_app": {
         "app_id": 6251864,
         "installation_id": 193718359
+      },
+      "promotion_artifact_tasks": {
+        "pdkp.documents.drive_archive": {
+          "run_key": "sha256-task-instance",
+          "volume": "pdkp_intake_state",
+          "tasks": {
+            "dlt": "inventory"
+          },
+          "checkpoint": true
+        },
+        "pdkp.home.reconcile_paperless": {
+          "run_key": "sha256-task-instance",
+          "volume": "pdkp_home_reconcile_state",
+          "tasks": {
+            "dlt": "inventory",
+            "dbt": "validate_routes"
+          },
+          "checkpoint": true
+        },
+        "pdkp.personal.reconcile_paperless": {
+          "run_key": "sha256-task-instance",
+          "volume": "pdkp_personal_reconcile_state",
+          "tasks": {
+            "dlt": "inventory",
+            "dbt": "validate_routes"
+          },
+          "checkpoint": true
+        },
+        "pdkp.home.index_paperless": {
+          "run_key": "sha256-task-instance",
+          "volume": "pdkp_home_index_state",
+          "tasks": {
+            "dlt": "deliver.stage",
+            "dbt": "deliver.quality"
+          },
+          "allow_reuse": true
+        },
+        "pdkp.personal.index_paperless": {
+          "run_key": "sha256-task-instance",
+          "volume": "pdkp_personal_index_state",
+          "tasks": {
+            "dlt": "deliver.stage",
+            "dbt": "deliver.quality"
+          },
+          "allow_reuse": true
+        }
       }
     },
     "home-telemetry": {
