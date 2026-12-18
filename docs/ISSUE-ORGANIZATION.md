@@ -92,6 +92,16 @@ contadores blocked_by/total_blocked_by são inteiros zero. Dependências conclu�
 continuam a ser lidas quando o total é positivo; dados ausentes ou incoerentes
 exigem a consulta completa. A primeira migração dispõe de 30 minutos; qualquer
 retoma aproveita as relações já verificadas, sem cancelar mutações em curso.
+O histórico de comentários é lido em lotes GraphQL nativos de até 20 issues.
+Históricos com mais de 100 comentários continuam pela paginação REST completa.
+Não há cache persistente de recibos/autorizações; falhas de leitura excluem o
+âmbito afetado da atualização de cartões/índices, com NOT_VERIFIED explícito.
+Na hierarquia, só são lidos os parents do ambiente selecionado; os filhos já
+observados são reutilizados e alterações de estado exigem nova leitura nativa.
+O CI conserva o scanner obrigatório com o binário nativo fixado e verificado,
+sem consulta de conta/licença pela API. A verificação percorre o histórico completo
+alcançável pelo HEAD e falha perante deteções ou erros do scanner.
+
 Os comentários de lineage são publicados a intervalos mínimos de dois segundos,
 até 200 alterações por ronda. Um limite ou falha conserva o readback de Projects
 e as publicações concluídas no relatório; a execução seguinte compara o índice
