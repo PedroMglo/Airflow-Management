@@ -12,6 +12,7 @@ import time
 
 from authorization_batch import data_only, read_records
 from deployments import project_binding, validate_manifest
+from proposal_publisher import NATIVE_BOT, managed_proposal
 from resource_requests import authority, gh, pages
 
 
@@ -26,7 +27,7 @@ def deployment_data_only(pr,files,repo,api):
 
 def deployment_manifest(pr,files,repo,api):
     """Admit CI for one registered manifest, never approve its deployment."""
-    if (pr['state']!='open' or pr['user']['login']!='github-actions[bot]'
+    if (pr['state']!='open' or not managed_proposal(pr)
         or pr['base']['ref']!='main' or pr['base']['repo']['full_name']!=repo
         or not pr['head'].get('repo') or pr['head']['repo']['full_name']!=repo
         or len(files)!=1):return None
@@ -232,8 +233,10 @@ def maintain_proposal(pr,repo,main):
     runs=gh('GET',prefix+'/actions/workflows/validate.yml/runs?head_sha='+head)['workflow_runs']
     runs=[run for run in runs if run['head_sha']==head and run['path']=='.github/workflows/validate.yml']
     for run in runs:
+        actor=run.get('actor') or {}
         if (run.get('event')=='pull_request' and run['conclusion']=='action_required'
-            and run['actor']['login']=='github-actions[bot]'):
+            and (actor.get('login')==NATIVE_BOT or
+                 (actor.get('login')==pr['user']['login'] and managed_proposal({'user':actor})))):
             # The diff contains bounded, schema-checked JSON records. The
             # immutable workflow/code is inherited from protected main.
             gh('POST',prefix+f"/actions/runs/{run['id']}/approve")
@@ -255,7 +258,7 @@ def reconcile():
     if not branch.get('protected'):raise ValueError('Protected administrative main required')
     main=branch['commit']['sha'];results=[]
     for pr in pages(prefix+'/pulls?state=open'):
-        if pr['user']['login']!='github-actions[bot]' or not pr['head']['ref'].startswith(('resource-authorization/','deployment/')):
+        if not managed_proposal(pr) or not pr['head']['ref'].startswith(('resource-authorization/','deployment/')):
             continue
         try:results.extend(maintain_proposal(pr,repo,main))
         except (OSError,ValueError,RuntimeError,KeyError,subprocess.SubprocessError) as exc:
