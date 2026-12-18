@@ -4,7 +4,6 @@ Administrative projection only: no contracts, approvals, deployments, credential
 or effective resource permissions are changed by this script.
 """
 import argparse
-import hashlib
 import json
 import re
 import time
@@ -28,10 +27,12 @@ from github_projects import (
     reconcile_item_membership,
     set_issue_fields,
 )
+from operations_hierarchy import project_label
 from resource_requests import (
     LEGACY_MARKER,
     MARKER,
     RESOURCE_STATES,
+    api_metrics,
     authority,
     gh,
     marker_item,
@@ -47,11 +48,6 @@ PARENT_MARKER='<!-- airflow-consumer-operations:'
 PR_MARKER='<!-- resource-authorization '
 
 
-def project_label(project_id):
-    value='project:'+project_id
-    return value if len(value)<=50 else value[:41]+'-'+hashlib.sha256(value.encode()).hexdigest()[:8]
-
-
 def trusted_marker(item,config):
     return (item.get('user') or {}).get('login') in ('github-actions[bot]',config['owner'])
 
@@ -63,7 +59,17 @@ def classify(issue,config,known):
     raw=issue.get('body') or ''
     if trusted_marker(issue,config) and raw.startswith(PARENT_MARKER):
         value=json.loads(raw[len(PARENT_MARKER):raw.index(' -->')])
-        return {'lane':'operations','project_id':value['project_id'],'parent':True,'category':'consumer'}
+        result={'lane':'operations','project_id':value['project_id'],'parent':True,'category':'consumer'}
+        if 'environment' in value:
+            if value['environment'] not in config['operations']['environments']:
+                raise ValueError('Invalid hierarchy environment')
+            result['environment']=value['environment']
+        if 'level' in value:
+            if (not result.get('environment') or type(value['level']) is not int or not 0<=value['level']<=4
+                or type(value.get('segment')) is not int or value['segment']<0):
+                raise ValueError('Invalid hierarchy segment')
+            result.update(level=value['level'],segment=value['segment'])
+        return result
     if trusted_marker(issue,config) and raw.startswith((MARKER,LEGACY_MARKER)):
         item=normalized(marker_item(issue))
         if item['request']['request']['project_id']!=item['project_id']:raise ValueError('Issue project scope mismatch')
@@ -92,10 +98,13 @@ def approval_display(item):
         value=json.loads(target.read_text())
         if validate_record(value,path):return None
     except (ValueError,KeyError,OSError):return None
+    origin=value.get('source') or {}
+    if any(origin.get(key)!=item.get(key) for key in ('repository','branch')):
+        return 'historical'  # A same-hash record from another origin is not this request's current decision.
     return value['decision']
 
 
-def request_lifecycle(issues,classified):
+def request_lifecycle(issues,classified,*,sources=None):
     # A later issue is only a presentation hint, not proof of supersession.
     # The effective provisioner alone records verified supersession.
     requests={n:normalized(marker_item(i)) for n,i in issues.items()
@@ -110,6 +119,9 @@ def request_lifecycle(issues,classified):
     for number,item in requests.items():
         value=classified.get(number)
         if not value:continue
+        source=(sources or {}).get((item['project_id'],item.get('environment','conformance')))
+        if source and item['kind']!='security_exception' and any(item.get(k)!=source.get(k) for k in ('repository','branch')):
+            value['historical_source']=True
         decision=approval_display(item)
         if decision:value['approval']=decision
         elif latest[identity(item)]>number:
@@ -125,7 +137,7 @@ def deployment_classification(item):
                 'environment':match[2],'category':'deployments','digest':match[3]}
 
 
-def deployment_evidence(repo, issue):
+def deployment_evidence(repo, issue,*,comments=None):
     """Display reports from the native publisher in their exact request scope."""
     try:
         manifest, previous, _, digest = decode_deployment_request(issue, allow_merge_only=True)
@@ -143,7 +155,7 @@ def deployment_evidence(repo, issue):
     if (issue['state']=='closed' and issue.get('state_reason')=='completed'
         and not merge_only_request(manifest,previous,digest)):
         historical_publishers.update(authority()['administrators'])
-    for comment in pages(prefix+'/comments'):
+    for comment in pages(prefix+'/comments') if comments is None else comments:
         body = comment.get('body') or ''
         actor = (comment.get('user') or {}).get('login')
         if actor != BOT and actor not in historical_publishers:
@@ -198,12 +210,15 @@ def pull_status(repo, pull):
                      for s in statuses)
     if not passed or detail.get('mergeable_state') in ('unknown', 'behind'):
         return 'Awaiting CI'
+    if detail.get('mergeable') is True and detail.get('mergeable_state')=='blocked':
+        requested={v['login'] for v in detail.get('requested_reviewers',[])}
+        if requested & set(authority()['administrators']):return 'Awaiting review'
     if detail.get('mergeable_state') in ('dirty', 'blocked') or detail.get('mergeable') is False:
         return 'Review blocked'
     return 'Ready for merge' if detail.get('mergeable') is True else 'Awaiting CI'
 
 
-def deployment_lifecycle(issues,pulls,classified,pull_classified,*,repo=None):
+def deployment_lifecycle(issues,pulls,classified,pull_classified,*,repo=None,read_comments=None):
     by_scope={}
     for n,c in pull_classified.items():
         if c.get('category') != 'deployments':
@@ -225,10 +240,13 @@ def deployment_lifecycle(issues,pulls,classified,pull_classified,*,repo=None):
             c['deployment_status'] = 'Superseded'
             continue
         merged = any(p.get('merged_at') for p,_ in related)
-        observed = deployment_evidence(repo,item) if repo and (merged or item['state']=='closed') else None
+        if merged:c['approval']='approve'
+        observed = (deployment_evidence(repo,item,comments=read_comments(number)) if read_comments
+                    else deployment_evidence(repo,item)) if repo and (merged or item['state']=='closed') else None
         if merged:
             c['deployment_status'] = observed or 'Awaiting rollout'
         elif opened := next((pc for p,pc in related if p['state']=='open'), None):
+            c['proposal_number']=next(p['number'] for p,pc in related if pc is opened)
             if item['state']=='closed' and 'Protocolo de autorização · merge-only/v1.' in (item.get('body') or ''):
                 opened['pr_status'] = 'Cancelled'
             c['deployment_status'] = opened.get('pr_status','Awaiting CI')
@@ -257,6 +275,7 @@ def resource_pr_lifecycle(issues, pulls, classified, pull_classified):
             key = item.get('environment','conformance'), item['project_id']
             if key == batch and (item['kind'],item['id'],item['request_sha256']) == (kind,resource,digest):
                 c['proposal_status'] = state
+                c['proposal_number'] = number
     return classified
 
 
@@ -268,6 +287,50 @@ NEXT_ACTION = {
     'Failed': 'Operator · failure', 'CI failed': 'Operator · failure',
     'Review blocked': 'Operator · dependency', 'Draft': 'Author · review',
 }
+
+
+def action_fields(issue,classification,blockers=()):
+    """Orthogonal administrative projection; never an authorization source.
+
+    Only an exact-head eligible proposal requiring a registered administrator
+    enters My Actions. Technical remediation belongs to its operator/author.
+    """
+    status=status_for(issue,classification,[])  # Dependencies do not erase state.
+    native={v['name'].removeprefix('resource-state:').upper() for v in issue.get('labels',[])
+            if v['name'].startswith('resource-state:')}
+    if classification.get('resource_request') and issue['state']=='open' and len(native)==1:
+        state=next(iter(native))
+        if state in RESOURCE_STATES and state!='PENDING_APPROVAL':
+            status='Verifying' if state=='VERIFIED' else RESOURCE_STATES[state]
+    terminal=status in HISTORY-{'Historical review','Closed without verification'} or classification.get('parent',False)
+    decision={'approve':'Approved','reject':'Rejected','historical':'Unknown'}.get(classification.get('approval'),'Pending')
+    if classification.get('parent') or not (classification.get('resource_request') or classification.get('request')):
+        decision='Not applicable'
+    if issue.get('merged_at'):decision='Approved'
+    if status in ('Rejected','Cancelled') and classification.get('approval') not in ('approve','reject'):decision=status
+    owner='Automation';cause='None';action='Reconcile';intervention='No'
+    if terminal:
+        owner='None';action='None'
+    elif blockers:
+        owner='Automation';cause='Dependency';action='Wait for dependency'
+    elif status in ('Ready for merge','Awaiting review'):
+        owner='Owner';cause='Administrative decision';action='Review and merge';intervention='Yes'
+    elif status in ('Awaiting approval','Awaiting proposal'):
+        # Discovery creates proposals; the owner must not be asked to run it.
+        cause='Proposal pending';action='Prepare proposal'
+    elif status=='Awaiting credentials':
+        owner='Credential custodian';cause='Credentials';action='Provide credential'
+    elif status in ('Failed','CI failed','Review blocked','Blocked'):
+        owner='Operator';cause='Technical failure' if status in ('Failed','CI failed') else 'Evidence missing'
+        action='Investigate'
+    elif status=='Draft':owner='Author';cause='Draft';action='Complete proposal'
+    elif status=='Awaiting CI':cause='CI pending';action='Wait for CI'
+    elif status in ('Historical review','Closed without verification'):
+        owner='Operator';cause='Evidence missing';action='Inspect history'
+    # One intervention is represented by its native PR, not two action cards.
+    if classification.get('proposal_number'):intervention='No'
+    return {'Operational state':status,'Administrative decision':decision,'Action owner':owner,
+            'Blocker cause':cause,'Required action':action,'Owner intervention':intervention}
 
 
 def next_action(status):
@@ -294,8 +357,9 @@ def engineering_parents(classified,config,issues=None):
     roots={root,*(int(n) for n in groups)}
     result={}
     for n,c in classified.items():
-        if c['lane']!='engineering' or n in roots:continue
+        if c['lane']!='engineering' or n==root:continue
         explicit=next((int(parent) for parent,children in groups.items() if n in children),None)
+        if n in roots and explicit is None:continue
         milestone=(issues or {}).get(n,{}).get('milestone') or {}
         if explicit is not None:result[n]=explicit
         elif str(n) in config['engineering']['issues']:result[n]=root
@@ -305,6 +369,18 @@ def engineering_parents(classified,config,issues=None):
 
 def parent_state(children):
     return 'closed' if children and all(v['state']=='closed' for v in children) else 'open'
+
+
+def dependency_inventory(repo,issue):
+    """Use GitHub's zero-total summary; missing/uncertain summaries still read.
+
+    total_blocked_by includes completed blockers. Reading only blocked_by would
+    lose historical dependency edges. This is projection, never authorization.
+    """
+    summary=issue.get('issue_dependencies_summary')
+    if (isinstance(summary,dict) and type(summary.get('total_blocked_by')) is int
+        and type(summary.get('blocked_by')) is int and summary['blocked_by']==summary['total_blocked_by']==0):return []
+    return list(pages(f"repos/{repo}/issues/{issue['number']}/dependencies/blocked_by"))
 
 
 def classify_pr(pr,config):
@@ -328,7 +404,8 @@ def status_for(issue,classification,dependencies):
         if SUPERSEDED_LABEL in labels or classification.get('pr_status') == 'Superseded':return 'Superseded'
         if 'merged_at' in issue:return 'Done' if issue['merged_at'] else 'Cancelled'
         if resource:
-            if native in ({'REJECTED'},{'REVOKED'}):return 'Rejected'
+            if native=={'REJECTED'}:return 'Rejected'
+            if native=={'REVOKED'}:return 'Revoked'
             if issue.get('state_reason') in ('not_planned','duplicate'):return 'Cancelled'
             if native=={'VERIFIED'}:return 'Done'
             return 'Closed without verification'
@@ -339,12 +416,14 @@ def status_for(issue,classification,dependencies):
             return 'Closed without verification'
         if issue.get('state_reason') in ('not_planned','duplicate'):return 'Cancelled'
         return 'Done'
+    if (classification.get('historical_source') or classification.get('approval')=='historical') and native in (set(),{'PENDING_APPROVAL'}):
+        return 'Historical review'
     if dependencies:return 'Blocked'
     if issue.get('draft'):return 'Draft'
     if classification.get('pr_status'):return classification['pr_status']
     if classification.get('deployment_status'):return classification['deployment_status']
     if classification.get('proposal_status'):return classification['proposal_status']
-    if classification.get('approval')=='historical':return 'Historical review'
+    if classification.get('approval')=='historical' and not native:return 'Historical review'
     if classification.get('approval')=='reject' and not native:return 'Rejected'
     if resource and len(native)==1:
         state=next(iter(native))
@@ -356,7 +435,7 @@ def status_for(issue,classification,dependencies):
     return 'In Progress'
 
 
-def verify_projection(observed,items,classification,lane,issue_classification,expected_statuses=None):
+def verify_projection(observed,items,classification,lane,issue_classification,expected_statuses=None,expected_fields=None):
     by_content={v.get('content',{}).get('id'):v for v in observed if v.get('content')}
     states={}
     for n,c in classification.items():
@@ -373,63 +452,94 @@ def verify_projection(observed,items,classification,lane,issue_classification,ex
             if expected_statuses is not None:expected['Next action']=next_action(expected_statuses[n])
             if any(fields.get(k)!=v for k,v in expected.items()):raise RuntimeError('Project scope mismatch #'+str(n))
         elif fields.get('Area')!=c['area']:raise RuntimeError('Project area mismatch #'+str(n))
+        if expected_fields and any(fields.get(k)!=v for k,v in expected_fields.get(n,{}).items()):
+            raise RuntimeError('Project action dimensions mismatch #'+str(n))
         states[str(n)]=fields['Status']
     return states
 
 
-def await_projection(project_id,items,classification,lane,issue_classification,expected_statuses):
+def await_projection(project_id,items,classification,lane,issue_classification,expected_statuses,expected_fields=None):
     """Retry readback only: GitHub's Project index can lag successful mutations."""
     for attempt in range(5):
         observed=project_items(project_id)
         try:
-            return verify_projection(observed,items,classification,lane,issue_classification,expected_statuses)
+            return verify_projection(observed,items,classification,lane,issue_classification,expected_statuses,expected_fields)
         except RuntimeError:
             if attempt==4:raise
             time.sleep(2**attempt)
 
 
-def reconcile(*,with_projects=True):
-    config=json.loads(CONFIG.read_text());repo=config['repository'];changes=[]
-    manifests={v['project_id']:v for env in ('dev','prd') for v in load_manifests(target_environment=env)}
+def reconcile(*,with_projects=True,dry_run=False,consumer=None,environment=None):
+    config=json.loads(CONFIG.read_text());repo=config['repository'];changes=[];errors=[];scope_reports=[]
+    registrations=[v for env in ('dev','prd') for v in load_manifests(target_environment=env)]
+    manifests={v['project_id']:v for v in registrations}
+    sources={(v['project_id'],v['environment']):v for v in registrations}
     issues={v['number']:v for v in pages(f'repos/{repo}/issues?state=all') if 'pull_request' not in v}
     pulls={v['number']:v for v in pages(f'repos/{repo}/pulls?state=all')}
     pull_classified={n:classify_pr(pr,config) for n,pr in pulls.items()}
     labels={v['name'] for v in pages(f'repos/{repo}/labels')}
     wanted={'engineering':'0969da','operations':'1a7f37'}
     wanted.update({'category:'+v:'8250df' for v in config['operations']['categories'].values()})
-    classified={number:classify(issue,config,manifests) for number,issue in issues.items()}
+    classified={}
+    for number,issue in issues.items():
+        try:classified[number]=classify(issue,config,manifests)
+        except (ValueError,TypeError,KeyError,IndexError):
+            errors.append({'issue':number,'status':'INVALID_METADATA'})
     classified={number:value for number,value in classified.items() if value}
-    classified=request_lifecycle(issues,classified)
+    classified=request_lifecycle(issues,classified,sources=sources)
+    def selected(c):
+        return (c['lane']=='operations' and (not consumer or c['project_id']==consumer)
+                and (not environment or c.get('environment')==environment))
+    comment_cache={};dependency_cache={}
+    def read_comments(number):
+        if number not in comment_cache:
+            comment_cache[number]=list(pages(f'repos/{repo}/issues/{number}/comments')) if issues[number].get('comments',0) else []
+        return comment_cache[number]
     if with_projects:
         for number, classification in pull_classified.items():
-            if classification['lane']=='operations' and pulls[number]['state']=='open':
-                classification['pr_status']=pull_status(repo,pulls[number])
-        classified=deployment_lifecycle(issues,pulls,classified,pull_classified,repo=repo)
+            if selected(classification) and pulls[number]['state']=='open':
+                try:classification['pr_status']=pull_status(repo,pulls[number])
+                except (OSError,ValueError,RuntimeError,KeyError):
+                    classification['pr_status']='Awaiting CI'
+                    errors.append({'pull_request':number,'status':'CI_NOT_VERIFIED'})
+        deployment_lifecycle(issues,pulls,{n:c for n,c in classified.items() if selected(c)},pull_classified,repo=repo,read_comments=read_comments)
         classified=resource_pr_lifecycle(issues,pulls,classified,pull_classified)
     consumers=sorted({c['project_id'] for c in [*classified.values(),*pull_classified.values()] if c['lane']=='operations'})
     if any(not re.fullmatch(r'[a-z][a-z0-9_-]{2,47}',v) for v in consumers):
         raise ValueError('Invalid consumer identity in issue metadata')
+    scopes=sorted({(c['project_id'],c.get('environment','Unspecified')) for c in classified.values()
+                   if selected(c) and not c.get('parent')})
+    if dry_run:
+        from operations_hierarchy import layout
+        plans=[]
+        for project_id,env in scopes:
+            numbers=[n for n,c in classified.items() if selected(c) and not c.get('parent')
+                     and c['project_id']==project_id and c.get('environment','Unspecified')==env]
+            nodes,leaves=layout(project_id,env,numbers)
+            plans.append({'consumer':project_id,'environment':env,'requests':sorted(leaves),'hierarchy_nodes':len(nodes)})
+        return {'status':'NOT_VERIFIED' if errors else 'PLANNED','dry_run':True,'mutations':0,
+                'scopes':plans,'issues':sorted(classified),'pull_requests':sorted(pulls),'errors':errors,'api':api_metrics()}
     wanted.update({project_label(v):'0e8a16' for v in consumers})
     for name,color in wanted.items():
         if name not in labels:
             gh('POST',f'repos/{repo}/labels',{'name':name,'color':color,'description':'Classificação automática do Airflow-Management'})
             changes.append('create label '+name)
-    parents={}
-    for project_id in consumers:
-        candidates=[n for n,c in classified.items() if c['lane']=='operations' and c['project_id']==project_id]
-        if not candidates:continue  # No empty aggregator for projects without operational requests.
-        found=[n for n in candidates if classified[n].get('parent')]
-        if len(found)>1:raise ValueError('Duplicate managed consumer parent; refuse destructive consolidation')
-        if found:parents[project_id]=found[0];continue
-        marker=PARENT_MARKER+json.dumps({'project_id':project_id},sort_keys=True)+' -->'
-        repository=manifests.get(project_id,{}).get('repository','registo administrativo pendente')
-        body=marker+'\n\nPedidos operacionais do projeto `'+project_id+'`, repositório `'+repository+'`.\n\nHierarquia, classificação e acompanhamento mantidos automaticamente. Este issue não aprova recursos nem código. Fecha quando os sub-issues terminarem e reabre perante novos pedidos.'
-        payload={'title':project_id+' — Operations','body':body,'labels':['operations',project_label(project_id)]}
-        issue=gh('POST',f'repos/{repo}/issues',payload)
-        issues[issue['number']]=issue;classified[issue['number']]=classify(issue,config,manifests)
-        parents[project_id]=issue['number'];changes.append('create consumer parent #'+str(issue['number']))
+    from operations_hierarchy import reconcile_scope
+    parents={};failed_scopes=set()
+    for project_id,env in scopes:
+        try:
+            result=reconcile_scope(project_id,env,issues,classified,config,changes,api=gh)
+            scope_reports.append(result);parents[project_id]=result['root']
+        except (OSError,ValueError,RuntimeError,KeyError):
+            failed_scopes.add((project_id,env))
+            errors.append({'consumer':project_id,'environment':env,'status':'HIERARCHY_NOT_VERIFIED'})
+        print(json.dumps({'stage':'hierarchy','consumer':project_id,'environment':env,
+                          'status':'NOT_VERIFIED' if (project_id,env) in failed_scopes else 'PASS','api':api_metrics()}))
+    # Scoped retries never mutate unrelated Engineering or consumers.
+    if consumer or environment:
+        classified={n:c for n,c in classified.items() if selected(c)}
+        pull_classified={n:c for n,c in pull_classified.items() if selected(c)}
     desired_parents=engineering_parents(classified,config,issues)
-    desired_parents.update({n:parents[c['project_id']] for n,c in classified.items() if c['lane']=='operations' and not c.get('parent')})
     managed_engineering_parents={config['engineering']['parent_issue'],*(int(n) for n in config['engineering'].get('groups',{}))}
     for parent in managed_engineering_parents:
         for child in pages(f'repos/{repo}/issues/{parent}/sub_issues'):
@@ -444,10 +554,14 @@ def reconcile(*,with_projects=True):
                 gh('POST',f'repos/{repo}/issues/{parent}/sub_issues',{'sub_issue_id':issues[number]['id'],'replace_parent':True})
                 changes.append('parent #'+str(number)+' -> #'+str(parent))
     for number,required in config['engineering']['dependencies'].items():
-        number=int(number);existing={v['number'] for v in pages(f'repos/{repo}/issues/{number}/dependencies/blocked_by')}
+        number=int(number)
+        if number not in classified:continue
+        existing={v['number'] for v in pages(f'repos/{repo}/issues/{number}/dependencies/blocked_by')}
         for blocker in required:
             if blocker not in existing:
                 gh('POST',f'repos/{repo}/issues/{number}/dependencies/blocked_by',{'issue_id':issues[blocker]['id']})
+                # The inventory preceded this write; its zero summary is stale.
+                issues[number].pop('issue_dependencies_summary',None)
                 changes.append('dependency #'+str(number)+' blocked by #'+str(blocker))
     for number,classification in classified.items():
         desired={classification['lane']}
@@ -462,12 +576,9 @@ def reconcile(*,with_projects=True):
         for obsolete in sorted(managed-desired):
             gh('DELETE',f'repos/{repo}/issues/{number}/labels/'+obsolete)
             changes.append('remove obsolete classification #'+str(number)+' '+obsolete)
-        if classification['lane']=='operations' and issues[number].get('milestone'):
-            issues[number]=gh('PATCH',f'repos/{repo}/issues/{number}',{'milestone':None})
-            changes.append('remove engineering milestone from operations #'+str(number))
     # Lifecycle is native issue state; resource closure remains the provisioner's
     # responsibility. Only managed parent issues are closed/reopened here.
-    for parent in sorted(set(desired_parents.values())|set(parents.values())):
+    for parent in sorted(set(desired_parents.values())):
         children=[n for n,p in desired_parents.items() if p==parent]
         if not children:continue
         # Include existing native sub-issues, so a new organizational rule cannot
@@ -483,55 +594,139 @@ def reconcile(*,with_projects=True):
     if with_projects:
         repository=gh('GET',f'repos/{repo}');owner=gh('GET','users/'+config['owner'])
         for lane in ['engineering','operations']:
-            project=ensure_project(config['owner'],config[lane]['project_title'],lane,repository['node_id'],changes)
-            project=ensure_select(project,'Status',config['statuses'],changes)
-            if lane=='operations':
-                project=ensure_select(project,'Consumer',consumers,changes)
-                project=ensure_select(project,'Category',['consumer',*config['operations']['categories'].values()],changes)
-                project=ensure_select(project,'Environment',config['operations']['environments'],changes)
-                actions=sorted(set(NEXT_ACTION.values())|{'History','Automation','Operator · triage'})
-                project=ensure_select(project,'Next action',actions,changes)
-                visible=['Title','Consumer','Environment','Category','Status','Next action']
-                project=ensure_view(owner['login'],project,'Por consumidor','BOARD_LAYOUT','',visible,['Consumer'],['Status'],changes)
-                project=ensure_view(owner['login'],project,'Aprovações','TABLE_LAYOUT','is:open Status:"Awaiting approval","Ready for merge"',visible,['Consumer'],[],changes)
-                project=ensure_view(owner['login'],project,'Por categoria','TABLE_LAYOUT','is:open',visible,['Category'],[],changes)
-                project=ensure_view(owner['login'],project,'Provisioning','TABLE_LAYOUT','is:open Status:"Awaiting provisioning",Provisioning,"Awaiting rollout",Verifying,"Awaiting proposal","Awaiting CI"',visible,['Consumer'],[],changes)
-                project=ensure_view(owner['login'],project,'Action Required','TABLE_LAYOUT','is:open Status:"Awaiting credentials",Blocked,Failed,"CI failed","Review blocked"',visible,['Consumer'],[],changes)
-                project=ensure_view(owner['login'],project,'Deployments','TABLE_LAYOUT','Category:deployments',visible,['Environment'],[],changes)
-                project=ensure_view(owner['login'],project,'Por ambiente','TABLE_LAYOUT','is:open',visible,['Environment'],[],changes)
-                project=ensure_view(owner['login'],project,'PR Review','TABLE_LAYOUT','is:pr is:open',visible,['Environment'],[],changes)
-                project=ensure_view(owner['login'],project,'History','TABLE_LAYOUT','"Next action":History',visible,['Consumer'],[],changes)
-            else:
-                project=ensure_select(project,'Area',sorted({'General',*config[lane]['issues'].values()}),changes)
-                visible=['Title','Area','Status','Milestone']
-                project=ensure_view(owner['login'],project,'Engineering','BOARD_LAYOUT','',visible,['Area'],['Status'],changes)
-                project=ensure_view(owner['login'],project,'Bloqueios','TABLE_LAYOUT','Status:Blocked',visible,[],[],changes)
-            items=project_items(project['id'])
-            all_classified={**classified,**pull_classified}
-            all_items={**issues,**pulls}
-            reconcile_item_membership(project,items,{all_items[n]['node_id']:c['lane']==lane for n,c in all_classified.items()},changes)
-            expected_statuses={}
-            for number,classification in all_classified.items():
-                if classification['lane']!=lane:continue
-                blockers=[v['number'] for v in pages(f'repos/{repo}/issues/{number}/dependencies/blocked_by') if v['state']!='closed'] if number in issues else []
-                item=issues.get(number,pulls.get(number))
-                values={'Status':status_for(item,classification,blockers)}
-                expected_statuses[number]=values['Status']
-                if lane=='operations':values.update(Consumer=classification['project_id'],Category=classification['category'],
-                                                    Environment=operations_environment(classification,classified),
-                                                    **{'Next action':next_action(values['Status'])})
-                else:values['Area']=classification['area']
-                set_issue_fields(project,item,values,items,changes)
-            # Native readback: verify each managed item after writes. A successful
-            # mutation is not by itself proof that the projection converged.
-            readback=await_projection(project['id'],all_items,all_classified,lane,classified,expected_statuses)
-            project_report.append({'lane':lane,'id':project['id'],'number':project['number'],'url':project['url'],
-                                   'managed_readback':readback})
-    return {'status':'PASS','projects':project_report,'consumer_parents':parents,'issues':sorted(classified),'pull_requests':sorted(pulls),'changes':changes,'mutations':len(changes)}
+            try:
+                project=ensure_project(config['owner'],config[lane]['project_title'],lane,repository['node_id'],changes)
+                project=ensure_select(project,'Status',config['statuses'],changes)
+                if lane=='operations':
+                    project=ensure_select(project,'Consumer',consumers,changes)
+                    project=ensure_select(project,'Category',['consumer',*config['operations']['categories'].values()],changes)
+                    project=ensure_select(project,'Environment',config['operations']['environments'],changes)
+                    actions=sorted(set(NEXT_ACTION.values())|{'History','Automation','Operator · triage'})
+                    project=ensure_select(project,'Next action',actions,changes)
+                    dimensions={
+                        'Operational state':config['statuses'],
+                        'Administrative decision':['Pending','Approved','Rejected','Cancelled','Unknown','Not applicable'],
+                        'Action owner':['Owner','Automation','Operator','Author','Credential custodian','None'],
+                        'Blocker cause':['None','Dependency','Administrative decision','Proposal pending','Credentials','Technical failure','Evidence missing','Draft','CI pending'],
+                        'Required action':['None','Reconcile','Wait for dependency','Review and merge','Prepare proposal','Provide credential','Investigate','Complete proposal','Wait for CI','Inspect history'],
+                        'Owner intervention':['Yes','No'],
+                    }
+                    for name,options in dimensions.items():project=ensure_select(project,name,options,changes)
+                    visible=['Title','Consumer','Environment','Category','Operational state','Administrative decision','Action owner','Blocker cause','Required action']
+                    project=ensure_view(owner['login'],project,'My Actions','TABLE_LAYOUT','is:open "Owner intervention":Yes',visible,['Environment'],[],changes)
+                    project=ensure_view(owner['login'],project,'Por consumidor','BOARD_LAYOUT','',visible,['Consumer'],['Status'],changes)
+                    project=ensure_view(owner['login'],project,'Aprovações','TABLE_LAYOUT','is:open Status:"Awaiting approval","Ready for merge"',visible,['Consumer'],[],changes)
+                    project=ensure_view(owner['login'],project,'Por categoria','TABLE_LAYOUT','is:open',visible,['Category'],[],changes)
+                    project=ensure_view(owner['login'],project,'Provisioning','TABLE_LAYOUT','is:open Status:"Awaiting provisioning",Provisioning,"Awaiting rollout",Verifying,"Awaiting proposal","Awaiting CI"',visible,['Consumer'],[],changes)
+                    project=ensure_view(owner['login'],project,'Action Required','TABLE_LAYOUT','is:open Status:"Awaiting credentials",Blocked,Failed,"CI failed","Review blocked"',visible,['Consumer'],[],changes)
+                    project=ensure_view(owner['login'],project,'Deployments','TABLE_LAYOUT','Category:deployments',visible,['Environment'],[],changes)
+                    project=ensure_view(owner['login'],project,'Por ambiente','TABLE_LAYOUT','is:open',visible,['Environment'],[],changes)
+                    project=ensure_view(owner['login'],project,'PR Review','TABLE_LAYOUT','is:pr is:open',visible,['Environment'],[],changes)
+                    project=ensure_view(owner['login'],project,'History','TABLE_LAYOUT','"Next action":History',visible,['Consumer'],[],changes)
+                else:
+                    project=ensure_select(project,'Area',sorted({'General',*config[lane]['issues'].values()}),changes)
+                    visible=['Title','Area','Status','Milestone']
+                    project=ensure_view(owner['login'],project,'Engineering','BOARD_LAYOUT','',visible,['Area'],['Status'],changes)
+                    project=ensure_view(owner['login'],project,'Bloqueios','TABLE_LAYOUT','Status:Blocked',visible,[],[],changes)
+                items=project_items(project['id'])
+                all_classified={n:c for n,c in {**classified,**pull_classified}.items()
+                                if c['lane']!='operations' or (c['project_id'],c.get('environment','Unspecified')) not in failed_scopes}
+                all_items={**issues,**pulls}
+                reconcile_item_membership(project,items,{all_items[n]['node_id']:c['lane']==lane for n,c in all_classified.items()},changes)
+                expected_statuses={};expected_fields={};unverified=set()
+                for number,classification in all_classified.items():
+                    if classification['lane']!=lane:continue
+                    if lane=='operations' and (classification['project_id'],classification.get('environment','Unspecified')) in failed_scopes:continue
+                    try:
+                        if number in issues and number not in dependency_cache:
+                            dependency_cache[number]=dependency_inventory(repo,issues[number])
+                        blockers=[v['number'] for v in dependency_cache.get(number,[]) if v['state']!='closed']
+                        item=issues.get(number,pulls.get(number))
+                        values={'Status':status_for(item,classification,blockers)}
+                        expected_statuses[number]=values['Status']
+                        if lane=='operations':values.update(Consumer=classification['project_id'],Category=classification['category'],
+                                                            Environment=operations_environment(classification,classified),
+                                                            **{'Next action':next_action(values['Status'])},
+                                                            **action_fields(item,classification,blockers))
+                        else:values['Area']=classification['area']
+                        expected_fields[number]=values
+                        set_issue_fields(project,item,values,items,changes)
+                    except (OSError,ValueError,RuntimeError,KeyError):
+                        unverified.add(number);expected_statuses.pop(number,None);expected_fields.pop(number,None)
+                        errors.append({'issue':number,'consumer':classification.get('project_id'),'environment':classification.get('environment'),'status':'PROJECT_ITEM_NOT_VERIFIED'})
+                # Native readback: verify each managed item after writes. A successful
+                # mutation is not by itself proof that the projection converged.
+                readback=await_projection(project['id'],all_items,{n:c for n,c in all_classified.items() if n not in unverified},lane,classified,expected_statuses,expected_fields)
+                project_report.append({'lane':lane,'id':project['id'],'number':project['number'],'url':project['url'],
+                                       'managed_readback':readback})
+            except (OSError,ValueError,RuntimeError,KeyError):
+                errors.append({'lane':lane,'status':'PROJECT_NOT_VERIFIED'})
+    lineage=None
+    if with_projects:
+        from operation_lineage import graph, publish
+        revision=gh('GET',f'repos/{repo}/git/ref/heads/main')['object']['sha']
+        operational={n:c for n,c in classified.items() if c['lane']=='operations' and not c.get('parent')}
+        for n in operational:read_comments(n)
+        records={}
+        from validation.approval import validate_record
+        for path in (ROOT/'policies/approvals').rglob('*.json'):
+            if path.is_symlink():continue
+            relative=path.relative_to(ROOT).as_posix()
+            value=json.loads(path.read_text())
+            if not validate_record(value,relative):records[relative]=value
+        lineage=graph(repo,issues,pulls,operational,comment_cache,dependency_cache,revision=revision,registry_records=records,
+                      historical_publishers=authority()['administrators'])
+        import os
+        if os.getenv('GITHUB_ACTIONS')=='true':changes.extend(publish(repo,lineage,issues,comment_cache,api=gh,errors=errors))
+    return {'status':'NOT_VERIFIED' if errors else 'PASS','projects':project_report,'consumer_parents':parents,'lineage':lineage,
+            'scopes':scope_reports,'errors':errors,'issues':sorted(classified),'pull_requests':sorted(pulls),'changes':changes,'mutations':len(changes),'api':api_metrics()}
+
+
+def event_scope(config,known,*,event=None,name=None):
+    """Narrow relevant native events; periodic/explicit reconciliation stays full."""
+    import os
+    name=name or os.getenv('GITHUB_EVENT_NAME')
+    if name not in ('issues','pull_request_target'):return {}
+    if event is None:
+        path=os.getenv('GITHUB_EVENT_PATH')
+        if not path:return {}
+        event=json.loads(Path(path).read_text())
+    value=event.get('issue') or event.get('pull_request')
+    if not value:return {}
+    c=classify_pr(value,config) if 'pull_request' in event else classify(value,config,known)
+    if c['lane']!='operations':return {}
+    return {'consumer':c['project_id'],'environment':c.get('environment')}
+
+
+def write_summary(result,path):
+    lines=['## Reconciliação GitOps de Operations','',f"Resultado: **{result['status']}** · mutações: {result['mutations']}",'',
+           '| Consumidor | Ambiente | Estado | Pedidos |','|---|---|---|---:|']
+    for scope in result.get('scopes',[]):
+        count=len(scope.get('requests',[]))
+        lines.append(f"| {scope['consumer']} | {scope['environment']} | {scope.get('status','PLANNED')} | {count} |")
+    index=result.get('lineage') or {}
+    for project in result.get('projects',[]):
+        readback=project['managed_readback']
+        lines+=['',f"Project [{project['lane']}]({project['url']}): {len(readback)} cartões com readback verificado."]
+    lines+=['',f"Lineage: {len(index.get('nodes',{}))} nós, {len(index.get('edges',[]))} ligações bidirecionais.",
+            'Chamadas API observadas: `'+json.dumps(result.get('api',{}),sort_keys=True)+'`.',
+            'A apresentação não concede autorização. Os pedidos só terminam com evidência efetiva.']
+    for error in result.get('errors',[]):lines.append('\n- `'+json.dumps(error,sort_keys=True)+'`')
+    with Path(path).open('a') as stream:stream.write('\n'.join(lines)+'\n')
 
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('--without-projects',action='store_true');parser.add_argument('--report')
-    args=parser.parse_args();result=reconcile(with_projects=not args.without_projects);text=json.dumps(result,indent=2,ensure_ascii=False)+'\n'
+    parser.add_argument('--summary')
+    parser.add_argument('--dry-run',action='store_true');parser.add_argument('--consumer');parser.add_argument('--environment')
+    args=parser.parse_args()
+    config=json.loads(CONFIG.read_text())
+    known={m['project_id'] for env in ('dev','prd') for m in load_manifests(target_environment=env)}
+    scope=event_scope(config,known) if not args.consumer and not args.environment else {}
+    result=reconcile(with_projects=not args.without_projects,dry_run=args.dry_run,
+                     consumer=args.consumer or scope.get('consumer'),environment=args.environment or scope.get('environment'))
+    text=json.dumps(result,indent=2,ensure_ascii=False)+'\n'
     if args.report:Path(args.report).write_text(text)
-    print(text)
+    if args.summary:write_summary(result,args.summary)
+    print(json.dumps({k:result[k] for k in ('status','mutations','errors')}) if args.report else text)
+    raise SystemExit(1 if result['status']=='NOT_VERIFIED' else 0)

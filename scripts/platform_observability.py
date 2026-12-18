@@ -1,5 +1,6 @@
 """Native health/SMTP + GitHub Issues incident deduplication, invoked by Actions."""
 import argparse
+import fcntl
 import hashlib
 import html
 import json
@@ -12,6 +13,7 @@ from pathlib import Path
 
 import yaml
 from platform_environment import compose_project, environment, runtime_uid, state_root
+from provision_connections import atomic_json
 from resource_requests import (
     LEGACY_MARKER,
     MARKER,
@@ -28,7 +30,40 @@ LABEL='platform:incident'
 PENDING='alert:pending'
 
 
+class NotificationNotReady(RuntimeError):
+    """Known pre-delivery failure; safe to retry after prerequisites recover."""
+
+
+def deliver_incident(issue,title,body):
+    """Checkpoint SMTP acceptance before projecting delivery to GitHub.
+
+    SMTP has no idempotency key. A crash/ambiguous failure after starting a send
+    cannot safely be retried automatically. No data task is ever repeated here.
+    """
+    folder=state_root(root=ROOT)/'generated/alerts';folder.mkdir(mode=0o700,parents=True,exist_ok=True)
+    path=folder/(str(issue['number'])+'.json')
+    with (folder/'delivery.lock').open('a') as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        receipt=json.loads(path.read_text()) if path.exists() else {}
+        if receipt.get('status')=='CONFIRMED':return False
+        if receipt.get('status') in ('SENDING','UNCONFIRMED'):
+            raise RuntimeError('SMTP_DELIVERY_UNCONFIRMED; inspect native delivery before retrying')
+        value={'issue':issue['number'],'environment':environment()['id'],
+               'attempted_at':datetime.now(UTC).isoformat(),'status':'SENDING'}
+        atomic_json(path,value)
+        try:native_send(title,body)
+        except NotificationNotReady:
+            atomic_json(path,value|{'status':'WAITING_PREREQUISITE'});raise
+        except (OSError,ValueError,RuntimeError,subprocess.SubprocessError):
+            atomic_json(path,value|{'status':'UNCONFIRMED'});raise
+        atomic_json(path,value|{'status':'CONFIRMED'})
+        return True
+
+
 def native_send(title,body):
+    credential=state_root(root=ROOT)/'secrets/platform-smtp.json'
+    if credential.is_symlink() or not credential.is_file():
+        raise NotificationNotReady('SMTP_CREDENTIAL_NOT_PROVISIONED')
     path=state_root(root=ROOT)/'deployments/current.json'
     if path.exists():image=json.loads(path.read_text())['image']
     else:
@@ -51,7 +86,13 @@ SmtpNotifier(smtp_conn_id='platform_smtp',to=request['to'],subject=request['subj
         '--entrypoint','python','-i',image,'-c',code],
         input=json.dumps({'to':channel['to'],'subject':title,'body':body}),text=True,
         capture_output=True,check=False,timeout=90)
-    if result.returncode:raise RuntimeError('Native SMTP notification failed; incident remains pending')
+    if result.returncode:
+        # Fixed diagnostics only. Never publish provider stderr/credentials.
+        if 'ModuleNotFoundError' in result.stderr:
+            raise NotificationNotReady('SMTP_RUNTIME_COMPONENT_NOT_PROVISIONED')
+        if 'SMTP credential pending' in result.stderr:
+            raise NotificationNotReady('SMTP_CREDENTIAL_NOT_PROVISIONED')
+        raise RuntimeError('SMTP_DELIVERY_UNCONFIRMED; incident remains pending')
 
 
 def container_faults(containers):
@@ -118,7 +159,7 @@ def reconcile_incident(key, errors, *, smtp=True):
     base = "repos/" + config["repository"]
     marker = "<!-- airflow-platform-alert:" + key + " -->"
     authors = {"github-actions[bot]", *config.get("administrators", [])}
-    issues = pages(base + "/issues?state=open")
+    issues = pages(base + "/issues?state=open&labels=platform%3Aincident")
     issue = next(
         (
             v
@@ -166,8 +207,10 @@ def reconcile_incident(key, errors, *, smtp=True):
         )
         changed = True
     pending = smtp and any(v["name"] == PENDING for v in issue["labels"])
+    sent=False
     if pending:
-        native_send(
+        sent=deliver_incident(
+            issue,
             "[Airflow-Management] Incidência: " + key,
             "<p>"
             + html.escape("; ".join(errors))
@@ -175,8 +218,8 @@ def reconcile_incident(key, errors, *, smtp=True):
             + issue["html_url"]
             + '">Incidência operacional</a></p>',
         )
-        labels = [v["name"] for v in issue["labels"] if v["name"] != PENDING]
-        gh("PATCH", base + f"/issues/{issue['number']}", {"labels": labels})
+        # Remove only the delivery label; preserve concurrent labels/decisions.
+        gh("DELETE", base + f"/issues/{issue['number']}/labels/"+PENDING)
         gh(
             "POST",
             base + f"/issues/{issue['number']}/comments",
@@ -188,7 +231,8 @@ def reconcile_incident(key, errors, *, smtp=True):
     return {
         "status": "UNHEALTHY",
         "issue": issue["number"],
-        "email_sent": pending,
+        "email_sent": sent,
+        "delivery_confirmed": pending,
         "changed": changed,
     }
 
@@ -419,7 +463,7 @@ def maintenance(summary, output=None):
         "| Controlo | Estado | Seguimento |",
         "|---|---|---|",
     ]
-    failed = []
+    failed = [];observed={}
     for code, check, action in checks:
         title = MAINTENANCE_CHECKS[code]
         try:
@@ -427,6 +471,7 @@ def maintenance(summary, output=None):
         except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
             status = "NOT_VERIFIED"
         report.append(f"| {title} | {status} | {action} |")
+        observed[code]=status
         if status != "PASS":
             failed.append(code)
     try:
@@ -443,6 +488,7 @@ def maintenance(summary, output=None):
     )
     with summary.open("a") as stream:
         stream.write("\n".join(report) + "\n")
+    print(json.dumps({'environment':environment()['id'],'maintenance_checks':observed},sort_keys=True))
     if output:
         with Path(output).open("a") as stream:
             stream.write("result=" + (",".join(failed) or "PASS") + "\n")

@@ -6,6 +6,7 @@ import re
 import subprocess
 from pathlib import Path
 
+from approval_registry import StaleAdministrativeSnapshot
 from deployments import get_project, load_manifests
 from platform_environment import VARIABLE
 from resource_requests import (
@@ -124,6 +125,13 @@ if __name__=='__main__':
         entries=deployment_plan()
         if len(entries)!=1:raise ValueError('One registered environment required')
         os.environ[VARIABLE]=entries[0]['environment']
-        result=deployment_process(entries[0])
-    else:result=process(args.project_id,args.issue,args.decision)
+        try:result=deployment_process(entries[0])
+        except StaleAdministrativeSnapshot:
+            from administrative_recovery import recover_revision
+            result=recover_revision({'status':'DEFERRED_REVISION'},'request-deployment.yml')
+    else:
+        try:result=process(args.project_id,args.issue,args.decision)
+        except StaleAdministrativeSnapshot:
+            from administrative_recovery import recover_revision
+            result=recover_revision({'status':'DEFERRED_REVISION'},'resource-requests.yml')
     print(json.dumps(result,indent=2))
