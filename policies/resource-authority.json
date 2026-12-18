@@ -602,6 +602,102 @@
           "port": 5432,
           "schema": "casa_tapo",
           "login": "casa_migration_recorder_read"
+        },
+        "pdkp_home_activate": {
+          "conn_id": "pdkp_home_activate",
+          "host": "postgres",
+          "login": "knowledge_base_activate",
+          "port": 5432,
+          "project_id": "pdkp",
+          "schema": "knowledge_base"
+        },
+        "pdkp_home_dbt": {
+          "conn_id": "pdkp_home_dbt",
+          "host": "postgres",
+          "login": "knowledge_base_dbt",
+          "port": 5432,
+          "project_id": "pdkp",
+          "schema": "knowledge_base"
+        },
+        "pdkp_home_index_control": {
+          "conn_id": "pdkp_home_index_control",
+          "host": "postgres",
+          "login": "knowledge_control_home_index",
+          "port": 5432,
+          "project_id": "pdkp",
+          "schema": "knowledge_control"
+        },
+        "pdkp_home_index_writer": {
+          "conn_id": "pdkp_home_index_writer",
+          "host": "postgres",
+          "login": "knowledge_base_index_writer",
+          "port": 5432,
+          "project_id": "pdkp",
+          "schema": "knowledge_base"
+        },
+        "pdkp_home_inventory": {
+          "conn_id": "pdkp_home_inventory",
+          "host": "postgres",
+          "login": "knowledge_base_inventory",
+          "port": 5432,
+          "project_id": "pdkp",
+          "schema": "knowledge_base"
+        },
+        "pdkp_personal_activate": {
+          "conn_id": "pdkp_personal_activate",
+          "host": "postgres",
+          "login": "knowledge_personal_activate",
+          "port": 5432,
+          "project_id": "pdkp",
+          "schema": "knowledge_personal"
+        },
+        "pdkp_personal_dbt": {
+          "conn_id": "pdkp_personal_dbt",
+          "host": "postgres",
+          "login": "knowledge_personal_dbt",
+          "port": 5432,
+          "project_id": "pdkp",
+          "schema": "knowledge_personal"
+        },
+        "pdkp_personal_index_control": {
+          "conn_id": "pdkp_personal_index_control",
+          "host": "postgres",
+          "login": "knowledge_control_personal_index",
+          "port": 5432,
+          "project_id": "pdkp",
+          "schema": "knowledge_control"
+        },
+        "pdkp_personal_index_writer": {
+          "conn_id": "pdkp_personal_index_writer",
+          "host": "postgres",
+          "login": "knowledge_personal_index_writer",
+          "port": 5432,
+          "project_id": "pdkp",
+          "schema": "knowledge_personal"
+        },
+        "pdkp_personal_inventory": {
+          "conn_id": "pdkp_personal_inventory",
+          "host": "postgres",
+          "login": "knowledge_personal_inventory",
+          "port": 5432,
+          "project_id": "pdkp",
+          "schema": "knowledge_personal"
+        },
+        "pdkp_postgres_archive": {
+          "conn_id": "pdkp_postgres_archive",
+          "host": "postgres",
+          "login": "knowledge_intake_archive",
+          "port": 5432,
+          "project_id": "pdkp",
+          "schema": "knowledge_intake"
+        },
+        "pdkp_postgres_raw": {
+          "conn_id": "pdkp_postgres_raw",
+          "host": "postgres",
+          "login": "knowledge_intake_raw",
+          "port": 5432,
+          "project_id": "pdkp",
+          "schema": "knowledge_intake"
         }
       },
       "project_profiles": {
@@ -685,6 +781,18 @@
               "worker_network": "airflow-management-production_pdkp-private-pdkp-paperless-api"
             }
           }
+        }
+      },
+      "postgres_authority": {
+        "pdkp": {
+          "project": "pdkp",
+          "instance": "postgres-airflow-prd",
+          "manager_commit": "736144278dda1c21b1cdd11db9ae88f72e5589d8",
+          "receipt_commit": "c5bb52bd403d591fcb94a832004ec2271b14562e",
+          "receipt_source": "github",
+          "receipt_repository": "PedroMglo/postgresql-prd-authority",
+          "issuer_key_sha256": "20287f480232df7b82a810af6536ec5b56a4e7d67a3ba446d93b6b921c04298c",
+          "system_identifier_sha256": "22bbfb3856a6a7e68766fddbd41e896693532d21728fce90927f3d6206eb40f2"
         }
       }
     }
