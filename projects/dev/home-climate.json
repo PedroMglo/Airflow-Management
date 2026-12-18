@@ -1,7 +1,7 @@
 {
   "branch": "air-dev",
   "bundle_path": "airflow",
-  "commit_sha": "fab50ff19d56fa298e9d54406b3010708357caee",
+  "commit_sha": "d8d578ac8c76c3f8090ee61852bf0647fe0b4e8e",
   "contract_version": 1,
   "enabled": true,
   "environment": "development",
