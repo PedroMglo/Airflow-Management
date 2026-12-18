@@ -32,6 +32,7 @@ from resource_requests import (
     LEGACY_MARKER,
     MARKER,
     RESOURCE_STATES,
+    api_metrics,
     authority,
     gh,
     marker_item,
@@ -97,10 +98,13 @@ def approval_display(item):
         value=json.loads(target.read_text())
         if validate_record(value,path):return None
     except (ValueError,KeyError,OSError):return None
+    origin=value.get('source') or {}
+    if any(origin.get(key)!=item.get(key) for key in ('repository','branch')):
+        return 'historical'  # A same-hash record from another origin is not this request's current decision.
     return value['decision']
 
 
-def request_lifecycle(issues,classified):
+def request_lifecycle(issues,classified,*,sources=None):
     # A later issue is only a presentation hint, not proof of supersession.
     # The effective provisioner alone records verified supersession.
     requests={n:normalized(marker_item(i)) for n,i in issues.items()
@@ -115,6 +119,9 @@ def request_lifecycle(issues,classified):
     for number,item in requests.items():
         value=classified.get(number)
         if not value:continue
+        source=(sources or {}).get((item['project_id'],item.get('environment','conformance')))
+        if source and item['kind']!='security_exception' and any(item.get(k)!=source.get(k) for k in ('repository','branch')):
+            value['historical_source']=True
         decision=approval_display(item)
         if decision:value['approval']=decision
         elif latest[identity(item)]>number:
@@ -289,6 +296,12 @@ def action_fields(issue,classification,blockers=()):
     enters My Actions. Technical remediation belongs to its operator/author.
     """
     status=status_for(issue,classification,[])  # Dependencies do not erase state.
+    native={v['name'].removeprefix('resource-state:').upper() for v in issue.get('labels',[])
+            if v['name'].startswith('resource-state:')}
+    if classification.get('resource_request') and issue['state']=='open' and len(native)==1:
+        state=next(iter(native))
+        if state in RESOURCE_STATES and state!='PENDING_APPROVAL':
+            status='Verifying' if state=='VERIFIED' else RESOURCE_STATES[state]
     terminal=status in HISTORY-{'Historical review','Closed without verification'} or classification.get('parent',False)
     decision={'approve':'Approved','reject':'Rejected','historical':'Unknown'}.get(classification.get('approval'),'Pending')
     if classification.get('parent') or not (classification.get('resource_request') or classification.get('request')):
@@ -358,6 +371,18 @@ def parent_state(children):
     return 'closed' if children and all(v['state']=='closed' for v in children) else 'open'
 
 
+def dependency_inventory(repo,issue):
+    """Use GitHub's zero-total summary; missing/uncertain summaries still read.
+
+    total_blocked_by includes completed blockers. Reading only blocked_by would
+    lose historical dependency edges. This is projection, never authorization.
+    """
+    summary=issue.get('issue_dependencies_summary')
+    if (isinstance(summary,dict) and type(summary.get('total_blocked_by')) is int
+        and type(summary.get('blocked_by')) is int and summary['blocked_by']==summary['total_blocked_by']==0):return []
+    return list(pages(f"repos/{repo}/issues/{issue['number']}/dependencies/blocked_by"))
+
+
 def classify_pr(pr,config):
     if deployment:=deployment_classification(pr):return deployment
     raw=pr.get('body') or ''
@@ -391,12 +416,14 @@ def status_for(issue,classification,dependencies):
             return 'Closed without verification'
         if issue.get('state_reason') in ('not_planned','duplicate'):return 'Cancelled'
         return 'Done'
+    if (classification.get('historical_source') or classification.get('approval')=='historical') and native in (set(),{'PENDING_APPROVAL'}):
+        return 'Historical review'
     if dependencies:return 'Blocked'
     if issue.get('draft'):return 'Draft'
     if classification.get('pr_status'):return classification['pr_status']
     if classification.get('deployment_status'):return classification['deployment_status']
     if classification.get('proposal_status'):return classification['proposal_status']
-    if classification.get('approval')=='historical':return 'Historical review'
+    if classification.get('approval')=='historical' and not native:return 'Historical review'
     if classification.get('approval')=='reject' and not native:return 'Rejected'
     if resource and len(native)==1:
         state=next(iter(native))
@@ -444,7 +471,9 @@ def await_projection(project_id,items,classification,lane,issue_classification,e
 
 def reconcile(*,with_projects=True,dry_run=False,consumer=None,environment=None):
     config=json.loads(CONFIG.read_text());repo=config['repository'];changes=[];errors=[];scope_reports=[]
-    manifests={v['project_id']:v for env in ('dev','prd') for v in load_manifests(target_environment=env)}
+    registrations=[v for env in ('dev','prd') for v in load_manifests(target_environment=env)]
+    manifests={v['project_id']:v for v in registrations}
+    sources={(v['project_id'],v['environment']):v for v in registrations}
     issues={v['number']:v for v in pages(f'repos/{repo}/issues?state=all') if 'pull_request' not in v}
     pulls={v['number']:v for v in pages(f'repos/{repo}/pulls?state=all')}
     pull_classified={n:classify_pr(pr,config) for n,pr in pulls.items()}
@@ -457,7 +486,7 @@ def reconcile(*,with_projects=True,dry_run=False,consumer=None,environment=None)
         except (ValueError,TypeError,KeyError,IndexError):
             errors.append({'issue':number,'status':'INVALID_METADATA'})
     classified={number:value for number,value in classified.items() if value}
-    classified=request_lifecycle(issues,classified)
+    classified=request_lifecycle(issues,classified,sources=sources)
     def selected(c):
         return (c['lane']=='operations' and (not consumer or c['project_id']==consumer)
                 and (not environment or c.get('environment')==environment))
@@ -489,7 +518,7 @@ def reconcile(*,with_projects=True,dry_run=False,consumer=None,environment=None)
             nodes,leaves=layout(project_id,env,numbers)
             plans.append({'consumer':project_id,'environment':env,'requests':sorted(leaves),'hierarchy_nodes':len(nodes)})
         return {'status':'NOT_VERIFIED' if errors else 'PLANNED','dry_run':True,'mutations':0,
-                'scopes':plans,'issues':sorted(classified),'pull_requests':sorted(pulls),'errors':errors}
+                'scopes':plans,'issues':sorted(classified),'pull_requests':sorted(pulls),'errors':errors,'api':api_metrics()}
     wanted.update({project_label(v):'0e8a16' for v in consumers})
     for name,color in wanted.items():
         if name not in labels:
@@ -504,6 +533,8 @@ def reconcile(*,with_projects=True,dry_run=False,consumer=None,environment=None)
         except (OSError,ValueError,RuntimeError,KeyError):
             failed_scopes.add((project_id,env))
             errors.append({'consumer':project_id,'environment':env,'status':'HIERARCHY_NOT_VERIFIED'})
+        print(json.dumps({'stage':'hierarchy','consumer':project_id,'environment':env,
+                          'status':'NOT_VERIFIED' if (project_id,env) in failed_scopes else 'PASS','api':api_metrics()}))
     # Scoped retries never mutate unrelated Engineering or consumers.
     if consumer or environment:
         classified={n:c for n,c in classified.items() if selected(c)}
@@ -529,6 +560,8 @@ def reconcile(*,with_projects=True,dry_run=False,consumer=None,environment=None)
         for blocker in required:
             if blocker not in existing:
                 gh('POST',f'repos/{repo}/issues/{number}/dependencies/blocked_by',{'issue_id':issues[blocker]['id']})
+                # The inventory preceded this write; its zero summary is stale.
+                issues[number].pop('issue_dependencies_summary',None)
                 changes.append('dependency #'+str(number)+' blocked by #'+str(blocker))
     for number,classification in classified.items():
         desired={classification['lane']}
@@ -606,7 +639,7 @@ def reconcile(*,with_projects=True,dry_run=False,consumer=None,environment=None)
                     if lane=='operations' and (classification['project_id'],classification.get('environment','Unspecified')) in failed_scopes:continue
                     try:
                         if number in issues and number not in dependency_cache:
-                            dependency_cache[number]=list(pages(f'repos/{repo}/issues/{number}/dependencies/blocked_by'))
+                            dependency_cache[number]=dependency_inventory(repo,issues[number])
                         blockers=[v['number'] for v in dependency_cache.get(number,[]) if v['state']!='closed']
                         item=issues.get(number,pulls.get(number))
                         values={'Status':status_for(item,classification,blockers)}
@@ -643,9 +676,9 @@ def reconcile(*,with_projects=True,dry_run=False,consumer=None,environment=None)
             if not validate_record(value,relative):records[relative]=value
         lineage=graph(repo,issues,pulls,operational,comment_cache,dependency_cache,revision=revision,registry_records=records)
         import os
-        if os.getenv('GITHUB_ACTIONS')=='true':changes.extend(publish(repo,lineage,issues,comment_cache,api=gh))
+        if os.getenv('GITHUB_ACTIONS')=='true':changes.extend(publish(repo,lineage,issues,comment_cache,api=gh,errors=errors))
     return {'status':'NOT_VERIFIED' if errors else 'PASS','projects':project_report,'consumer_parents':parents,'lineage':lineage,
-            'scopes':scope_reports,'errors':errors,'issues':sorted(classified),'pull_requests':sorted(pulls),'changes':changes,'mutations':len(changes)}
+            'scopes':scope_reports,'errors':errors,'issues':sorted(classified),'pull_requests':sorted(pulls),'changes':changes,'mutations':len(changes),'api':api_metrics()}
 
 
 def event_scope(config,known,*,event=None,name=None):
@@ -672,6 +705,7 @@ def write_summary(result,path):
         lines.append(f"| {scope['consumer']} | {scope['environment']} | {scope.get('status','PLANNED')} | {count} |")
     index=result.get('lineage') or {}
     lines+=['',f"Lineage: {len(index.get('nodes',{}))} nós, {len(index.get('edges',[]))} ligações bidirecionais.",
+            'Chamadas API observadas: `'+json.dumps(result.get('api',{}),sort_keys=True)+'`.',
             'A apresentação não concede autorização. Os pedidos só terminam com evidência efetiva.']
     for error in result.get('errors',[]):lines.append('\n- `'+json.dumps(error,sort_keys=True)+'`')
     with Path(path).open('a') as stream:stream.write('\n'.join(lines)+'\n')

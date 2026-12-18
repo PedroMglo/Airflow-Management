@@ -19,10 +19,14 @@ A leitura posterior dos campos verifica estado, âmbito e pertença de todos os 
 
 ## Manutenção contínua
 
-`.github/workflows/issue-organization.yml` executa perante eventos de issues e PRs, dispatch explícito e conclusão de CI relevante. A agenda
+`.github/workflows/issue-organization.yml` executa perante eventos de issues, dispatch explícito e conclusão de CI relevante dos PRs e da main. A agenda
 nativa de Actions reconcilia a cada 30 minutos, cobrindo eventos suprimidos pelo
 GITHUB_TOKEN e alterações de campos/dependências. Todas as execuções são
 serializadas. Não exige triagem administrativa manual.
+O evento pull_request_target é bloqueado por defeito pelo GitHub em repositórios
+públicos. O organizador conserva essa proteção e usa a conclusão de CI já existente.
+Outras transições de PR ficam cobertas pela agenda; o filtro nativo is:open
+retira imediatamente de My Actions um PR encerrado.
 
 Só é executado código administrativo de main. O runner não faz checkout de
 consumidores ou PRs nem interpreta comandos/código dos issues. O conteúdo é
@@ -82,6 +86,16 @@ Os campos de um cartão são enviados numa operação GraphQL nativa e lidos de
 novo. Campos e vistas já equivalentes dispensam novas leituras de detalhes.
 O Job Summary regista resultados por âmbito e falhas; o relatório JSON inclui
 o inventário e o índice de lineage. Nenhum campo de Project autoriza recursos.
+O resumo também conta chamadas REST/GraphQL, retries e leituras 304, sem tokens
+ou payloads. A ausência de dependências usa o resumo nativo quando os dois
+contadores blocked_by/total_blocked_by são inteiros zero. Dependências concluídas
+continuam a ser lidas quando o total é positivo; dados ausentes ou incoerentes
+exigem a consulta completa. A primeira migração dispõe de 30 minutos; qualquer
+retoma aproveita as relações já verificadas, sem cancelar mutações em curso.
+Os comentários de lineage são publicados a intervalos mínimos de dois segundos,
+até 200 alterações por ronda. Um limite ou falha conserva o readback de Projects
+e as publicações concluídas no relatório; a execução seguinte compara o índice
+já existente antes de retomar. Corpos de erro da API não são publicados.
 
 ## Lineage operacional
 
@@ -124,6 +138,10 @@ mostram Multiple. Trabalho genérico sem ambiente mostra Unspecified. O vínculo
 entre issue e PR de deployment exige número do issue, projeto, ambiente e digest.
 As propostas agrupadas de recursos só se refletem em issues com a mesma
 identidade e hash. Referências em trabalho de Engineering não afetam esses pedidos.
+Um hash igual não mistura repositórios ou branches de origem. Um pedido de origem
+anterior pode conservar a decisão histórica e aparecer em Historical review;
+não volta a pedir provisionamento na nova origem nem perde o histórico. Sinais
+operacionais explícitos, como drift, continuam separados dessa decisão.
 
 | Situação observada | Status | Next action |
 | --- | --- | --- |

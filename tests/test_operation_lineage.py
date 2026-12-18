@@ -13,6 +13,23 @@ from resource_requests import body
 
 
 class LineageTests(unittest.TestCase):
+    def test_equal_hash_from_distinct_repositories_never_shares_contract_or_current_approval(self):
+        from approval_registry import record_path
+        item={'display_version':4,'kind':'access','id':'sample_state','project_id':'sample','branch':'air-dev',
+            'environment':'development','repository':'owner/old','commit':'b'*40,
+            'path':'airflow/contracts/access/sample_state.yml','request_sha256':'c'*64,
+            'request':{'request':{'project_id':'sample'},'access':{}}}
+        new=item|{'repository':'owner/new'}
+        issues={7:{'body':body(item)},8:{'body':body(new)}}
+        c={n:{'lane':'operations','project_id':'sample','environment':'development','resource_request':True} for n in issues}
+        record={'decision':'approve','request_sha256':'c'*64,'environment':'development','source':{'repository':'owner/new','branch':'air-dev'}}
+        graph=lineage.graph('owner/manager',issues,{},c,{}, {},revision='a'*40,registry_records={record_path(item):record})
+        contracts={k:v for k,v in graph['nodes'].items() if v['kind']=='contract'}
+        self.assertEqual(len(contracts),2)
+        for key in contracts:
+            decision_edges=[v for v in graph['adjacency'][key] if v['relation']=='administrative record']
+            self.assertEqual(len(decision_edges),1 if 'owner/new' in key else 0)
+
     def test_exact_scope_receipt_proposal_and_workflow_have_reverse_edges(self):
         item={'display_version':4,'kind':'access','id':'sample_state','project_id':'sample',
             'environment':'development','repository':'owner/consumer','commit':'b'*40,
