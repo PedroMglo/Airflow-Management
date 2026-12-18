@@ -205,6 +205,50 @@ def report_dispatched_validation(pr,comparison,repo,main,runs):
     return {'pull_request':pr['number'],'head':head,'run_id':run['id'],'status':'NATIVE_CI_STATUS_REPORTED'}
 
 
+def maintain_proposal(pr,repo,main):
+    prefix=f'repos/{repo}';results=[]
+    head=pr['head']['sha']
+    # Compare immutable Git objects, never a mutable PR files response.
+    comparison=gh('GET',prefix+'/compare/'+main+'...'+head)
+    if not admitted(pr,comparison,repo,main):
+        if pr['head']['ref'].startswith('deployment/') and close_superseded_deployment(pr,comparison.get('files', []),repo,main):
+            results.append({'pull_request':pr['number'],'status':'SUPERSEDED_PROPOSAL_CLOSED'})
+        return results
+    if comparison['merge_base_commit']['sha']!=main:
+        gh('PUT',prefix+f"/pulls/{pr['number']}/update-branch",{'expected_head_sha':head})
+        results.append({'pull_request':pr['number'],'status':'BRANCH_UPDATE_REQUESTED'})
+        # update-branch is asynchronous. GITHUB_TOKEN writes may suppress
+        # follow-up events; do not wait for a scheduled reconciliation.
+        for attempt in range(5):
+            candidate=gh('GET',prefix+f"/pulls/{pr['number']}")
+            if candidate['head']['sha']!=head:
+                pr=candidate;head=pr['head']['sha'];break
+            if attempt<4:time.sleep(1)
+        else:return results
+        comparison=gh('GET',prefix+'/compare/'+main+'...'+head)
+        current=gh('GET',prefix+'/branches/main')
+        if (not current.get('protected') or current['commit']['sha']!=main
+            or comparison['merge_base_commit']['sha']!=main or not admitted(pr,comparison,repo,main)):return results
+    runs=gh('GET',prefix+'/actions/workflows/validate.yml/runs?head_sha='+head)['workflow_runs']
+    runs=[run for run in runs if run['head_sha']==head and run['path']=='.github/workflows/validate.yml']
+    for run in runs:
+        if (run.get('event')=='pull_request' and run['conclusion']=='action_required'
+            and run['actor']['login']=='github-actions[bot]'):
+            # The diff contains bounded, schema-checked JSON records. The
+            # immutable workflow/code is inherited from protected main.
+            gh('POST',prefix+f"/actions/runs/{run['id']}/approve")
+            results.append({'pull_request':pr['number'],'run_id':run['id'],'status':'DATA_ONLY_CI_APPROVED'})
+    report=report_dispatched_validation(pr,comparison,repo,main,runs)
+    if report:results.append(report)
+    if not runs:
+        # Dispatch is an official exception to GITHUB_TOKEN event
+        # suppression. Reuse the existing CI lane; no reviews or grants.
+        gh('POST',prefix+'/actions/workflows/validate.yml/dispatches',
+            {'ref':pr['head']['ref'],'inputs':{'mode':'validate','base_sha':main}})
+        results.append({'pull_request':pr['number'],'head':head,'status':'DATA_ONLY_CI_DISPATCHED'})
+    return results
+
+
 def reconcile():
     repo=authority()['repository'];prefix=f'repos/{repo}'
     branch=gh('GET',prefix+'/branches/main')
@@ -213,45 +257,13 @@ def reconcile():
     for pr in pages(prefix+'/pulls?state=open'):
         if pr['user']['login']!='github-actions[bot]' or not pr['head']['ref'].startswith(('resource-authorization/','deployment/')):
             continue
-        head=pr['head']['sha']
-        # Compare immutable Git objects, never a mutable PR files response.
-        comparison=gh('GET',prefix+'/compare/'+main+'...'+head)
-        if not admitted(pr,comparison,repo,main):
-            if pr['head']['ref'].startswith('deployment/') and close_superseded_deployment(pr,comparison.get('files', []),repo,main):
-                results.append({'pull_request':pr['number'],'status':'SUPERSEDED_PROPOSAL_CLOSED'})
-            continue
-        if comparison['merge_base_commit']['sha']!=main:
-            gh('PUT',prefix+f"/pulls/{pr['number']}/update-branch",{'expected_head_sha':head})
-            results.append({'pull_request':pr['number'],'status':'BRANCH_UPDATE_REQUESTED'})
-            # update-branch is asynchronous. GITHUB_TOKEN writes may suppress
-            # follow-up events; do not wait for a scheduled reconciliation.
-            for attempt in range(5):
-                candidate=gh('GET',prefix+f"/pulls/{pr['number']}")
-                if candidate['head']['sha']!=head:
-                    pr=candidate;head=pr['head']['sha'];break
-                if attempt<4:time.sleep(1)
-            else:continue
-            comparison=gh('GET',prefix+'/compare/'+main+'...'+head)
-            current=gh('GET',prefix+'/branches/main')
-            if (not current.get('protected') or current['commit']['sha']!=main
-                or comparison['merge_base_commit']['sha']!=main or not admitted(pr,comparison,repo,main)):continue
-        runs=gh('GET',prefix+'/actions/workflows/validate.yml/runs?head_sha='+head)['workflow_runs']
-        runs=[run for run in runs if run['head_sha']==head and run['path']=='.github/workflows/validate.yml']
-        for run in runs:
-            if (run.get('event')=='pull_request' and run['conclusion']=='action_required'
-                and run['actor']['login']=='github-actions[bot]'):
-                # The diff contains bounded, schema-checked JSON records. The
-                # immutable workflow/code is inherited from protected main.
-                gh('POST',prefix+f"/actions/runs/{run['id']}/approve")
-                results.append({'pull_request':pr['number'],'run_id':run['id'],'status':'DATA_ONLY_CI_APPROVED'})
-        report=report_dispatched_validation(pr,comparison,repo,main,runs)
-        if report:results.append(report)
-        if not runs:
-            # Dispatch is an official exception to GITHUB_TOKEN event
-            # suppression. Reuse the existing CI lane; no reviews or grants.
-            gh('POST',prefix+'/actions/workflows/validate.yml/dispatches',
-                {'ref':pr['head']['ref'],'inputs':{'mode':'validate','base_sha':main}})
-            results.append({'pull_request':pr['number'],'head':head,'status':'DATA_ONLY_CI_DISPATCHED'})
+        try:results.extend(maintain_proposal(pr,repo,main))
+        except (OSError,ValueError,RuntimeError,KeyError,subprocess.SubprocessError) as exc:
+            # A conflicting/ambiguous proposal never starves independent scopes.
+            # Reads on the next native run determine whether any write completed.
+            result={'pull_request':pr['number'],'status':'NOT_VERIFIED','reason':type(exc).__name__}
+            if hasattr(exc,'code'):result['http_status']=exc.code
+            results.append(result)
     return results
 
 

@@ -54,4 +54,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PROJECTS_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
         run: |
-          python scripts/organize_issues.py --report "$RUNNER_TEMP/issue-organization.json"
+          python scripts/organize_issues.py --report "$RUNNER_TEMP/issue-organization.json" --summary "$GITHUB_STEP_SUMMARY"

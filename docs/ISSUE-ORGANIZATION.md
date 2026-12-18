@@ -36,9 +36,23 @@ em Engineering/General sem necessitar de um número de issue pré-registado.
 Operações gerais com a label de um consumidor registado são encaminhadas para
 Operations, sem serem apresentadas como aprovações de recurso.
 
-Para cada consumidor com pedidos, cria ou reutiliza um único parent identificado
-por marcador estável. Não cria parents vazios ou por categoria. O parent reúne
-os sub-issues nativos, fecha quando todos terminam e reabre com novos pedidos.
+Para cada consumidor com pedidos, conserva o parent identificado pelo marcador
+estável, incluindo #225 para PDKP. Abaixo dele organiza ambientes e segmentos de
+80 números de issue. Um pedido fica sempre no mesmo segmento, independentemente
+do seu estado ou da ordem de leitura. Quando necessário, acrescenta níveis de
+intervalos em base 80, até à profundidade nativa de oito níveis. A margem para
+100 filhos diretos é verificada antes de cada mutação. Parents vazios não são
+criados por categoria. A migração move os pedidos primeiro, libertando o parent
+saturado antes de anexar os ambientes; não altera números, decisões, contratos,
+milestones, comentários ou recibos. Um parent manual não é substituído. Parents
+fecham apenas após leitura dos filhos nativos, incluindo filhos externos.
+
+A reconciliação separa consumidor e ambiente. Uma falha fica NOT_VERIFIED no
+relatório e não impede os âmbitos independentes. Eventos de issues/PRs operacionais
+reconciliam o âmbito correspondente; a agenda e o dispatch explícito mantêm a
+reconciliação integral. `--consumer` e `--environment` permitem retomas limitadas.
+`--dry-run` só consulta e apresenta o plano. Não aplicar a migração com uma versão
+antiga do organizador ainda ativa: ela tentaria repor a hierarquia anterior.
 Pedidos de recursos são encerrados após provisionamento validado; versões históricas
 sem autorização ou com substituição verificada podem ser encerradas como Superseded.
 Pedidos de deployment são encerrados como Done apenas após recibo nativo; antecessores
@@ -48,6 +62,46 @@ Um PR de deployment antigo nunca pode obter CI obrigatório com uma aprovação 
 a um manifesto administrativo anterior. Um parent ou cartão Done não constitui aprovação.
 Os bloqueios usam dependências nativas e respetivos estados, não listas de
 checkboxes paralelas. Milestones, comentários, números e histórico permanecem.
+
+## Campos independentes e My Actions
+
+Operations conserva Status/Next action para compatibilidade e projeta seis campos
+independentes: Operational state, Administrative decision, Action owner, Blocker
+cause, Required action e Owner intervention. Uma dependência não apaga o estado
+operacional nem a decisão já registada. Uma falha técnica ou credencial ausente
+não transforma um recurso aprovado num novo pedido de aprovação.
+
+My Actions filtra exclusivamente `is:open "Owner intervention":Yes`. Inclui o PR
+elegível para decisão administrativa, com CI do HEAD exato, ou a revisão nativa
+solicitada ao administrador após CI. O issue associado remete para esse PR sem
+duplicar a intervenção. CI pendente, geração de proposta, provisionamento,
+rollout, credenciais, falha técnica e histórico ficam com o responsável adequado.
+Um estado indecidível nunca aparece como pronto para merge.
+
+Os campos de um cartão são enviados numa operação GraphQL nativa e lidos de
+novo. Campos e vistas já equivalentes dispensam novas leituras de detalhes.
+O Job Summary regista resultados por âmbito e falhas; o relatório JSON inclui
+o inventário e o índice de lineage. Nenhum campo de Project autoriza recursos.
+
+## Lineage operacional
+
+`scripts/operation_lineage.py` produz nós e relações nos dois sentidos para
+consumidor/ambiente, SHA, contrato/hash, issue, proposta, registo administrativo,
+merge, dependências nativas, workflow, provisionamento e recibo publicado. Só
+associa propostas e recibos ao âmbito e hash correspondentes. Um relatório de
+validação sem POST PASS não é um recibo de deployment efetivo. A ausência de
+registo não é apresentada como aprovação. O índice não substitui a validação
+de Git, autorização, validade, worker ou recibos privados.
+
+O organizador publica um comentário de links por pedido sob a identidade do bot,
+atualizando apenas o seu próprio índice após readback. Recibos e comentários
+históricos permanecem. Os recibos novos de recursos acrescentam o âmbito, commit
+administrativo e workflow; os antigos continuam reconhecidos sem migração ou
+reaprovação. Propostas individuais históricas e lotes são indexados.
+
+A interface é evidência por identidade e URL, sem credenciais, SQL ou acoplamento
+a um provider. Pode ser reutilizada pelo PostgreSQL Manager na adoção do #263.
+Nesta fase não há escrita nesse repositório, encaminhamento físico novo ou cutover.
 
 ## Estado verificado
 
