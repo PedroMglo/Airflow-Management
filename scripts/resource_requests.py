@@ -13,7 +13,7 @@ import sys
 import time
 from http.client import RemoteDisconnected
 from pathlib import Path
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 import yaml
@@ -40,6 +40,58 @@ END=' -->'
 DISPLAY_VERSION=5
 CONDITIONAL_ADMIN_READ = re.compile(r'repos/[^/]+/[^/]+/(?:branches/main|collaborators/[^/]+/permission)')
 _conditional_admin_responses = {}
+_api_counts = {'rest_reads':0,'rest_mutations':0,'graphql_reads':0,'graphql_mutations':0,'retries':0,'not_modified':0}
+
+
+def api_metrics():
+    """Process-local transport counts only, without credentials or payloads."""
+    return dict(_api_counts)
+
+
+def count_api(method,endpoint,payload,attempt=0):
+    if endpoint=='graphql':
+        mutation=(payload or {}).get('query','').lstrip().startswith('mutation')
+        key='graphql_mutations' if mutation else 'graphql_reads'
+    else:key='rest_reads' if method=='GET' else 'rest_mutations'
+    _api_counts[key]+=1
+    if attempt:_api_counts['retries']+=1
+
+
+def api_failure_kind(error):
+    """Classify native rate failures without returning API bodies or payloads."""
+    if not isinstance(error,HTTPError):return 'TRANSPORT_UNCONFIRMED'
+    headers=error.headers or {}
+    if error.code==429 or (error.code==403 and headers.get('x-ratelimit-remaining')=='0'):
+        return 'RATE_LIMIT'
+    if error.code==403:
+        if headers.get('retry-after','').isdigit():return 'RATE_LIMIT'
+        try:
+            raw=error.read(32769)
+            value=json.loads(raw) if raw and len(raw)<=32768 else {}
+            message=value.get('message','')
+            if isinstance(message,str) and message.startswith((
+                'You have exceeded a secondary rate limit',
+                'You have triggered an abuse detection mechanism',
+                'was submitted too quickly',
+            )):return 'SECONDARY_RATE_LIMIT'
+        except (OSError,ValueError,TypeError,AttributeError):pass
+        return 'FORBIDDEN'
+    return 'API_FAILURE'
+
+
+def read_retry_delay(error,attempt):
+    """Honor bounded native backoff; permission failures are never rate limits."""
+    if isinstance(error,HTTPError):
+        headers=error.headers or {}
+        if error.code in (403,429):
+            retry=headers.get('retry-after','')
+            reset=headers.get('x-ratelimit-reset','')
+            if retry.isdigit():return max(1,int(retry))
+            if headers.get('x-ratelimit-remaining')=='0' and reset.isdigit():
+                return max(1,int(reset)-int(time.time())+1)
+            return 2**(attempt+1) if error.code==429 else None
+        if error.code not in (500,502,503,504):return None
+    return 2**attempt
 
 def gh(method, endpoint, payload=None, *, token=None):
     token = os.environ.get('GH_TOKEN') if token is None else token
@@ -59,6 +111,7 @@ def gh(method, endpoint, payload=None, *, token=None):
         # A transient read failure must not be interpreted as missing authority.
         # Retry only idempotent GETs, never a possibly completed mutation.
         for attempt in range(3):
+            count_api(method,endpoint,payload,attempt)
             try:
                 with urlopen(request,timeout=30) as response:
                     raw=response.read()
@@ -69,9 +122,10 @@ def gh(method, endpoint, payload=None, *, token=None):
                         if etag and len(_conditional_admin_responses) < 128:
                             _conditional_admin_responses[cache_key] = (etag, raw)
                 return result
-            except (HTTPError, RemoteDisconnected) as exc:
+            except (HTTPError, URLError, RemoteDisconnected, TimeoutError, ConnectionError) as exc:
                 # GitHub must revalidate access and the representation on every read.
                 if isinstance(exc, HTTPError) and exc.code == 304 and cached:
+                    _api_counts['not_modified']+=1
                     exc.close()
                     return json.loads(cached[1]) if cached[1] else None
                 if isinstance(exc, HTTPError) and exc.code in (403, 429):
@@ -80,13 +134,18 @@ def gh(method, endpoint, payload=None, *, token=None):
                             ('x-ratelimit-remaining', 'x-ratelimit-reset', 'retry-after')
                             if re.fullmatch(r'[0-9]{1,20}', headers.get(name, ''))]
                     if rate:
-                        exc.add_note('GitHub API response headers: ' + ', '.join(rate))
+                        note='GitHub API response headers: ' + ', '.join(rate)
+                        if note not in getattr(exc,'__notes__',[]):exc.add_note(note)
                 if method != 'GET' or attempt == 2:
                     raise
-                if isinstance(exc, HTTPError) and exc.code not in (502, 503, 504):
-                    raise
-                time.sleep(2**attempt)
+                delay=read_retry_delay(exc,attempt)
+                # Longer resets recover through the existing periodic workflow;
+                # never hold a mutation lock or spin until quota is exhausted.
+                if delay is None or delay>30:raise
+                exc.close() if isinstance(exc,HTTPError) else None
+                time.sleep(delay)
     command = ['gh', 'api', '--method', method, endpoint]
+    count_api(method,endpoint,payload)
     if payload is not None:
         command += ['--input', '-']
     result = subprocess.run(command, input=json.dumps(payload) if payload is not None else None,

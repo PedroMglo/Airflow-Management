@@ -875,7 +875,7 @@ def apply(output, *, recover_rolled_back=None):
                 'deferred_projects':plan.get('deferred_projects',{})}
     image=build_release(plan,output)
     validation=validate_candidate(plan,image,output,revision=revision)
-    if reviewed_main()!=revision:raise ValueError('Main changed during preparation; retry a fresh snapshot')
+    if reviewed_main()!=revision:raise StaleAdministrativeSnapshot('Main changed during preparation; retry a fresh snapshot')
     api=client()
     prior_model=state_root(root=ROOT)/'generated/workloads.json'
     previous_model=json.loads(prior_model.read_text()) if prior_model.exists() else {}
@@ -1068,6 +1068,8 @@ if __name__=='__main__':
                 current=state_root(root=ROOT)/'deployments/current.json'
                 if current.exists() and json.loads(current.read_text()).get('status')!='PASS':raise
                 result={'status':'DEFERRED_CI' if isinstance(exc,PendingAdministrativeCI) else 'DEFERRED_REVISION','services_changed':False}
+            from administrative_recovery import recover_revision
+            result=recover_revision(result,'deploy.yml')
             atomic_json(Path(args.output)/'result.json',result)
         print(json.dumps(result,indent=2));raise SystemExit(0)
     plan=prepare(args.output)

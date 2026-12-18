@@ -642,8 +642,11 @@ def process(target):
     ):
         raise ValueError("Manager main required")
     main = gh("GET", f"repos/{repo}/branches/main")
-    if not main["protected"] or main["commit"]["sha"] != os.environ["GITHUB_SHA"]:
-        raise ValueError("Stale or unprotected main")
+    revision=subprocess.check_output(['git','-C',str(ROOT),'rev-parse','HEAD'],text=True).strip()
+    if not main["protected"]:raise ValueError("Unprotected main")
+    if main["commit"]["sha"] != revision:
+        from approval_registry import StaleAdministrativeSnapshot
+        raise StaleAdministrativeSnapshot('Stale administrative deployment request')
     require_current_main(repo)
     if target.get("revision") and os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
         actor = os.environ.get("GITHUB_ACTOR")
@@ -709,7 +712,7 @@ def process(target):
         return {"status": "STALE_REQUEST"}
     if merge_only and issue and issue["state"] != "open":
         return {"status": "CANCELLED", "issue": issue["number"]}
-    key = candidate_key(manifest, os.environ["GITHUB_SHA"])
+    key = candidate_key(manifest, revision)
     if issue and candidate_passed(repo, issue["number"], key):
         validate_source_revision(target, manifest)
         require_current_main(repo)
@@ -735,7 +738,7 @@ def process(target):
         manifest,
         evidence.get("components"),
         evidence.get("proofs", {}),
-        revision=os.environ["GITHUB_SHA"],
+        revision=revision,
         run=os.environ["GITHUB_RUN_ID"],
         failures=failures,
         pending={"PRE-11", "PRE-12"},
