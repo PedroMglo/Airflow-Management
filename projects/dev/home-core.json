@@ -1,0 +1,10 @@
+{
+  "branch": "air-dev",
+  "bundle_path": "airflow",
+  "commit_sha": "310129f343286c1ab9972dd9f6eb5c835e2b1edc",
+  "contract_version": 1,
+  "enabled": true,
+  "environment": "development",
+  "project_id": "home-core",
+  "repository": "PedroMglo-Labs/home-core"
+}
