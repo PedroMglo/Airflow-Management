@@ -277,6 +277,13 @@ o manager confirma a imagem, o alias, a ausência de portas publicadas e que
 a rede contém apenas esse worker e o serviço aprovado. O proxy HTTPS continua
 na sua própria rede. Os mapeamentos são independentes em DEV e PRD.
 
+Uma Connection PostgreSQL pode usar o mesmo endpoint privado através do seu
+host e porta efetivos. Declare o binding em `private_endpoints` para esse
+projeto e ambiente. A topologia passa a integrar o hash da Connection e exige a
+aprovação nativa desse hash. O worker verifica a bridge e permite TCP apenas
+para o IP do serviço nessa rede. As Connections sem binding privado continuam
+a usar os destinos registados nas redes já partilhadas.
+
 ## Medição dos automatismos
 
 O inventário Actions em UTC de 15-12-2026, 10:38–11:38, é a referência anterior
