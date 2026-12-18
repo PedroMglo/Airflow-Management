@@ -743,6 +743,58 @@
             "directory_mode": "0700",
             "name": "airflow-management-production_casa-onedrive-auth"
           }
+        },
+        "pdkp": {
+          "pdkp_home_index_state": {
+            "directory_mode": "0700",
+            "mode": "rw",
+            "mount_path": "/opt/airflow/project-state/pdkp/home_index",
+            "name": "airflow-management-production_pdkp-prd-home-index-state"
+          },
+          "pdkp_home_reconcile_secrets": {
+            "mode": "ro",
+            "mount_path": "/opt/airflow/project-state/pdkp/home_credentials",
+            "name": "airflow-management-production_pdkp-prd-home-reconcile-secrets"
+          },
+          "pdkp_home_reconcile_state": {
+            "directory_mode": "0700",
+            "mode": "rw",
+            "mount_path": "/opt/airflow/project-state/pdkp/home_state",
+            "name": "airflow-management-production_pdkp-prd-home-reconcile-state"
+          },
+          "pdkp_index_gpu": {
+            "mode": "ro",
+            "mount_path": "/opt/airflow/project-state/pdkp/inference",
+            "name": "airflow-management-production_pdkp-prd-index-gpu"
+          },
+          "pdkp_intake_secrets": {
+            "mode": "ro",
+            "mount_path": "/opt/airflow/project-state/pdkp/credentials",
+            "name": "airflow-management-production_pdkp-prd-intake-secrets"
+          },
+          "pdkp_intake_state": {
+            "directory_mode": "0700",
+            "mode": "rw",
+            "mount_path": "/opt/airflow/project-state/pdkp/state",
+            "name": "airflow-management-production_pdkp-prd-intake-state"
+          },
+          "pdkp_personal_index_state": {
+            "directory_mode": "0700",
+            "mode": "rw",
+            "mount_path": "/opt/airflow/project-state/pdkp/personal_index",
+            "name": "airflow-management-production_pdkp-prd-personal-index-state"
+          },
+          "pdkp_personal_reconcile_secrets": {
+            "mode": "ro",
+            "mount_path": "/opt/airflow/project-state/pdkp/personal_credentials",
+            "name": "airflow-management-production_pdkp-prd-personal-reconcile-secrets"
+          },
+          "pdkp_personal_reconcile_state": {
+            "directory_mode": "0700",
+            "mode": "rw",
+            "mount_path": "/opt/airflow/project-state/pdkp/personal_state",
+            "name": "airflow-management-production_pdkp-prd-personal-reconcile-state"
+          }
         }
       },
       "network_destinations": {
