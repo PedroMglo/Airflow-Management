@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 
 from resource_requests import gh, pages
 
-from validation.connections import public_connection
+from validation.connections import POSTGRES_CLIENT_CERTIFICATE, public_connection
 
 PUBLIC_MANAGER = 'PedroMglo/PostgresSQL-Manager'
 PRIVATE_AUTHORITIES = {
@@ -75,6 +75,8 @@ def postgres_connection_lease(item, policy, state):
     """The signed administrative registry opts in per project and environment."""
     requests = policy.get('postgres_authority', {})
     if item['project_id'] not in requests or item['kind'] != 'connection':
+        if item.get('bindings', {}).get('authentication') == POSTGRES_CLIENT_CERTIFICATE:
+            raise ValueError('PostgreSQL certificate authentication requires an authority lease')
         return None
     contract = item['request']
     if contract['connection']['conn_type'] != 'postgres':

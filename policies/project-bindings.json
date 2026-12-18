@@ -221,6 +221,18 @@
         "development"
       ]
     },
+    "home-core": {
+      "repository_slug": "PedroMglo-Labs/home-core",
+      "source_key_secret": "AIRFLOW_CONSUMER_READER_PRIVATE_KEY",
+      "source_app": {
+        "app_id": 6251864,
+        "installation_id": 193718359
+      },
+      "git_conn_id": "home_core_git",
+      "deployment_environments": [
+        "development"
+      ]
+    },
     "home-climate": {
       "repository_slug": "PedroMglo-Labs/home-climate",
       "source_key_secret": "AIRFLOW_CONSUMER_READER_PRIVATE_KEY",

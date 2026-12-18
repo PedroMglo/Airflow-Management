@@ -5,6 +5,7 @@ import json
 import re
 from pathlib import Path
 
+from validation.connections import POSTGRES_CLIENT_CERTIFICATE, certificate_only
 from validation.https_egress import private_endpoint_name
 
 if __package__:
@@ -23,7 +24,7 @@ else:
     )
 
 
-def public_connections(projects,*,compose=False):
+def public_connections(projects,*,compose=False,include_certificate_only=True):
     """Native AIRFLOW_CONN JSON for pure metadata parsing; never include credentials.
 
     The approved LocalFilesystemBackend remains first for actual secret lookup.
@@ -34,7 +35,10 @@ def public_connections(projects,*,compose=False):
         if not project['enabled']:continue
         for item in project.get('resource_envelopes',[]):
             if item['kind']!='connection':continue
-            source=item.get('bindings',{}).get('connection',item['request']['connection'])
+            bindings = item.get('bindings', {})
+            if not include_certificate_only and bindings.get('authentication') == POSTGRES_CLIENT_CERTIFICATE:
+                continue  # The worker must use its verified filesystem backend for this identity.
+            source=bindings.get('connection',item['request']['connection'])
             fields={key:source.get(key) for key in ('conn_type','host','port','schema','login','extra')}
             key='AIRFLOW_CONN_'+item['id'].upper()
             value=json.dumps(fields,sort_keys=True,separators=(',',':'))
@@ -184,12 +188,13 @@ def _group_overlay(projects, policy, *, target_environment=None):
                 continue
             ref = req["credentials"]["secret_ref"]
             registered = policy["credential_refs"].get(ref)
+            certificate_only(req, policy)  # Reject an invalid mode before binding private files.
             if (
                 not registered
                 or registered.get("conn_id") != item["id"]
                 or registered["project_id"] != pid
                 or any(
-                    conn.get(k) != v for k, v in registered.items() if k != "project_id"
+                    conn.get(k) != v for k, v in registered.items() if k not in {"project_id", "authentication"}
                 )
                 or not re.fullmatch("[a-z][a-z0-9_]{0,62}", registered.get("login", ""))
                 or registered["login"] in {"client", "marquez_metadata", "ca"}
@@ -214,7 +219,7 @@ def _group_overlay(projects, policy, *, target_environment=None):
     services = {
         "worker": {
             "volumes": worker,
-            "environment": {**public_connections(projects,compose=True),"OPENLINEAGE_NAMESPACE": "data-platform-" + env,"AIRFLOW_MANAGEMENT_ENVIRONMENT":selected["id"]},
+            "environment": {**public_connections(projects,compose=True,include_certificate_only=False),"OPENLINEAGE_NAMESPACE": "data-platform-" + env,"AIRFLOW_MANAGEMENT_ENVIRONMENT":selected["id"]},
         }
     }
     if init:

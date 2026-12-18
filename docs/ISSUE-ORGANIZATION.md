@@ -92,6 +92,16 @@ contadores blocked_by/total_blocked_by são inteiros zero. Dependências conclu�
 continuam a ser lidas quando o total é positivo; dados ausentes ou incoerentes
 exigem a consulta completa. A primeira migração dispõe de 30 minutos; qualquer
 retoma aproveita as relações já verificadas, sem cancelar mutações em curso.
+O histórico de comentários é lido em lotes GraphQL nativos de até 20 issues.
+Históricos com mais de 100 comentários continuam pela paginação REST completa.
+Não há cache persistente de recibos/autorizações; falhas de leitura excluem o
+âmbito afetado da atualização de cartões/índices, com NOT_VERIFIED explícito.
+Na hierarquia, só são lidos os parents do ambiente selecionado; os filhos já
+observados são reutilizados e alterações de estado exigem nova leitura nativa.
+O CI conserva o scanner obrigatório com o binário nativo fixado e verificado,
+sem consulta de conta/licença pela API. A verificação percorre o histórico completo
+alcançável pelo HEAD e falha perante deteções ou erros do scanner.
+
 Os comentários de lineage são publicados a intervalos mínimos de dois segundos,
 até 200 alterações por ronda. Um limite ou falha conserva o readback de Projects
 e as publicações concluídas no relatório; a execução seguinte compara o índice
@@ -107,6 +117,15 @@ validação sem POST PASS não é um recibo de deployment efetivo. A ausência d
 registo não é apresentada como aprovação. O índice não substitui a validação
 de Git, autorização, validade, worker ou recibos privados.
 
+A descoberta de contratos reconcilia as dependências nativas do deployment da
+versão desejada antes da geração dos mounts ou do provisionamento. Reutiliza os
+pedidos canónicos de mesmo hash, origem e ambiente, mesmo quando o rollout está
+bloqueado. A ronda periódica existente recupera eventos ou relações em falta;
+relações já verificadas não são recriadas e dependências manuais são conservadas.
+Esta associação não aprova contratos nem declara recursos efetivos. A entrega do
+GitOps exige descobrir, representar e retomar os bloqueios; não exige que um
+agente assuma a custódia ou provisione manualmente todos os workloads.
+
 O organizador publica um comentário de links por pedido sob a identidade do bot,
 atualizando apenas o seu próprio índice após readback. Recibos e comentários
 históricos permanecem. Os recibos novos de recursos acrescentam o âmbito, commit
@@ -116,6 +135,14 @@ Relatórios antigos de administradores registados só entram no índice para ped
 encerrados como completed, após validar hash/âmbito. São identificados como
 históricos, sem criar prova de grant atual ou alterar autorização. Relatórios de
 deployment têm de corresponder também à branch exata do pedido.
+
+Cada run conserva o relatório JSON, incluindo o grafo bidirecional e readback dos
+cartões, num artefacto GitHub Actions identificado por run/attempt, durante 30 dias.
+Só se publica esse ficheiro de apresentação; diretórios do runner, credenciais e
+corpos de comentários não são incluídos. Resultados parciais NOT_VERIFIED também
+são conservados quando o relatório existe, sem transformar falha em sucesso.
+O log mostra identidades das alterações e contadores API. O artefacto expira;
+decisões, recibos e referências canónicas permanecem nos issues/PRs e no Git.
 
 A interface é evidência por identidade e URL, sem credenciais, SQL ou acoplamento
 a um provider. Pode ser reutilizada pelo PostgreSQL Manager na adoção do #263.

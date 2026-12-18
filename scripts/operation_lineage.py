@@ -62,7 +62,15 @@ def graph(repo,issues,pulls,classified,comments,dependencies,*,revision,registry
             edge(request,commit,'source revision')
         for blocker in dependencies.get(number,[]):
             if blocker.get('url') or blocker.get('html_url'):
-                other=node('dependency:'+str(blocker['id']),'dependency',blocker.get('html_url') or blocker['url'])
+                target=blocker.get('number');known=issues.get(target,{})
+                selected=classified.get(target,{})
+                if (type(blocker.get('id')) is int and blocker['id']>0 and known.get('id')==blocker['id']
+                    and selected.get('lane')=='operations' and not selected.get('parent')):
+                    # Join by native identity only inside this reconciliation.
+                    # An out-of-scope blocker must not acquire an index comment.
+                    other=node(f'issue:{target}','request',base+f'/issues/{target}')
+                else:
+                    other=node('dependency:'+str(blocker['id']),'dependency',blocker.get('html_url') or blocker['url'])
                 edge(request,other,'blocked by')
         for comment in comments.get(number,[]):
             actor=(comment.get('user') or {}).get('login')
@@ -146,7 +154,9 @@ def publish(repo,index,issues,comments,*,api,errors=None,max_changes=200,write_i
         links=[]
         for neighbor in index['adjacency'][key]:
             target=index['nodes'][neighbor['node']]
-            if target['url']:links.append(f"- {neighbor['relation']}: [{target['kind']}]({target['url']})")
+            relation=neighbor['relation']
+            if relation=='blocked by' and neighbor.get('direction')=='in':relation='blocks'
+            if target['url']:links.append(f"- {relation}: [{target['kind']}]({target['url']})")
         body=MARKER_LINEAGE+'\n\nRastreabilidade operacional (não concede autorização):\n\n'+'\n'.join(sorted(set(links)))
         existing=[v for v in comments.get(n,[]) if (v.get('user') or {}).get('login')=='github-actions[bot]'
                   and (v.get('body') or '').startswith(MARKER_LINEAGE)]

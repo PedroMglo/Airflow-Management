@@ -12,7 +12,13 @@ from pathlib import Path
 import yaml
 from jsonschema import Draft202012Validator, FormatChecker
 
-from .connections import public_connection, request_hash, validate_request
+from .connections import (
+    POSTGRES_CLIENT_CERTIFICATE,
+    certificate_only,
+    public_connection,
+    request_hash,
+    validate_request,
+)
 
 ROOT=Path(__file__).resolve().parents[1]
 FOLDERS={'connections':'connection','runtimes':'runtime','resources':'resource','access':'access'}
@@ -72,6 +78,8 @@ def bindings(kind,value,read_bytes,runtimes=None,*,administrative=None):
     if kind=='connection' and administrative is not None:
         effective=public_connection(value,administrative)
         if effective!=value['connection']:result['connection']=effective
+        if certificate_only(value, administrative):
+            result['authentication'] = POSTGRES_CLIENT_CERTIFICATE
     if kind=='access' and administrative is not None:
         if value[kind]['type']=='volume':
             request=value[kind]
