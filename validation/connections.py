@@ -7,6 +7,8 @@ from pathlib import Path
 from jsonschema import Draft202012Validator
 
 ROOT = Path(__file__).resolve().parents[1]
+POSTGRES_CLIENT_CERTIFICATE = "postgres_client_certificate"
+POSTGRES_CERTIFICATE_FIELDS = ("sslrootcert", "sslcert", "sslkey")
 
 
 def canonical(value):
@@ -28,6 +30,37 @@ def public_connection(value,policy):
         if connection.get(field) is None and field in registered:
             connection[field]=registered[field]
     return connection
+
+
+def certificate_only(value, policy):
+    """Resolve an explicit administrative authentication mode, never a request option."""
+    ref = value.get('credentials', {}).get('secret_ref')
+    registered = policy.get('credential_refs', {}).get(ref, {})
+    if 'authentication' not in registered:
+        return False
+    connection = public_connection(value, policy)
+    extra = connection.get('extra') or {}
+    paths = [extra.get(field) for field in POSTGRES_CERTIFICATE_FIELDS]
+    port = connection.get('port')
+    if (
+        registered['authentication'] != POSTGRES_CLIENT_CERTIFICATE
+        or registered.get('project_id') != value['request']['project_id']
+        or registered.get('conn_id') != connection['conn_id']
+        or connection['conn_type'] != 'postgres'
+        or not isinstance(connection.get('host'), str) or not connection['host']
+        or type(port) is not int or not 1 <= port <= 65535
+        or not isinstance(connection.get('schema'), str) or not connection['schema']
+        or not isinstance(registered.get('login'), str)
+        or not re.fullmatch(r'[a-z][a-z0-9_]{0,62}', registered['login'])
+        or registered['login'] != connection.get('login')
+        or extra.get('sslmode') != 'verify-full'
+        or any(not isinstance(path, str) or not re.fullmatch(
+            rf'/run/project-secrets/[A-Za-z0-9_-]+\.{suffix}', path
+        ) for path, suffix in zip(paths, ('crt', 'crt', 'key'), strict=True))
+        or len(set(paths)) != len(POSTGRES_CERTIFICATE_FIELDS)
+    ):
+        raise ValueError('Certificate authentication requires an approved PostgreSQL identity and TLS files')
+    return True
 
 
 def validate_request(value, filename, project_id):

@@ -9,6 +9,8 @@ from provision_connections import atomic_json
 from resource_provisioning import inspect_worker, worker_identity
 from resource_requests import ROOT, authority
 
+from validation.connections import POSTGRES_CLIENT_CERTIFICATE, certificate_only
+
 
 def credential_inputs_ready(item):
     """Check input presence before staging; native backend/provider still validate.
@@ -20,13 +22,24 @@ def credential_inputs_ready(item):
     path=folder/'connection-credentials.json'
     try:
         if path.is_symlink() or not path.is_file():return False
+        contract = item['request']
+        binding = item.get('bindings', {})
+        cert = certificate_only(contract, authority())
+        expected_mode = POSTGRES_CLIENT_CERTIFICATE if cert else None
+        if binding.get('authentication') != expected_mode:
+            return False
         values=json.loads(path.read_text())
-        ref=item['request']['credentials']['secret_ref']
+        ref=contract['credentials']['secret_ref']
         value=values.get(ref) if isinstance(values,dict) else None
-        if not value or (isinstance(value,dict) and not value.get('password')):return False
-        if not isinstance(value,(dict,str)):return False
-        connection=item.get('bindings',{}).get('connection',item['request']['connection'])
+        connection=binding.get('connection',contract['connection'])
         login=connection.get('login')
+        if cert:
+            if (not isinstance(value, dict) or value.get('conn_type') != 'postgres'
+                    or value.get('login') != login or 'password' not in value
+                    or value['password'] is not None):
+                return False
+        elif not isinstance(value, (dict, str)) or not value or (isinstance(value, dict) and not value.get('password')):
+            return False
         for field,target in (connection.get('extra') or {}).items():
             if not isinstance(target,str) or not target.startswith('/run/project-secrets/'):continue
             if not isinstance(login,str) or not re.fullmatch('[a-z][a-z0-9_]{0,62}',login):return False
@@ -83,7 +96,9 @@ def provision_connection(item, *, network, action="grant"):
         return "PENDING_NETWORK_POLICY", {}
     if (
         action == "grant"
-        and not (state_root(root=ROOT)/'secrets/connection-credentials.json').is_file()
+        and (not (state_root(root=ROOT)/'secrets/connection-credentials.json').is_file()
+             or (item.get('bindings', {}).get('authentication') == POSTGRES_CLIENT_CERTIFICATE
+                 and not credential_inputs_ready(item)))
     ):
         return "PENDING_CREDENTIALS", {
             "backend": "airflow.secrets.local_filesystem.LocalFilesystemBackend"
