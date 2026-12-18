@@ -17,12 +17,28 @@ from organize_issues import (
     action_fields,
     approval_display,
     dependency_inventory,
+    execution_digest,
     request_lifecycle,
 )
 from resource_requests import body
 
 
 class OrganizationBudgetTests(unittest.TestCase):
+    def test_artifact_is_one_report_without_credential_scope_and_retains_failed_readback(self):
+        path=Path(__file__).resolve().parents[1]/'.github/workflows/issue-organization.yml'
+        workflow=yaml.load(path.read_text(),Loader=yaml.BaseLoader)
+        step=workflow['jobs']['organize']['steps'][-1]
+        self.assertIn('!cancelled()',step['if'])
+        self.assertEqual(step['with']['path'],'${{ runner.temp }}/issue-organization.json')
+        self.assertNotIn('env',step)
+        self.assertEqual(step['with']['retention-days'],'30')
+        digest=execution_digest({'status':'NOT_VERIFIED','mutations':1,'errors':[{'status':'PROJECT_NOT_VERIFIED'}],
+            'api':{'rest_reads':20},'changes':['lineage #7'],'lineage':{'private fixture':'not console'},
+            'unrecognized':'not console'})
+        self.assertEqual(digest['changes'],['lineage #7'])
+        self.assertEqual(digest['status'],'NOT_VERIFIED')
+        self.assertNotIn('not console',json.dumps(digest))
+
     def test_metadata_uses_existing_ci_fallback_without_relaxing_public_event_policy(self):
         path=Path(__file__).resolve().parents[1]/'.github/workflows/issue-organization.yml'
         workflow=yaml.load(path.read_text(),Loader=yaml.BaseLoader)

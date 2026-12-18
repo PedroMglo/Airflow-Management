@@ -383,6 +383,44 @@ def dependency_inventory(repo,issue):
     return list(pages(f"repos/{repo}/issues/{issue['number']}/dependencies/blocked_by"))
 
 
+def comment_inventory(repo,issues):
+    """Live native batches, not a persisted cache of receipts or authorization."""
+    result={n:[] for n,i in issues.items() if not i.get('comments',0)};failed=set()
+    pending=[(n,i) for n,i in issues.items() if i.get('comments',0)]
+    query='''query($ids:[ID!]!){nodes(ids:$ids){... on Issue{id comments(first:100){
+      nodes{databaseId body createdAt updatedAt url author{login __typename}}
+      pageInfo{hasNextPage}}}}}'''
+    for offset in range(0,len(pending),20):
+        batch=pending[offset:offset+20]
+        native=[(n,i) for n,i in batch if i.get('node_id')]
+        fallback=[n for n,i in batch if not i.get('node_id')]
+        if native:
+            try:
+                response=gh('POST','graphql',{'query':query,'variables':{'ids':[i['node_id'] for _,i in native]}})
+                if response.get('errors'):raise RuntimeError('Native comment batch not verified')
+                nodes={v['id']:v for v in response['data']['nodes'] if v}
+                for n,issue in native:
+                    node=nodes.get(issue['node_id'])
+                    if not node or 'comments' not in node:failed.add(n);continue
+                    comments=node['comments']
+                    if comments['pageInfo']['hasNextPage']:
+                        fallback.append(n);continue  # Preserve the complete history.
+                    if any(type(v['databaseId']) is not int or v['databaseId']<=0 for v in comments['nodes']):
+                        raise ValueError('Native comment identity not verified')
+                    result[n]=[{'id':v['databaseId'],'body':v['body'],'created_at':v['createdAt'],
+                                'updated_at':v['updatedAt'],'html_url':v['url'],
+                                'user':{'login':((v['author']['login']+'[bot]') if v['author']
+                                        and v['author']['__typename']=='Bot' and not v['author']['login'].endswith('[bot]')
+                                        else (v['author'] or {}).get('login')),
+                                        'type':(v['author'] or {}).get('__typename')}} for v in comments['nodes']]
+            except (OSError,ValueError,RuntimeError,KeyError,TypeError):
+                failed.update(n for n,_ in native)
+        for n in fallback:
+            try:result[n]=list(pages(f'repos/{repo}/issues/{n}/comments'))
+            except (OSError,ValueError,RuntimeError,KeyError):failed.add(n)
+    return result,failed
+
+
 def classify_pr(pr,config):
     if deployment:=deployment_classification(pr):return deployment
     raw=pr.get('body') or ''
@@ -490,7 +528,18 @@ def reconcile(*,with_projects=True,dry_run=False,consumer=None,environment=None)
     def selected(c):
         return (c['lane']=='operations' and (not consumer or c['project_id']==consumer)
                 and (not environment or c.get('environment')==environment))
-    comment_cache={};dependency_cache={}
+    comment_cache={};dependency_cache={};failed_evidence_scopes=set()
+    if with_projects:
+        evidence_scopes={}
+        for n,c in classified.items():
+            if selected(c) and not c.get('parent'):
+                scope=(c['project_id'],c.get('environment','Unspecified'))
+                evidence_scopes.setdefault(scope,{})[n]=issues[n]
+        for scope,candidates in evidence_scopes.items():
+            observed,unreadable=comment_inventory(repo,candidates)
+            comment_cache.update(observed)
+            if unreadable:failed_evidence_scopes.add(scope)
+            errors.extend({'issue':n,'status':'COMMENTS_NOT_VERIFIED'} for n in unreadable)
     def read_comments(number):
         if number not in comment_cache:
             comment_cache[number]=list(pages(f'repos/{repo}/issues/{number}/comments')) if issues[number].get('comments',0) else []
@@ -502,7 +551,8 @@ def reconcile(*,with_projects=True,dry_run=False,consumer=None,environment=None)
                 except (OSError,ValueError,RuntimeError,KeyError):
                     classification['pr_status']='Awaiting CI'
                     errors.append({'pull_request':number,'status':'CI_NOT_VERIFIED'})
-        deployment_lifecycle(issues,pulls,{n:c for n,c in classified.items() if selected(c)},pull_classified,repo=repo,read_comments=read_comments)
+        deployment_lifecycle(issues,pulls,{n:c for n,c in classified.items() if selected(c)
+            and (c['project_id'],c.get('environment','Unspecified')) not in failed_evidence_scopes},pull_classified,repo=repo,read_comments=read_comments)
         classified=resource_pr_lifecycle(issues,pulls,classified,pull_classified)
     consumers=sorted({c['project_id'] for c in [*classified.values(),*pull_classified.values()] if c['lane']=='operations'})
     if any(not re.fullmatch(r'[a-z][a-z0-9_-]{2,47}',v) for v in consumers):
@@ -525,7 +575,7 @@ def reconcile(*,with_projects=True,dry_run=False,consumer=None,environment=None)
             gh('POST',f'repos/{repo}/labels',{'name':name,'color':color,'description':'Classificação automática do Airflow-Management'})
             changes.append('create label '+name)
     from operations_hierarchy import reconcile_scope
-    parents={};failed_scopes=set()
+    parents={};failed_scopes=set(failed_evidence_scopes)
     for project_id,env in scopes:
         try:
             result=reconcile_scope(project_id,env,issues,classified,config,changes,api=gh)
@@ -665,7 +715,8 @@ def reconcile(*,with_projects=True,dry_run=False,consumer=None,environment=None)
     if with_projects:
         from operation_lineage import graph, publish
         revision=gh('GET',f'repos/{repo}/git/ref/heads/main')['object']['sha']
-        operational={n:c for n,c in classified.items() if c['lane']=='operations' and not c.get('parent')}
+        operational={n:c for n,c in classified.items() if c['lane']=='operations' and not c.get('parent')
+                     and (c['project_id'],c.get('environment','Unspecified')) not in failed_scopes}
         for n in operational:read_comments(n)
         records={}
         from validation.approval import validate_record
@@ -715,6 +766,11 @@ def write_summary(result,path):
     with Path(path).open('a') as stream:stream.write('\n'.join(lines)+'\n')
 
 
+def execution_digest(result):
+    """Log public change identities/counters; keep the full graph in the report."""
+    return {key:result[key] for key in ('status','mutations','errors','api','changes') if key in result}
+
+
 if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('--without-projects',action='store_true');parser.add_argument('--report')
     parser.add_argument('--summary')
@@ -728,5 +784,5 @@ if __name__=='__main__':
     text=json.dumps(result,indent=2,ensure_ascii=False)+'\n'
     if args.report:Path(args.report).write_text(text)
     if args.summary:write_summary(result,args.summary)
-    print(json.dumps({k:result[k] for k in ('status','mutations','errors')}) if args.report else text)
+    print(json.dumps(execution_digest(result)) if args.report else text)
     raise SystemExit(1 if result['status']=='NOT_VERIFIED' else 0)
