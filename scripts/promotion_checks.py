@@ -3,9 +3,14 @@
 No consumer attestation, ingestion, test runner or extra service. Administrative
 Docker snapshots bind historical task hostnames to the observed runtime image.
 """
+import argparse
+import fcntl
+import hashlib
 import json
+import os
 import re
 import subprocess
+import time
 import uuid
 from hashlib import sha256
 from itertools import pairwise
@@ -13,7 +18,9 @@ from pathlib import Path
 from urllib.parse import quote
 
 from airflow_api import client
+from deployments import load_manifests
 from platform_environment import compose_project, state_root
+from reconcile_workflow import reviewed_main
 from resource_requests import ROOT, authority
 
 from validation.evidence import requirements
@@ -76,19 +83,112 @@ def validation_tree(revision):
 
 def observe_dev_proofs(project, runtime):
     try:
+        if os.environ.get('AIRFLOW_PROMOTION_PROJECT'):
+            return transferred_dev_proofs(project, runtime)
         return dev_proofs(project, runtime)
     except (ValueError, OSError, KeyError, TypeError, StopIteration, subprocess.SubprocessError):
         return {}
 
 
-def missing_dev_checks(components, proofs):
-    """Find PRE requirements unique to promotion, using the active catalogue."""
+def promotion_requirements(components):
     development = requirements('development', components)
     production = requirements('production', components)
-    return [
-        check for check, required in production.items()
-        if check.startswith('PRE') and (set(required) - set(development[check])) - proofs.keys()
-    ]
+    return {check: set(required) - set(development[check])
+            for check, required in production.items() if check.startswith('PRE')}
+
+
+def missing_dev_checks(components, proofs):
+    """Find PRE requirements unique to promotion, using the active catalogue."""
+    return [check for check, required in promotion_requirements(components).items() if required - proofs.keys()]
+
+
+def promotion_run(job):
+    repo = authority()['repository']
+    expected = {
+        'GITHUB_ACTIONS': 'true', 'GITHUB_EVENT_NAME': 'workflow_dispatch',
+        'GITHUB_REF': 'refs/heads/main', 'GITHUB_REF_PROTECTED': 'true',
+        'GITHUB_REPOSITORY': repo, 'GITHUB_JOB': job,
+        'GITHUB_WORKFLOW_REF': f'{repo}/.github/workflows/deploy.yml@refs/heads/main',
+    }
+    if any(os.environ.get(key) != value for key, value in expected.items()):
+        raise ValueError('Private DEV evidence must come from the protected promotion workflow')
+    revision = os.environ.get('GITHUB_SHA', '')
+    run = os.environ.get('GITHUB_RUN_ID', '')
+    attempt = os.environ.get('GITHUB_RUN_ATTEMPT', '')
+    if (not re.fullmatch('[0-9a-f]{40}', revision) or os.environ.get('GITHUB_WORKFLOW_SHA') != revision
+            or not all(re.fullmatch('[1-9][0-9]*', value) for value in (run, attempt))):
+        raise ValueError('Invalid native promotion workflow identity')
+    return {'revision': revision, 'run': run, 'attempt': attempt}
+
+
+def production_manifest(project_id):
+    manifest = next((manifest for manifest in load_manifests(target_environment='prd')
+                     if manifest['project_id'] == project_id and manifest['enabled']), None)
+    if manifest is None:
+        raise ValueError('Select a reviewed enabled PRD manifest')
+    return manifest
+
+
+def promotion_subject(manifest, project, runtime):
+    if (project['id'], project['repository_slug'], project['commit']) != (
+            manifest['project_id'], manifest['repository'], manifest['commit_sha']):
+        raise ValueError('Promotion requires the exact source revision and registered repository in DEV')
+    lock = project['requirements_lock_sha256']
+    if not re.fullmatch('[0-9a-f]{64}', lock) or not re.fullmatch('sha256:[0-9a-f]{64}', runtime):
+        raise ValueError('Promotion requires an immutable runtime and lock')
+    subject = [manifest, runtime, lock, project['components'], project.get('promotion_artifact_tasks')]
+    return hashlib.sha256(json.dumps(subject, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+
+def export_dev_proofs(project_id):
+    run = promotion_run('promotion-dev-proof')
+    if not re.fullmatch('[a-z][a-z0-9-]{2,47}', project_id):
+        raise ValueError('Select one registered project')
+    state = state_root('dev', root=ROOT)
+    with (state / 'deploy.lock').open() as lock:
+        fcntl.flock(lock, fcntl.LOCK_SH)
+        if reviewed_main() != run['revision']:
+            raise ValueError('Protected main changed before the DEV observation')
+        manifest = production_manifest(project_id)
+        receipt = json.loads((state / 'deployments/current.json').read_text())
+        if receipt.get('status') != 'PASS' or receipt.get('publication_pending') is not None:
+            raise ValueError('DEV rollout and publication must finish first')
+        project = next((project for project in receipt['projects'] if project['id'] == project_id), None)
+        if not project or not project['enabled']:
+            raise ValueError('Project is not enabled in the effective DEV release')
+        runtimes = [item for item in project['resource_envelopes'] if item['kind'] == 'runtime']
+        if len(runtimes) != 1 or runtimes[0]['id'] != project['runtime_id']:
+            raise ValueError('Expected one immutable runtime in the effective DEV release')
+        runtime = runtimes[0]['request']['runtime']['image']
+        subject = promotion_subject(manifest, project, runtime)
+        proofs = dev_proofs(project, runtime)
+        if missing_dev_checks(project['components'], proofs):
+            raise ValueError('DEV observations do not cover the native promotion requirements')
+        # Only check names leave DEV. References to Airflow runs and raw artifacts stay local.
+        keys = set().union(*promotion_requirements(project['components']).values())
+        return {**run, 'subject': subject, 'checks': sorted(keys), 'observed_at': int(time.time())}
+
+
+def transferred_dev_proofs(project, runtime):
+    if project['environment'] != 'production' or os.environ.get('AIRFLOW_PROMOTION_PROJECT') != project['id']:
+        return {}
+    run = promotion_run('deploy')
+    raw = os.environ.get('AIRFLOW_DEV_PROMOTION_PROOF', '')
+    if not raw or len(raw) > 4096:
+        return {}
+    evidence = json.loads(raw)
+    if not isinstance(evidence, dict) or set(evidence) != {*run, 'subject', 'checks', 'observed_at'}:
+        return {}
+    manifest = production_manifest(project['id'])
+    required = set().union(*promotion_requirements(project['components']).values())
+    observed_at = evidence.get('observed_at')
+    if (any(evidence.get(key) != value for key, value in run.items())
+            or evidence.get('subject') != promotion_subject(manifest, project, runtime)
+            or evidence.get('checks') != sorted(required)
+            or type(observed_at) is not int or not 0 <= time.time() - observed_at <= 900):
+        return {}
+    reference = f"Protected DEV job in GitHub Actions run {run['run']}, attempt {run['attempt']}"
+    return dict.fromkeys(required, reference)
 
 
 def promotion_tasks(project, dags):
@@ -318,3 +418,11 @@ def dev_proofs(project,runtime):
     if 'dlt' in project['components'] and any('incremental' in observed for observed in observations):
         proofs['incremental'] = ref
     return proofs
+
+
+if __name__ == '__main__':
+    args = argparse.ArgumentParser(description='Export native DEV observations for this protected promotion run')
+    args.add_argument('--export-project', required=True)
+    proof = export_dev_proofs(args.parse_args().export_project)
+    with Path(os.environ['GITHUB_OUTPUT']).open('a') as output:
+        output.write('proof=' + json.dumps(proof, separators=(',', ':')) + '\n')
