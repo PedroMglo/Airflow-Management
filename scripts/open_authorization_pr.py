@@ -8,7 +8,13 @@ import os
 import subprocess
 from pathlib import Path
 
-from approval_registry import approved_decision, proposal, record_path, scope
+from approval_registry import (
+    StaleAdministrativeSnapshot,
+    approved_decision,
+    proposal,
+    record_path,
+    scope,
+)
 from authorization_batch import (
     batch_scope,
     data_only,
@@ -37,9 +43,9 @@ from resource_requests import (
 def require_current_main(repo):
     base=gh('GET',f'repos/{repo}/git/ref/heads/main')['object']['sha']
     root=Path(__file__).resolve().parents[1]
-    local=subprocess.run(['git','-C',str(root),'rev-parse','origin/main'],text=True,capture_output=True,check=False)
+    local=subprocess.run(['git','-C',str(root),'rev-parse','HEAD'],text=True,capture_output=True,check=False)
     if local.returncode or local.stdout.strip()!=base:
-        raise RuntimeError('Administrative snapshot changed; retry with fresh main. No authorization PR created.')
+        raise StaleAdministrativeSnapshot('Administrative snapshot changed; retry with fresh main. No authorization PR created.')
     return base
 
 
@@ -360,7 +366,7 @@ def open_batch_pr(project_id,*,issue_number=None,dry_run=False,decision='approve
     # Verified App commit; fast-forward preserves the old review/history, no force push.
     commit=gh('POST',prefix+'/git/commits',{'message':'Reconciliar aprovações pendentes: '+project_id,'tree':tree,'parents':parents})
     if not commit.get('verification',{}).get('verified'):raise RuntimeError('Unverified App commit; no branch updated')
-    if require_current_main(repo)!=base:raise RuntimeError('Main changed; retry without updating approval branch')
+    if require_current_main(repo)!=base:raise StaleAdministrativeSnapshot('Main changed; retry without updating approval branch')
     if pr:
         if gh('GET',prefix+'/pulls/'+str(pr['number']))['head']['sha']!=old:raise RuntimeError('Approval head changed; retry')
         gh('PATCH',prefix+'/git/refs/heads/'+branch,{'sha':commit['sha'],'force':False})

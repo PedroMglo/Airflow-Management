@@ -183,7 +183,55 @@ def prepare_source(p):
     return target
 
 
-def run(dry_run=False):
+def reconcile_project(manifest,revision,receipt,published,dry_run):
+    """One consumer transaction under the existing environment lock."""
+    from deployment_requests import verify_promotion
+    from resource_provisioning import (
+        WorkerNotProvisioned,
+        inspect_worker,
+        read_worker_index,
+    )
+    deployment_issue=verify_promotion(manifest)
+    p=project_binding(manifest);changed=False
+    if not p['enabled']:
+        if not dry_run and active_runs(client()):
+            return {'project_id':p['id'],'status':'DEFERRED_DRAIN','resources_deleted':False},False
+        if not dry_run:
+            states=current_states()
+            changed=states.get('projects',{}).get(p['id'],{}).get('enabled') is not False
+            states.setdefault('projects',{})[p['id']]={'enabled':False,'manager_commit':revision}
+            atomic_json(CATALOG,states)
+        return {'project_id':p['id'],'status':'DISABLED','resources_deleted':False},changed
+    if dry_run:
+        source=prepare_source(p)
+        from validation.governance import discover
+        records=discover(source,p['id'],manager=True,environment=p['environment'])
+        return {'project_id':p['id'],'commit_sha':p['commit'],'status':'VALIDATED_DATA_ONLY',
+                'requests':len(records),'consumer_code_executed':False},False
+    if reviewed_main()!=revision:raise StaleAdministrativeSnapshot('Main changed; retry with a fresh administrative snapshot')
+    try:_,worker=inspect_worker(p['id'])
+    except WorkerNotProvisioned:
+        return {'project_id':p['id'],'status':'AWAITING_ROLLOUT','effective_commit':None,'desired_commit':p['commit']},False
+    index=read_worker_index(worker['Id'])
+    effective=next((v for v in index['projects'] if v['id']==p['id'] and v['enabled']),None)
+    if effective and effective.get('environment','conformance')!=p['environment']:
+        raise ValueError('Worker belongs to another environment')
+    if effective!=published.get(p['id']):effective=None
+    if not effective or effective['commit']!=p['commit'] or receipt.get('status')!='PASS':
+        if effective and effective.get('resource_envelopes'):
+            reconcile(p['id'],effective['commit'],prepare_source(effective),effective_project=effective)
+        return {'project_id':p['id'],'status':'AWAITING_ROLLOUT',
+                'effective_commit':effective['commit'] if effective else None,'desired_commit':p['commit']},False
+    source=prepare_source(p);before=admission_state(current_states(),p['id'])
+    states=reconcile(p['id'],p['commit'],source,deployment_issue=deployment_issue)
+    states.setdefault('projects',{})[p['id']]={'enabled':True,'manager_commit':revision}
+    atomic_json(CATALOG,states)
+    changed=before!=admission_state(states,p['id'])
+    if changed:refresh_bundle_ui(p['id'])
+    return {'project_id':p['id'],'resources':{key:value['status'] for key,value in states['resources'].items() if value['project_id']==p['id']}},changed
+
+
+def run(dry_run=False,consumer=None):
     revision=None if dry_run else reviewed_main()
     reports=[];changed=False
     receipt = {}
@@ -197,71 +245,35 @@ def run(dry_run=False):
     published = {}
     if receipt_status in ('PASS', 'APPLYING', 'ROLLED_BACK_PAUSED'):
         published = {p['id']: p for p in receipt.get('projects', []) if p['enabled']}
-    from deployment_requests import verify_promotion
     for manifest in load_manifests():
-        verify_promotion(manifest)
-        p=project_binding(manifest)
-        if not p['enabled']:
-            if not dry_run and active_runs(client()):
-                reports.append({'project_id':p['id'],'status':'DEFERRED_DRAIN','resources_deleted':False});continue
-            if not dry_run:
-                states=current_states()
-                changed |= states.get('projects',{}).get(p['id'],{}).get('enabled') is not False
-                states.setdefault('projects',{})[p['id']]={'enabled':False,'manager_commit':revision}
-                atomic_json(CATALOG,states)
-            reports.append({'project_id':p['id'],'status':'DISABLED','resources_deleted':False});continue
-        if dry_run:
-            source=prepare_source(p)
-            from validation.governance import discover
-            records=discover(source,p['id'],manager=True,environment=p['environment'])
-            reports.append({'project_id':p['id'],'commit_sha':p['commit'],'status':'VALIDATED_DATA_ONLY',
-                'requests':len(records),'consumer_code_executed':False});continue
-        if reviewed_main()!=revision:raise ValueError('Main changed; retry with a fresh administrative snapshot')
-        # A reviewed candidate may still fail parsing, audit or dependency
-        # checks. Until GitOps installs it, maintain only the worker's grants.
-        from resource_provisioning import (
-            WorkerNotProvisioned,
-            inspect_worker,
-            read_worker_index,
-        )
-        try:_,worker=inspect_worker(p['id'])
-        except WorkerNotProvisioned:
-            reports.append({'project_id':p['id'],'status':'AWAITING_ROLLOUT','effective_commit':None,'desired_commit':p['commit']})
-            continue
-        index=read_worker_index(worker['Id'])
-        effective=next((v for v in index['projects'] if v['id']==p['id'] and v['enabled']),None)
-        if effective and effective.get('environment','conformance')!=p['environment']:
-            raise ValueError('Worker belongs to another environment')
-        # A staged worker already carries the candidate index before PRE checks.
-        if effective != published.get(p['id']):
-            effective = None
-        if not effective or effective['commit'] != p['commit'] or receipt_status != 'PASS':
-            if effective and effective.get('resource_envelopes'):
-                old_source=prepare_source(effective)
-                reconcile(p['id'],effective['commit'],old_source,effective_project=effective)
-            reports.append({'project_id':p['id'],'status':'AWAITING_ROLLOUT',
-                'effective_commit':effective['commit'] if effective else None,'desired_commit':p['commit']})
-            continue
-        source=prepare_source(p)
-        before=admission_state(current_states(),p['id'])
-        states=reconcile(p['id'],p['commit'],source)
-        states.setdefault('projects',{})[p['id']]={'enabled':True,'manager_commit':revision}
-        atomic_json(CATALOG,states)
-        if before!=admission_state(states,p['id']):
-            changed=True
-            refresh_bundle_ui(p['id'])
-        reports.append({'project_id':p['id'],'resources':{key:value['status'] for key,value in states['resources'].items() if value['project_id']==p['id']}})
+        if consumer and manifest['project_id']!=consumer:continue
+        try:
+            result,mutated=reconcile_project(manifest,revision,receipt,published,dry_run)
+            changed |= mutated;reports.append(result)
+        except (StaleAdministrativeSnapshot,PendingAdministrativeCI) as exc:
+            exc.completed_projects=reports
+            raise
+        except (OSError,ValueError,RuntimeError,KeyError,subprocess.SubprocessError):
+            # Local enforcement/leases continue independently. No failed read is
+            # converted into rejection, withdrawal or success for this consumer.
+            reports.append({'project_id':manifest['project_id'],'status':'NOT_VERIFIED'})
     if changed:
         gh('POST',f"repos/{authority()['repository']}/actions/workflows/issue-organization.yml/dispatches",{'ref':'main'})
-    return {'manager_commit':revision,'dry_run':dry_run,'projects':reports}
+    return {'manager_commit':revision,'dry_run':dry_run,'projects':reports,
+            'status':'NOT_VERIFIED' if any(r.get('status')=='NOT_VERIFIED' for r in reports) else 'PASS'}
 
 
 if __name__=='__main__':
-    parser=argparse.ArgumentParser();parser.add_argument('--dry-run',action='store_true');args=parser.parse_args()
+    parser=argparse.ArgumentParser();parser.add_argument('--dry-run',action='store_true');parser.add_argument('--consumer');args=parser.parse_args()
     lock=state_root(root=ROOT)/'deploy.lock';lock.parent.mkdir(parents=True,exist_ok=True)
     with lock.open('a') as handle:
         fcntl.flock(handle,fcntl.LOCK_EX)
-        try:result=run(args.dry_run)
+        try:result=run(args.dry_run,args.consumer)
         except (StaleAdministrativeSnapshot,PendingAdministrativeCI) as exc:
-            result={'status':'DEFERRED_CI' if isinstance(exc,PendingAdministrativeCI) else 'DEFERRED_REVISION','services_changed':False}
-        print(json.dumps(result,indent=2))
+            completed=getattr(exc,'completed_projects',[])
+            result={'status':'DEFERRED_CI' if isinstance(exc,PendingAdministrativeCI) else 'DEFERRED_REVISION',
+                    'services_changed':None if completed else False,'completed_projects':completed}
+    from administrative_recovery import recover_revision
+    if not args.dry_run:result=recover_revision(result,'reconcile-resources.yml')
+    print(json.dumps(result,indent=2))
+    raise SystemExit(1 if result.get('status')=='NOT_VERIFIED' else 0)

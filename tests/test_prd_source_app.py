@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from contextlib import nullcontext
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
@@ -22,6 +23,31 @@ class ProductionSourceAppTests(unittest.TestCase):
 
     def install(self, secret=b'synthetic-test-value'):
         return provision.install(self.state, self.project, secret, self.check_revision)
+
+    def test_root_can_own_only_the_secure_parent_directory(self):
+        parent = self.state.parent
+        read_metadata = Path.lstat
+        runner_uid = provision.os.getuid()
+        for path, uid, mode, accepted in [
+            (parent, 0, stat.S_IFDIR | 0o755, True),
+            (parent, 0, stat.S_IFDIR | 0o775, False),
+            (parent, 0, stat.S_IFLNK | 0o755, False),
+            (parent, runner_uid + 1, stat.S_IFDIR | 0o755, False),
+            (self.state, 0, stat.S_IFDIR | 0o700, runner_uid == 0),
+        ]:
+            expected_metadata = SimpleNamespace(st_uid=uid, st_mode=mode)
+
+            def metadata(selected, fixture_path=path, fixture=expected_metadata):
+                if selected == fixture_path:
+                    return fixture
+                return read_metadata(selected)
+
+            with self.subTest(path=path, uid=uid, mode=mode), patch.object(Path, 'lstat', metadata):
+                if accepted:
+                    provision.check_production_state(self.state)
+                else:
+                    with self.assertRaises(ValueError):
+                        provision.check_production_state(self.state)
 
     def test_verified_input_is_installed_once_with_private_mode(self):
         def verify_candidate(project, path):

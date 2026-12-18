@@ -22,8 +22,10 @@ class PlatformIncidentTests(unittest.TestCase):
                 if 'labels' in value:issues[0]['labels']=[{'name':v} for v in value['labels']]
                 if 'state' in value:issues[0]['state']=value['state']
                 return issues[0]
+            if method=='DELETE' and path.endswith('/labels/alert:pending'):
+                issues[0]['labels']=[v for v in issues[0]['labels'] if v['name']!='alert:pending'];return None
             raise AssertionError((method,path))
-        with patch('resource_requests.gh',side_effect=gh),patch.object(platform_observability,'gh',side_effect=gh),patch.object(platform_observability,'native_send') as send,patch.object(platform_observability,'authority',return_value={'repository':'owner/manager'}):
+        with patch('resource_requests.gh',side_effect=gh),patch.object(platform_observability,'gh',side_effect=gh),patch.object(platform_observability,'deliver_incident',return_value=True) as send,patch.object(platform_observability,'authority',return_value={'repository':'owner/manager'}):
             first=platform_observability.reconcile_incident('health',['fixture: stopped'])
             second=platform_observability.reconcile_incident('health',['fixture: stopped'])
             self.assertTrue(first['email_sent']);self.assertFalse(second['email_sent'])
@@ -44,6 +46,6 @@ class PlatformIncidentTests(unittest.TestCase):
     def test_delivery_failure_keeps_issue_pending_without_retrying_data(self):
         issue={'number':99,'html_url':'https://example.test/99','body':'<!-- airflow-platform-alert:health -->',
             'labels':[{'name':'platform:incident'},{'name':'alert:pending'}],'user':{'login':'github-actions[bot]'}}
-        with patch.object(platform_observability,'pages',return_value=[issue]),patch.object(platform_observability,'gh',return_value=[issue]) as gh,patch.object(platform_observability,'native_send',side_effect=RuntimeError('fixture channel unavailable')),patch.object(platform_observability,'authority',return_value={'repository':'owner/manager'}):
+        with patch.object(platform_observability,'pages',return_value=[issue]),patch.object(platform_observability,'gh',return_value=[issue]) as gh,patch.object(platform_observability,'deliver_incident',side_effect=RuntimeError('fixture channel unavailable')),patch.object(platform_observability,'authority',return_value={'repository':'owner/manager'}):
             with self.assertRaises(RuntimeError):platform_observability.reconcile_incident('health',['fixture: stopped'])
             self.assertFalse(any(c.args[0]=='PATCH' for c in gh.call_args_list))
