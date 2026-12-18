@@ -58,6 +58,7 @@ def ensure_select(project,name,options,changes):
             values.extend({'name':value,'color':colors[(len(values)+i)%len(colors)],'description':''} for i,value in enumerate(missing))
             graphql('''mutation($id:ID!,$options:[ProjectV2SingleSelectFieldOptionInput!]){updateProjectV2Field(input:{fieldId:$id,singleSelectOptions:$options}){projectV2Field{... on ProjectV2SingleSelectField{id}}}}''',{'id':current['id'],'options':values})
             changes.append('extend field '+name)
+        else:return project
     return project_details(project['id'])
 
 
@@ -87,6 +88,7 @@ def ensure_view(owner_id,project,name,layout,filter_query,visible,group,vertical
     elif current['layout']!=layout or (current['filter'] or '')!=filter_query:
         graphql('''mutation($id:ID!,$layout:ProjectV2ViewLayout,$filter:String!,$fields:[ID!]){updateProjectV2View(input:{viewId:$id,layout:$layout,filter:$filter,configuration:{visibleFieldIds:$fields}}){projectV2View{id}}}''',{'id':current['id'],'layout':layout,'filter':filter_query,'fields':selected})
         changes.append('update view '+name)
+    else:return project
     return project_details(project['id'])
 
 
@@ -120,8 +122,21 @@ def set_issue_fields(project,issue,values,items,changes):
         items.append(item);changes.append('add issue #'+str(issue['number']))
     current={v['field']['name']:v['name'] for v in item['fieldValues']['nodes'] if v.get('field')}
     fields={v['name']:v for v in project['fields']['nodes'] if v and 'options' in v}
+    pending=[]
     for name,value in values.items():
-        field=fields[name];option=next(v for v in field['options'] if v['name'].casefold()==value.casefold())
+        field=fields[name];option=next((v for v in field['options'] if v['name'].casefold()==value.casefold()),None)
+        if option is None:raise ValueError('Missing native Project field option')
         if current.get(name,'').casefold()==value.casefold():continue
-        graphql('''mutation($project:ID!,$item:ID!,$field:ID!,$option:String!){updateProjectV2ItemFieldValue(input:{projectId:$project,itemId:$item,fieldId:$field,value:{singleSelectOptionId:$option}}){projectV2Item{id}}}''',{'project':project['id'],'item':item['id'],'field':field['id'],'option':option['id']})
+        pending.append((name,value,field['id'],option['id']))
+    if not pending:return
+    # Native GraphQL aliases batch fields of one card. Authorization/liveness is
+    # still read back; a partial mutation is retried from observed native state.
+    variables={'project':project['id'],'item':item['id']};declarations=['$project:ID!','$item:ID!'];mutations=[]
+    for i,(_,_,field,option) in enumerate(pending):
+        declarations.extend([f'$field{i}:ID!',f'$option{i}:String!'])
+        variables.update({f'field{i}':field,f'option{i}':option})
+        mutations.append(f'f{i}:updateProjectV2ItemFieldValue(input:{{projectId:$project,itemId:$item,fieldId:$field{i},value:{{singleSelectOptionId:$option{i}}}}}){{projectV2Item{{id}}}}')
+    graphql('mutation('+','.join(declarations)+'){'+''.join(mutations)+'}',variables)
+    for name,value,_,_ in pending:
         changes.append('set #'+str(issue['number'])+' '+name+'='+value)
+    item['fieldValues']['nodes']=[{'field':{'name':name},'name':value} for name,value in (current|values).items()]

@@ -65,19 +65,24 @@ def verify_source(project, key):
             raise ValueError('GitHub App source revision differs from the selected revision')
 
 
-def check_private_path(path, file_type, *, allowed_mode):
+def check_private_path(path, file_type, *, allowed_mode, allow_root_owner=False):
     metadata = path.lstat()
     mode = stat.S_IMODE(metadata.st_mode)
-    if (not file_type(metadata.st_mode) or metadata.st_uid != os.getuid()
-            or mode & ~allowed_mode):
+    owner_ok = metadata.st_uid == os.getuid() or (allow_root_owner and metadata.st_uid == 0)
+    if not file_type(metadata.st_mode) or not owner_ok or mode & ~allowed_mode:
         raise ValueError('Unexpected source identity state ownership, type or mode')
     return mode
 
 
+def check_production_state(state):
+    # The privileged VPS bootstrap may create the environments directory.
+    check_private_path(state.parent, stat.S_ISDIR, allowed_mode=0o755, allow_root_owner=True)
+    check_private_path(state, stat.S_ISDIR, allowed_mode=0o755)
+
+
 def install(state, project, secret, check_revision):
     with gate('SOURCE_KEY_DIRECTORY_INVALID'):
-        check_private_path(state.parent, stat.S_ISDIR, allowed_mode=0o755)
-        check_private_path(state, stat.S_ISDIR, allowed_mode=0o755)
+        check_production_state(state)
         target = app_key_path(state, project)
         target.parent.mkdir(mode=0o700, exist_ok=True)
         check_private_path(target.parent, stat.S_ISDIR, allowed_mode=0o700)
@@ -118,8 +123,7 @@ def main(secret):
         if environment()['id'] != 'prd':
             raise ValueError('Expected production runner state')
         state = state_root(root=ROOT)
-        check_private_path(state.parent, stat.S_ISDIR, allowed_mode=0o755)
-        check_private_path(state, stat.S_ISDIR, allowed_mode=0o755)
+        check_production_state(state)
     with gate('DEPLOY_LOCK_INVALID'):
         lock_fd = os.open(state / 'deploy.lock', os.O_CREAT | os.O_NOFOLLOW | os.O_RDWR, 0o600)
     with os.fdopen(lock_fd, 'r+') as lock:

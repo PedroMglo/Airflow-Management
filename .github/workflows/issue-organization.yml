@@ -2,8 +2,6 @@ name: Maintain native issue organization
 on:
   issues:
     types: [opened, edited, closed, reopened, labeled, unlabeled, milestoned, demilestoned]
-  pull_request_target:
-    types: [opened, edited, closed, reopened, ready_for_review, converted_to_draft, synchronize]
   repository_dispatch:
     types: [issue-organization]
   workflow_dispatch:
@@ -23,7 +21,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   organize:
-    # CI completion also covers PRs whose pull_request_target delivery fails.
+    # Public-repository policy blocks pull_request_target by default. Keep that
+    # protection; use native CI completion and the periodic lifecycle fallback.
     # Only protected-main administrative code runs; no PR checkout or execution.
     if: >-
       github.ref == 'refs/heads/main' && github.ref_protected &&
@@ -35,7 +34,9 @@ jobs:
            startsWith(github.event.workflow_run.head_branch, 'resource-authorization/'))) ||
          (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main'))))
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # First migration includes historical parents/cards. Preserve completed
+    # native writes instead of killing the same reconciliation before readback.
+    timeout-minutes: 30
     steps:
       - name: Checkout trusted administrative code only
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -54,4 +55,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PROJECTS_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
         run: |
-          python scripts/organize_issues.py --report "$RUNNER_TEMP/issue-organization.json"
+          python scripts/organize_issues.py --report "$RUNNER_TEMP/issue-organization.json" --summary "$GITHUB_STEP_SUMMARY"
