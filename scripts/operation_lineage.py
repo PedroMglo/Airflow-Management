@@ -20,7 +20,7 @@ from resource_requests import (
 MARKER_LINEAGE='<!-- airflow-operational-lineage:v1 -->'
 
 
-def graph(repo,issues,pulls,classified,comments,dependencies,*,revision,registry_records=None):
+def graph(repo,issues,pulls,classified,comments,dependencies,*,revision,registry_records=None,historical_publishers=()):
     nodes={};edges=set();requests={};proposals={}
     base='https://github.com/'+repo
     def node(key,kind,url=None):
@@ -65,7 +65,10 @@ def graph(repo,issues,pulls,classified,comments,dependencies,*,revision,registry
                 other=node('dependency:'+str(blocker['id']),'dependency',blocker.get('html_url') or blocker['url'])
                 edge(request,other,'blocked by')
         for comment in comments.get(number,[]):
-            if (comment.get('user') or {}).get('login')!='github-actions[bot]':continue
+            actor=(comment.get('user') or {}).get('login')
+            historical=(actor!='github-actions[bot]' and actor in historical_publishers and issue.get('state')=='closed'
+                        and issue.get('state_reason')=='completed')
+            if actor!='github-actions[bot]' and not historical:continue
             text=comment.get('body') or ''
             if not text.startswith(('Verificação nativa do recurso: PASS\n','<!-- deployment-matrix ')):continue
             try:value=json.loads(text.split('\n```json\n',1)[1].split('\n```',1)[0])
@@ -73,18 +76,20 @@ def graph(repo,issues,pulls,classified,comments,dependencies,*,revision,registry
             if item and (value.get('request_sha256')!=item['request_sha256'] or value.get('status')!='VERIFIED'):continue
             if item and value.get('scope') and any(value['scope'].get(k)!=item.get(k)
                 for k in ('project_id','environment','kind','id','repository','commit','path')):continue
-            if not item and any(value.get(k)!=v for k,v in {'project':scope[0],'environment':scope[1],'sha':sha}.items()):continue
-            effective=True
+            if not item and any(value.get(k)!=v for k,v in {
+                'project':scope[0],'environment':scope[1],'branch':manifest['branch'],'sha':sha}.items()):continue
+            effective=not historical
             if not item:
                 from validation.evidence import wire_validator
                 if not wire_validator().is_valid(value):continue
-                effective=value['status']=='PASS' and value['pre_ready'] and all(
+                effective=not historical and value['status']=='PASS' and value['pre_ready'] and all(
                     v['status']=='PASS' for v in value['checks'] if v['id'].startswith('POST-'))
             url=comment.get('html_url') or comment.get('url')
             if not url:continue
-            receipt=node('receipt:'+str(comment['id']),'reported effective receipt' if effective else 'validation report',url)
+            kind='historical administrator report' if historical else 'reported effective receipt' if effective else 'validation report'
+            receipt=node('receipt:'+str(comment['id']),kind,url)
             edge(request,receipt,'reports')
-            if item:edge(receipt,node('provisioning:'+str(comment['id']),'provisioning evidence',url),'effective result')
+            if item and effective:edge(receipt,node('provisioning:'+str(comment['id']),'provisioning evidence',url),'effective result')
             manager=value.get('administrative_commit') or value.get('manager')
             if re.fullmatch('[0-9a-f]{40}',manager or ''):
                 edge(receipt,node('manager:'+manager,'administrative revision',base+'/commit/'+manager),'administrative revision')

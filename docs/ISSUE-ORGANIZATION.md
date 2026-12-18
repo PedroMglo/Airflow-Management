@@ -112,6 +112,10 @@ atualizando apenas o seu próprio índice após readback. Recibos e comentários
 históricos permanecem. Os recibos novos de recursos acrescentam o âmbito, commit
 administrativo e workflow; os antigos continuam reconhecidos sem migração ou
 reaprovação. Propostas individuais históricas e lotes são indexados.
+Relatórios antigos de administradores registados só entram no índice para pedidos
+encerrados como completed, após validar hash/âmbito. São identificados como
+históricos, sem criar prova de grant atual ou alterar autorização. Relatórios de
+deployment têm de corresponder também à branch exata do pedido.
 
 A interface é evidência por identidade e URL, sem credenciais, SQL ou acoplamento
 a um provider. Pode ser reutilizada pelo PostgreSQL Manager na adoção do #263.

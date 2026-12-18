@@ -13,6 +13,31 @@ from resource_requests import body
 
 
 class LineageTests(unittest.TestCase):
+    def test_deployment_history_keeps_registered_reports_and_rejects_other_branch(self):
+        from deployment_requests import request_body
+
+        from validation.evidence import report, requirements
+        manifest={'project_id':'sample','contract_version':1,'repository':'owner/project',
+                  'commit_sha':'b'*40,'environment':'development','branch':'air-dev',
+                  'bundle_path':'airflow','enabled':True}
+        _,_,text=request_body(manifest,'initial',[])
+        issue={'body':text,'state':'closed','state_reason':'completed','user':{'login':'github-actions[bot]'}}
+        c={7:{'lane':'operations','project_id':'sample','environment':'development','category':'deployments'}}
+        proofs={key:'observed' for group in requirements('development',['airflow']).values() for key in group}
+        receipt=report(manifest,['airflow'],proofs,revision='a'*40,run='42',
+                       fingerprint=manifest,runtime='sha256:'+'c'*64,post=True)
+        def index(value,actor):
+            comment={'id':9,'user':{'login':actor},'html_url':'https://github.com/owner/manager/issues/7#issuecomment-9',
+                     'body':'<!-- deployment-matrix sample -->\n```json\n'+json.dumps(value)+'\n```'}
+            return lineage.graph('owner/manager',{7:issue},{},c,{7:[comment]},{},revision='a'*40,historical_publishers=['owner'])
+        history=index(receipt,'owner')
+        self.assertEqual(history['nodes']['receipt:9']['kind'],'historical administrator report')
+        self.assertIn('workflow:https://github.com/owner/manager/actions/runs/42',history['nodes'])
+        self.assertEqual(index(receipt,'github-actions[bot]')['nodes']['receipt:9']['kind'],'reported effective receipt')
+        for actor in ['owner','github-actions[bot]']:
+            self.assertNotIn('receipt:9',index(receipt|{'branch':'main'},actor)['nodes'])
+        self.assertNotIn('receipt:9',index(receipt,'outsider')['nodes'])
+
     def test_equal_hash_from_distinct_repositories_never_shares_contract_or_current_approval(self):
         from approval_registry import record_path
         item={'display_version':4,'kind':'access','id':'sample_state','project_id':'sample','branch':'air-dev',
@@ -55,6 +80,20 @@ class LineageTests(unittest.TestCase):
             graph=lineage.graph('owner/manager',{7:issue},{8:proposal},c,{7:[comment(value,actor)]},{},revision='a'*40)
             self.assertNotIn('receipt:9',graph['nodes'])
         self.assertNotIn('recorded approve',[n['kind'] for n in graph['nodes'].values()])
+
+        # Registered historical administrators are linked conservatively, never
+        # promoted to an effective grant by a closed issue or PASS prose.
+        closed=issue|{'state':'closed','state_reason':'completed'}
+        graph=lineage.graph('owner/manager',{7:closed},{},c,{7:[comment(receipt,'owner')]},{},
+                            revision='a'*40,historical_publishers=['owner'])
+        self.assertEqual(graph['nodes']['receipt:9']['kind'],'historical administrator report')
+        self.assertNotIn('provisioning:9',graph['nodes'])
+        self.assertIn(['issue:7','receipt:9','reports'],graph['edges'])
+        for value,request in [(receipt,issue|{'state':'open'}),(wrong,closed),
+                              (receipt,closed|{'state_reason':'not_planned'})]:
+            graph=lineage.graph('owner/manager',{7:request},{},c,{7:[comment(value,'owner')]},{},
+                                revision='a'*40,historical_publishers=['owner'])
+            self.assertNotIn('receipt:9',graph['nodes'])
 
     def test_unchanged_project_fields_require_no_detail_reads_and_one_write_per_card(self):
         project={'id':'P','fields':{'nodes':[{'id':'F1','name':'Status','options':[{'id':'O1','name':'Ready'}]},
