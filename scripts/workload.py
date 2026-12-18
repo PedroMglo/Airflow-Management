@@ -306,7 +306,10 @@ def overlay(projects,policy,*,target_environment=None):
                     raise ValueError('HTTPS proxy network belongs to another project or environment')
                 worker_networks[name] = {'name': network, 'external': True}
             for item in endpoints:
-                name = private_endpoint_name(pid, item['request']['access']['host'])
+                request = item['request']
+                target = (item['bindings'].get('connection', request['connection'])
+                          if item['kind'] == 'connection' else request['access'])
+                name = private_endpoint_name(pid, target['host'])
                 network = selected['compose_project'] + '_' + name
                 if item['project_id'] != pid or item['bindings']['private_endpoint']['worker_network'] != network:
                     raise ValueError('Private endpoint network belongs to another project or environment')
