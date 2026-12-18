@@ -15,11 +15,19 @@ def private_endpoint_name(project, host):
     return f"{project}-private-{host}"
 
 
-def private_endpoint_binding(contract, policy):
-    access = contract["access"]
-    if access["type"] != "network":
-        return None
-    host = access["host"]
+def private_endpoint_binding(contract, policy, *, connection=None):
+    if connection is None:
+        target = contract["access"]
+        if target["type"] != "network":
+            return None
+        protocol = target["protocol"]
+    else:
+        if connection.get("conn_type") != "postgres":
+            return None
+        target = connection
+        protocol = "tcp"
+    host = target.get("host")
+    port = target.get("port")
     project = contract["request"]["project_id"]
     destination = policy.get("network_destinations", {}).get(host, {})
     binding = destination.get("private_endpoints", {}).get(project)
@@ -28,9 +36,10 @@ def private_endpoint_binding(contract, policy):
     if (
         not isinstance(binding, dict)
         or binding.keys() != {"container", "image", "worker_network"}
-        or not HOST.fullmatch(host)
-        or access["protocol"] != "tcp"
-        or destination.get("ports") != [access["port"]]
+        or not isinstance(host, str) or not HOST.fullmatch(host)
+        or protocol != "tcp"
+        or type(port) is not int or not 1 <= port <= 65535
+        or destination.get("ports") != [port]
         or any(not isinstance(binding[key], str) or not NAME.fullmatch(binding[key])
                for key in ("container", "worker_network"))
         or not isinstance(binding["image"], str)
