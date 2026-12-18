@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "pdkp_personal_inventory",
+  "issue_number": 756,
+  "kind": "connection",
+  "project_id": "pdkp",
+  "request_sha256": "db8bf31696f61f778d35f3902e333bdf0ddcc4583c23f95087267057ff7891f7",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "4c2f7d811cf786cf9d3536fc1b38d2f4c7ace5c4",
+    "path": "airflow/contracts/connections/pdkp_personal_inventory.yml",
+    "repository": "PedroMglo-Labs/knowledge-base"
+  }
+}
