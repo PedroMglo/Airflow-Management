@@ -21,6 +21,7 @@ from runtime_policy import (
     production_image_exception_matches,
 )
 
+from validation.connections import public_connection
 from validation.https_egress import (
     https_proxy_binding,
     private_endpoint_binding,
@@ -248,14 +249,19 @@ def verified_https_proxy(item, profile, worker, policy):
 
 
 def verified_private_endpoint(item, profile, worker, policy):
-    expected = private_endpoint_binding(item['request'], policy)
+    request = item['request']
+    is_connection = item['kind'] == 'connection'
+    connection = public_connection(request, policy) if is_connection else None
+    expected = private_endpoint_binding(request, policy, connection=connection)
     if expected != item.get('bindings', {}).get('private_endpoint'):
         raise ValueError('Private endpoint differs from the immutable approval')
     if expected is None:
         return None
 
-    access = item['request']['access']
-    host = access['host']
+    if is_connection and connection != item['bindings'].get('connection', request['connection']):
+        raise ValueError('Private endpoint Connection differs from the immutable approval')
+    target = connection if is_connection else request['access']
+    host = target['host']
     project = item['project_id']
     network_name = f'{compose_project()}_{private_endpoint_name(project, host)}'
     if (profile['scope'] != 'project' or profile['trusted_projects'] != [project]
@@ -274,7 +280,7 @@ def verified_private_endpoint(item, profile, worker, policy):
             or network['Name'] != network_name or network['Driver'] != 'bridge' or not network['Internal']
             or set(network['Containers'] or {}) != {worker['Id'], peer['Id']}):
         raise ValueError('Running private endpoint differs from the approved topology')
-    return str(ipaddress.IPv4Address(attachment['IPAddress'])), access['port']
+    return str(ipaddress.IPv4Address(attachment['IPAddress'])), target['port']
 
 
 def reconcile_network(project_id,approved_items):
@@ -305,11 +311,11 @@ def reconcile_network(project_id,approved_items):
             if proxy is not None:
                 endpoints.add(proxy)
                 continue
-            endpoint = verified_private_endpoint(item, profile, worker, policy)
-            if endpoint is not None:
-                endpoints.add(endpoint)
-                continue
         else:continue
+        endpoint = verified_private_endpoint(item, profile, worker, policy)
+        if endpoint is not None:
+            endpoints.add(endpoint)
+            continue
         target=policy.get('network_destinations',{}).get(host)
         if not target or port not in target['ports']:raise ValueError('Network endpoint is not centrally enabled')
         if 'dns_name' in target:
