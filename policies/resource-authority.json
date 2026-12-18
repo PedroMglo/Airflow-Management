@@ -553,6 +553,20 @@
             "mode": "rw",
             "directory_mode": "0700"
           }
+        },
+        "home-water": {
+          "home_water_artifacts": {
+            "name": "airflow-management_home-water-artifacts",
+            "mount_path": "/opt/airflow/artifacts/home-water",
+            "mode": "rw",
+            "directory_mode": "0700"
+          },
+          "home_water_billing_reviews": {
+            "name": "airflow-management_home-water-reviewed-billing-dev-fixture",
+            "mount_path": "/opt/airflow/project-state/home-water/reviewed-billing",
+            "mode": "ro",
+            "directory_mode": "0700"
+          }
         }
       },
       "network_destinations": {
