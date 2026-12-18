@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "production",
+  "id": "pdkp_intake_secrets",
+  "issue_number": 658,
+  "kind": "access",
+  "project_id": "pdkp",
+  "request_sha256": "4b39689ce6093065941ca0fb4fed528e8cc581b3e31fafef6200561f6a66e87a",
+  "source": {
+    "branch": "main",
+    "commit_sha": "8aa8a9a32e34e4fd6caefe3c11b193377a7d1a4d",
+    "path": "airflow/contracts/access/pdkp_intake_secrets.yml",
+    "repository": "PedroMglo-Labs/knowledge-base"
+  }
+}

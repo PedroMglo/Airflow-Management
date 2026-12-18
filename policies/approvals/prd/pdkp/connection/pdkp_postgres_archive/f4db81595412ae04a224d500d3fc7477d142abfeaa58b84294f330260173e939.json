@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "production",
+  "id": "pdkp_postgres_archive",
+  "issue_number": 648,
+  "kind": "connection",
+  "project_id": "pdkp",
+  "request_sha256": "f4db81595412ae04a224d500d3fc7477d142abfeaa58b84294f330260173e939",
+  "source": {
+    "branch": "main",
+    "commit_sha": "8aa8a9a32e34e4fd6caefe3c11b193377a7d1a4d",
+    "path": "airflow/contracts/connections/pdkp_postgres_archive.yml",
+    "repository": "PedroMglo-Labs/knowledge-base"
+  }
+}
