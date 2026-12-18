@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 from resource_requests import authority
 
-from validation.connections import public_connection
+from validation.connections import certificate_only, public_connection
 
 
 def atomic_json(path, value):
@@ -56,15 +56,17 @@ def resolve(value, credentials_file):
     """References are allowlisted centrally, never converted into arbitrary file paths."""
     from airflow.secrets.local_filesystem import LocalFilesystemBackend
 
-    conn = public_connection(value,authority())
+    policy = authority()
+    conn = public_connection(value, policy)
     ref = value["credentials"]["secret_ref"]
-    allowed = authority()["credential_refs"].get(ref)
+    allowed = policy["credential_refs"].get(ref)
     if not allowed or allowed["project_id"] != value["request"]["project_id"]:
         return None
+    cert = certificate_only(value, policy)
     if any(
         conn.get(key) != expected
         for key, expected in allowed.items()
-        if key != "project_id"
+        if key not in {"project_id", "authentication"}
     ):
         return None
     if not Path(credentials_file).is_file():
@@ -72,13 +74,12 @@ def resolve(value, credentials_file):
     credential = LocalFilesystemBackend(
         connections_file_path=str(credentials_file)
     ).get_connection(ref)
-    if (
-        credential is None
-        or credential.conn_type != conn["conn_type"]
-        or not credential.password
-    ):
+    if credential is None or credential.conn_type != conn["conn_type"]:
         return None
-    if credential.login and credential.login != conn["login"]:
+    if cert:
+        if credential.login != conn["login"] or credential.password is not None:
+            return None
+    elif not credential.password or (credential.login and credential.login != conn["login"]):
         return None
     conn["password"] = credential.password
     conn.pop("conn_id")

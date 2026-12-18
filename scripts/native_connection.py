@@ -13,7 +13,7 @@ from provision_connections import (
 )
 from resource_requests import authority
 
-from validation.connections import public_connection, validate_request
+from validation.connections import certificate_only, public_connection, validate_request
 
 
 def connectivity(conn_id, fields):
@@ -45,9 +45,13 @@ def verify_worker(contract):
     connection = LocalFilesystemBackend(**kwargs).get_connection(
         contract["connection"]["conn_id"]
     )
-    if connection is None or not connection.password:
+    policy = authority()
+    cert = certificate_only(contract, policy)
+    if connection is None:
         return {"status": "PENDING_WORKER_BACKEND"}
-    expected=public_connection(contract,authority())
+    if (cert and connection.password is not None) or (not cert and not connection.password):
+        return {"status": "PENDING_WORKER_BACKEND"}
+    expected=public_connection(contract, policy)
     for field in ["conn_type", "host", "port", "schema", "login"]:
         if getattr(connection, field) != expected[field]:
             return {"status": "DRIFT"}
