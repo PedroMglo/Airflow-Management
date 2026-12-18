@@ -108,6 +108,15 @@ O GitOps revalida a main antes de confirmar. Uma alteração ao código, às
 políticas ou ao catálogo obriga a nova preparação. Uma aprovação estritamente
 aditiva pode preservar a transação, que continua a usar o snapshot inicial.
 
+Quando DEV e PRD correm em hosts distintos, o operador pode indicar um único
+`promotion_project` no workflow de deployment da main protegida. O job DEV lê o
+recibo, a API, o worker e os artefactos nativos sob o lock DEV. O job PRD recebe
+só os IDs dos checks positivos e o vínculo ao manifesto, imagem e lock exatos,
+na mesma revisão e tentativa do workflow. Os dados, artefactos e IDs privados
+dos DagRuns continuam no host DEV. Uma prova ausente, divergente ou com mais de
+15 minutos mantém a promoção pendente. Um retry requer ambos os jobs para essa
+tentativa. O workflow sem `promotion_project` mantém a reconciliação habitual.
+
 Quando o rollout exigir uma janela com a main fixa, coordenar no issue e
 registar as proteções atuais. Criar uma regra GitHub adicional **Restrict
 updates**, só para `refs/heads/main`, sem bypass, e registar o ID. Libertar os
