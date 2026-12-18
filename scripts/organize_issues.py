@@ -715,6 +715,11 @@ def write_summary(result,path):
     with Path(path).open('a') as stream:stream.write('\n'.join(lines)+'\n')
 
 
+def execution_digest(result):
+    """Log public change identities/counters; keep the full graph in the report."""
+    return {key:result[key] for key in ('status','mutations','errors','api','changes') if key in result}
+
+
 if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('--without-projects',action='store_true');parser.add_argument('--report')
     parser.add_argument('--summary')
@@ -728,5 +733,5 @@ if __name__=='__main__':
     text=json.dumps(result,indent=2,ensure_ascii=False)+'\n'
     if args.report:Path(args.report).write_text(text)
     if args.summary:write_summary(result,args.summary)
-    print(json.dumps({k:result[k] for k in ('status','mutations','errors')}) if args.report else text)
+    print(json.dumps(execution_digest(result)) if args.report else text)
     raise SystemExit(1 if result['status']=='NOT_VERIFIED' else 0)

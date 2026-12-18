@@ -117,6 +117,14 @@ encerrados como completed, após validar hash/âmbito. São identificados como
 históricos, sem criar prova de grant atual ou alterar autorização. Relatórios de
 deployment têm de corresponder também à branch exata do pedido.
 
+Cada run conserva o relatório JSON, incluindo o grafo bidirecional e readback dos
+cartões, num artefacto GitHub Actions identificado por run/attempt, durante 30 dias.
+Só se publica esse ficheiro de apresentação; diretórios do runner, credenciais e
+corpos de comentários não são incluídos. Resultados parciais NOT_VERIFIED também
+são conservados quando o relatório existe, sem transformar falha em sucesso.
+O log mostra identidades das alterações e contadores API. O artefacto expira;
+decisões, recibos e referências canónicas permanecem nos issues/PRs e no Git.
+
 A interface é evidência por identidade e URL, sem credenciais, SQL ou acoplamento
 a um provider. Pode ser reutilizada pelo PostgreSQL Manager na adoção do #263.
 Nesta fase não há escrita nesse repositório, encaminhamento físico novo ou cutover.
