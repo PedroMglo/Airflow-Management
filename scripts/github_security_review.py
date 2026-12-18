@@ -131,7 +131,7 @@ def audit(policy, config, api=gh):
             if not isinstance(branch_policy, dict):
                 states.append(FAIL if branch_policy is None and "deployment_branch_policy" in item else UNKNOWN)
             elif branch_policy.get("protected_branches") is True:
-                states.append(PASS)
+                states.append(FAIL if name == "proposal-publication" else PASS)
             elif branch_policy.get("custom_branch_policies") is True:
                 policies = paginated(api, prefix + "/environments/" + name + "/deployment-branch-policies", key="branch_policies")
                 if policies is None:

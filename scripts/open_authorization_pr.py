@@ -21,6 +21,12 @@ from authorization_batch import (
     marker,
     read_records,
 )
+from proposal_publisher import (
+    NATIVE_BOT,
+    create_proposal,
+    managed_proposal,
+    publication_token,
+)
 from request_presentation import yaml_block
 from resource_requests import (
     LEGACY_MARKER,
@@ -267,10 +273,14 @@ def retain_revocations(entries,values):
 
 def batch_identity(pr,repo,environment,project_id):
     branch='resource-authorization/'+scope({'environment':environment})+project_id+'/pending'
-    return (pr['user']['login']=='github-actions[bot]' and pr['base']['ref']=='main'
+    return (managed_proposal(pr) and pr['base']['ref']=='main'
             and pr['base']['repo']['full_name']==repo
             and (pr['head'].get('repo') or {}).get('full_name')==repo
             and pr['head']['ref']==branch and batch_scope(pr.get('body'))==(environment,project_id))
+
+
+def batch_commit_message(project_id, branch):
+    return f'Reconciliar aprovações pendentes: {project_id}\n\nAirflow-Proposal-Ref: refs/heads/{branch}'
 
 
 def closed_batch_parents(repo,base,branch,old,environment,project_id):
@@ -285,7 +295,18 @@ def closed_batch_parents(repo,base,branch,old,environment,project_id):
     if ancestor['merge_base_commit']['sha']==old:return [base]
     candidates=[pr for pr in pages(prefix+'/pulls?state=closed&base=main')
                 if pr['head']['sha']==old and batch_identity(pr,repo,environment,project_id)]
-    if not candidates:raise ValueError('Unmerged orphan approval branch; refuse overwrite')
+    if not candidates:
+        # A failed PR creation can leave a ref. Recover only a branch explicitly
+        # marked by the signed native batch writer. Rebuild its tree from main
+        # and revalidate current requests instead of carrying the old diff.
+        commit=gh('GET',prefix+'/commits/'+old)
+        details=commit.get('commit') or {}
+        if ((commit.get('author') or {}).get('login')==NATIVE_BOT
+            and (commit.get('committer') or {}).get('login')=='web-flow'
+            and details.get('verification',{}).get('verified') is True
+            and details.get('message')==batch_commit_message(project_id,branch)):
+            return [old,base]
+        raise ValueError('Unmerged orphan approval branch; refuse overwrite')
     latest=max(candidates,key=lambda pr:pr['number'])
     completed=latest.get('merged_at') or any(v['name']=='request-lifecycle:superseded' for v in latest.get('labels',[]))
     if not completed:raise ValueError('Unresolved prior approval batch; refuse overwrite')
@@ -313,7 +334,6 @@ def open_batch_pr(project_id,*,issue_number=None,dry_run=False,decision='approve
         if files:
             previous=read_records(repo,files,gh)
             if not data_only(pr,files,previous,repo):raise ValueError('Batch contains untrusted changes; refuse overwrite')
-        elif pr['user']['login']!='github-actions[bot]':raise ValueError('Untrusted empty approval batch')
         entries=retain_revocations(preserve_decisions(entries,previous),previous)
         # An explicit new decision may supersede an earlier pending decision.
         if issue_number:
@@ -343,6 +363,7 @@ def open_batch_pr(project_id,*,issue_number=None,dry_run=False,decision='approve
     if dry_run:return {'records':records,'body':body,'pending_issues':[e['issue'] for e in entries]}
     if os.environ.get('GITHUB_ACTIONS')!='true':
         raise ValueError('Automatic authorization PRs require the scoped GitHub Actions App token')
+    token=None if pr else publication_token(repo,gh)
     base_tree=gh('GET',prefix+'/git/commits/'+base)['tree']['sha']
     changes=[]
     for path,record in sorted(records.items()):
@@ -364,11 +385,13 @@ def open_batch_pr(project_id,*,issue_number=None,dry_run=False,decision='approve
             old_ref=refs[0]['object']['sha']
             parents=closed_batch_parents(repo,base,branch,old_ref,p['environment'],project_id)
     # Verified App commit; fast-forward preserves the old review/history, no force push.
-    commit=gh('POST',prefix+'/git/commits',{'message':'Reconciliar aprovações pendentes: '+project_id,'tree':tree,'parents':parents})
+    commit=gh('POST',prefix+'/git/commits',{'message':batch_commit_message(project_id,branch),'tree':tree,'parents':parents})
     if not commit.get('verification',{}).get('verified'):raise RuntimeError('Unverified App commit; no branch updated')
     if require_current_main(repo)!=base:raise StaleAdministrativeSnapshot('Main changed; retry without updating approval branch')
     if pr:
-        if gh('GET',prefix+'/pulls/'+str(pr['number']))['head']['sha']!=old:raise RuntimeError('Approval head changed; retry')
+        fresh=gh('GET',prefix+'/pulls/'+str(pr['number']))
+        if fresh['head']['sha']!=old or fresh['state']!='open':
+            raise RuntimeError('Approval proposal changed; retry')
         gh('PATCH',prefix+'/git/refs/heads/'+branch,{'sha':commit['sha'],'force':False})
         result=gh('PATCH',prefix+'/pulls/'+str(pr['number']),{'body':body,'title':'Aprovações pendentes — '+project_id})
     else:
@@ -377,7 +400,8 @@ def open_batch_pr(project_id,*,issue_number=None,dry_run=False,decision='approve
                 raise RuntimeError('Approval branch changed; retry without updating')
             gh('PATCH',prefix+'/git/refs/heads/'+branch,{'sha':commit['sha'],'force':False})
         else:gh('POST',prefix+'/git/refs',{'ref':'refs/heads/'+branch,'sha':commit['sha']})
-        result=gh('POST',prefix+'/pulls',{'title':'Aprovações pendentes — '+project_id,'body':body,'head':branch,'base':'main','maintainer_can_modify':False})
+        result=create_proposal(gh,repo,{'title':'Aprovações pendentes — '+project_id,'body':body,
+            'head':branch,'base':'main','maintainer_can_modify':False},token)
     gh('POST',prefix+'/actions/workflows/validate.yml/dispatches',{'ref':branch,'inputs':{'mode':'authorization','base_sha':base}})
     for entry in entries:
         if entry.get('state')=='closed':
@@ -409,6 +433,7 @@ def open_pr(issue_number,*,dry_run=False,decision='approve'):
 def verified_pr(repo,branch,path,record,title,body):
     if os.environ.get('GITHUB_ACTIONS')!='true':
         raise ValueError('Scoped GitHub Actions identity required')
+    token=publication_token(repo,gh)
     base=require_current_main(repo)
     branch+='-'+base[:8]
     tree=gh('GET',f'repos/{repo}/git/commits/{base}')['tree']['sha']
@@ -428,8 +453,8 @@ def verified_pr(repo,branch,path,record,title,body):
                 or [p['sha'] for p in existing_commit['parents']]!=[base]):
             raise ValueError('Authorization branch already exists with different content; do not overwrite')
     else:gh('POST',f'repos/{repo}/git/refs',{'ref':'refs/heads/'+branch,'sha':commit['sha']})
-    result=gh('POST',f'repos/{repo}/pulls',{'title':title,
-        'body':body,'head':branch,'base':'main','maintainer_can_modify':False})
+    result=create_proposal(gh,repo,{'title':title,
+        'body':body,'head':branch,'base':'main','maintainer_can_modify':False},token)
     # Reuse a native PR run when it exists. Trusted main decides whether a
     # validation dispatch is necessary after checking the exact proposal head.
     gh('POST',f'repos/{repo}/actions/workflows/resource-requests.yml/dispatches',

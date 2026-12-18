@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home_climate_artifacts",
+  "issue_number": 778,
+  "kind": "access",
+  "project_id": "home-climate",
+  "request_sha256": "9a9fb90b3cc85a0f338b21cf2820623c17d8367c76736eef6a507399f91ec28c",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "fab50ff19d56fa298e9d54406b3010708357caee",
+    "path": "airflow/contracts/access/home_climate_artifacts.yml",
+    "repository": "PedroMglo-Labs/home-climate"
+  }
+}

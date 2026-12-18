@@ -340,7 +340,8 @@
           "host": "postgres-mesh-dev",
           "port": 5432,
           "schema": "pdkp_home_dev",
-          "login": "pdkp_home_activate_dev"
+          "login": "pdkp_home_activate_dev",
+          "authentication": "postgres_client_certificate"
         },
         "pdkp_home_dbt": {
           "project_id": "pdkp",
@@ -348,7 +349,8 @@
           "host": "postgres-mesh-dev",
           "port": 5432,
           "schema": "pdkp_home_dev",
-          "login": "pdkp_home_dbt_dev"
+          "login": "pdkp_home_dbt_dev",
+          "authentication": "postgres_client_certificate"
         },
         "pdkp_home_index_control": {
           "project_id": "pdkp",
@@ -356,7 +358,8 @@
           "host": "postgres-mesh-dev",
           "port": 5432,
           "schema": "pdkp_control_dev",
-          "login": "pdkp_home_index_control_dev"
+          "login": "pdkp_home_index_control_dev",
+          "authentication": "postgres_client_certificate"
         },
         "pdkp_home_index_writer": {
           "project_id": "pdkp",
@@ -364,7 +367,8 @@
           "host": "postgres-mesh-dev",
           "port": 5432,
           "schema": "pdkp_home_dev",
-          "login": "pdkp_home_index_writer_dev"
+          "login": "pdkp_home_index_writer_dev",
+          "authentication": "postgres_client_certificate"
         },
         "pdkp_home_inventory": {
           "project_id": "pdkp",
@@ -372,7 +376,8 @@
           "host": "postgres-mesh-dev",
           "port": 5432,
           "schema": "pdkp_home_dev",
-          "login": "pdkp_home_inventory_dev"
+          "login": "pdkp_home_inventory_dev",
+          "authentication": "postgres_client_certificate"
         },
         "pdkp_personal_activate": {
           "project_id": "pdkp",
@@ -380,7 +385,8 @@
           "host": "postgres-mesh-dev",
           "port": 5432,
           "schema": "pdkp_personal_dev",
-          "login": "pdkp_personal_activate_dev"
+          "login": "pdkp_personal_activate_dev",
+          "authentication": "postgres_client_certificate"
         },
         "pdkp_personal_dbt": {
           "project_id": "pdkp",
@@ -388,7 +394,8 @@
           "host": "postgres-mesh-dev",
           "port": 5432,
           "schema": "pdkp_personal_dev",
-          "login": "pdkp_personal_dbt_dev"
+          "login": "pdkp_personal_dbt_dev",
+          "authentication": "postgres_client_certificate"
         },
         "pdkp_personal_index_control": {
           "project_id": "pdkp",
@@ -396,7 +403,8 @@
           "host": "postgres-mesh-dev",
           "port": 5432,
           "schema": "pdkp_control_dev",
-          "login": "pdkp_personal_index_control_dev"
+          "login": "pdkp_personal_index_control_dev",
+          "authentication": "postgres_client_certificate"
         },
         "pdkp_personal_index_writer": {
           "project_id": "pdkp",
@@ -404,7 +412,8 @@
           "host": "postgres-mesh-dev",
           "port": 5432,
           "schema": "pdkp_personal_dev",
-          "login": "pdkp_personal_index_writer_dev"
+          "login": "pdkp_personal_index_writer_dev",
+          "authentication": "postgres_client_certificate"
         },
         "pdkp_personal_inventory": {
           "project_id": "pdkp",
@@ -412,7 +421,8 @@
           "host": "postgres-mesh-dev",
           "port": 5432,
           "schema": "pdkp_personal_dev",
-          "login": "pdkp_personal_inventory_dev"
+          "login": "pdkp_personal_inventory_dev",
+          "authentication": "postgres_client_certificate"
         },
         "pdkp_postgres_archive": {
           "project_id": "pdkp",
@@ -420,7 +430,8 @@
           "host": "postgres-mesh-dev",
           "port": 5432,
           "schema": "pdkp_drive_dev",
-          "login": "pdkp_postgres_archive_dev"
+          "login": "pdkp_postgres_archive_dev",
+          "authentication": "postgres_client_certificate"
         },
         "pdkp_postgres_raw": {
           "project_id": "pdkp",
@@ -428,7 +439,8 @@
           "host": "postgres-mesh-dev",
           "port": 5432,
           "schema": "pdkp_drive_dev",
-          "login": "pdkp_postgres_raw_dev"
+          "login": "pdkp_postgres_raw_dev",
+          "authentication": "postgres_client_certificate"
         }
       },
       "project_profiles": {
@@ -470,6 +482,22 @@
           "home_telemetry_state": {
             "name": "airflow-management_home-telemetry-dev-state",
             "mount_path": "/opt/airflow/project-state/home-telemetry",
+            "mode": "rw",
+            "directory_mode": "0700"
+          }
+        },
+        "home-climate": {
+          "home_climate_artifacts": {
+            "name": "airflow-management_home-climate-dev-artifacts",
+            "mount_path": "/opt/airflow/artifacts/home-climate",
+            "mode": "rw",
+            "directory_mode": "0700"
+          }
+        },
+        "home-device-health": {
+          "home_device_health_artifacts": {
+            "name": "airflow-management_home-device-health-dev-artifacts",
+            "mount_path": "/opt/airflow/artifacts/home-device-health",
             "mode": "rw",
             "directory_mode": "0700"
           }
@@ -523,6 +551,20 @@
             "name": "airflow-management_pdkp-dev-personal-reconcile-state",
             "mount_path": "/opt/airflow/project-state/pdkp/personal_state",
             "mode": "rw",
+            "directory_mode": "0700"
+          }
+        },
+        "home-water": {
+          "home_water_artifacts": {
+            "name": "airflow-management_home-water-artifacts",
+            "mount_path": "/opt/airflow/artifacts/home-water",
+            "mode": "rw",
+            "directory_mode": "0700"
+          },
+          "home_water_billing_reviews": {
+            "name": "airflow-management_home-water-reviewed-billing-dev-fixture",
+            "mount_path": "/opt/airflow/project-state/home-water/reviewed-billing",
+            "mode": "ro",
             "directory_mode": "0700"
           }
         }
