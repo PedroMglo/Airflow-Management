@@ -211,6 +211,48 @@
       "runtime_image": "sha256:e873bf1173b10742ac88dce714282566af49cc740daaad1b3e280661e7447965",
       "network_mode": "restricted-private",
       "production_enabled": true
+    },
+    "dev-home-water": {
+      "service": "worker-home-water",
+      "scope": "project",
+      "trusted_projects": [
+        "home-water"
+      ],
+      "queue": "home_water",
+      "max_cpu": 1,
+      "max_memory_mb": 1024,
+      "max_gpu_count": 0,
+      "max_concurrent_tasks": 1,
+      "network_mode": "restricted-private",
+      "production_enabled": false
+    },
+    "dev-home-climate": {
+      "service": "worker-home-climate",
+      "scope": "project",
+      "trusted_projects": [
+        "home-climate"
+      ],
+      "queue": "home_climate",
+      "max_cpu": 1,
+      "max_memory_mb": 1024,
+      "max_gpu_count": 0,
+      "max_concurrent_tasks": 1,
+      "network_mode": "restricted-private",
+      "production_enabled": false
+    },
+    "dev-home-device-health": {
+      "service": "worker-home-device-health",
+      "scope": "project",
+      "trusted_projects": [
+        "home-device-health"
+      ],
+      "queue": "home_device_health",
+      "max_cpu": 1,
+      "max_memory_mb": 1024,
+      "max_gpu_count": 0,
+      "max_concurrent_tasks": 1,
+      "network_mode": "restricted-private",
+      "production_enabled": false
     }
   },
   "project_profiles": {
@@ -393,7 +435,10 @@
         "conformance-tabular": "dev-conformance-tabular",
         "conformance-files": "dev-conformance-files",
         "pdkp": "dev-pdkp",
-        "home-telemetry": "dev-home-telemetry"
+        "home-telemetry": "dev-home-telemetry",
+        "home-water": "dev-home-water",
+        "home-climate": "dev-home-climate",
+        "home-device-health": "dev-home-device-health"
       },
       "volumes": {
         "conformance-tabular": {
