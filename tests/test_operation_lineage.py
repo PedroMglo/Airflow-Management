@@ -13,6 +13,44 @@ from resource_requests import body
 
 
 class LineageTests(unittest.TestCase):
+    def dependency_fixture(self):
+        item={'display_version':4,'kind':'access','project_id':'sample','branch':'air-dev',
+              'environment':'development','repository':'owner/consumer','commit':'b'*40,
+              'path':'airflow/contracts/access/sample_state.yml','request_sha256':'c'*64,
+              'request':{'request':{'project_id':'sample'},'access':{}}}
+        issues={n:{'id':100+n,'number':n,'body':body(item|{'id':'sample_'+str(n)})} for n in (8,7)}
+        classified={n:{'lane':'operations','project_id':'sample','environment':'development','resource_request':True} for n in issues}
+        dependency=issues[7]|{'html_url':'https://github.com/owner/manager/issues/7'}
+        return issues,classified,dependency
+
+    def test_known_dependency_uses_canonical_issue_and_publishes_true_inverse(self):
+        issues,classified,dependency=self.dependency_fixture()
+        index=lineage.graph('owner/manager',issues,{},classified,{}, {8:[dependency]},revision='a'*40)
+        self.assertIn(['issue:8','issue:7','blocked by'],index['edges'])
+        self.assertNotIn('dependency:107',index['nodes'])
+        self.assertEqual(index['nodes']['issue:7']['kind'],'request')
+        self.assertIn({'node':'issue:8','relation':'blocked by','direction':'in'},index['adjacency']['issue:7'])
+        calls=[]
+        lineage.publish('owner/manager',index,issues,{},api=lambda method,path,payload:calls.append((path,payload)),write_interval=0)
+        bodies={path:payload['body'] for path,payload in calls}
+        self.assertIn('- blocks: [request](https://github.com/owner/manager/issues/8)',bodies['repos/owner/manager/issues/7/comments'])
+        self.assertNotIn('- blocked by:',bodies['repos/owner/manager/issues/7/comments'])
+        self.assertIn('- blocked by: [request](https://github.com/owner/manager/issues/7)',bodies['repos/owner/manager/issues/8/comments'])
+
+    def test_dependency_join_never_crosses_selected_scope_or_native_identity(self):
+        issues,classified,dependency=self.dependency_fixture()
+        selected={8:classified[8]}
+        index=lineage.graph('owner/manager',issues,{},selected,{}, {8:[dependency]},revision='a'*40)
+        self.assertNotIn('issue:7',index['nodes'])
+        self.assertIn('dependency:107',index['nodes'])
+        calls=[]
+        lineage.publish('owner/manager',index,issues,{},api=lambda method,path,payload:calls.append(path),write_interval=0)
+        self.assertEqual(calls,['repos/owner/manager/issues/8/comments'])
+        external=dependency|{'id':999,'html_url':'https://github.com/another/repository/issues/7'}
+        index=lineage.graph('owner/manager',issues,{},classified,{}, {8:[external]},revision='a'*40)
+        self.assertIn(['issue:8','dependency:999','blocked by'],index['edges'])
+        self.assertNotIn(['issue:8','issue:7','blocked by'],index['edges'])
+
     def test_deployment_history_keeps_registered_reports_and_rejects_other_branch(self):
         from deployment_requests import request_body
 

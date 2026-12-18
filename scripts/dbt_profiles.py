@@ -12,7 +12,7 @@ import yaml
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 
-from validation.connections import public_connection
+from validation.connections import certificate_only, public_connection
 from validation.governance import load
 
 
@@ -40,9 +40,10 @@ def profile(project,project_yml,policy):
     if extra.get('sslmode')!='verify-full':raise ValueError('dbt requires authenticated TLS')
     password_env=project.get('dbt_password_env','DBT_ENV_SECRET_PASSWORD')
     if not re.fullmatch(r'DBT_ENV_SECRET_[A-Z][A-Z0-9_]*',password_env):raise ValueError('Invalid secret environment reference')
+    password = '' if certificate_only(contracts[0], policy) else "{{ env_var('" + password_env + "') }}"
     output={'type':'postgres','host':connection['host'],'port':connection['port'],
             'dbname':connection['schema'],'user':connection['login'],'schema':schema,'threads':1,
-            'password':"{{ env_var('"+password_env+"') }}",**{k:v for k,v in extra.items() if k in ('sslmode','sslrootcert','sslcert','sslkey','connect_timeout')}}
+            'password':password,**{k:v for k,v in extra.items() if k in ('sslmode','sslrootcert','sslcert','sslkey','connect_timeout')}}
     return {name:{'target':project['environment'],'outputs':{project['environment']:output}}}
 
 

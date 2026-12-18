@@ -211,6 +211,48 @@
       "runtime_image": "sha256:e873bf1173b10742ac88dce714282566af49cc740daaad1b3e280661e7447965",
       "network_mode": "restricted-private",
       "production_enabled": true
+    },
+    "dev-home-water": {
+      "service": "worker-home-water",
+      "scope": "project",
+      "trusted_projects": [
+        "home-water"
+      ],
+      "queue": "home_water",
+      "max_cpu": 1,
+      "max_memory_mb": 1024,
+      "max_gpu_count": 0,
+      "max_concurrent_tasks": 1,
+      "network_mode": "restricted-private",
+      "production_enabled": false
+    },
+    "dev-home-climate": {
+      "service": "worker-home-climate",
+      "scope": "project",
+      "trusted_projects": [
+        "home-climate"
+      ],
+      "queue": "home_climate",
+      "max_cpu": 1,
+      "max_memory_mb": 1024,
+      "max_gpu_count": 0,
+      "max_concurrent_tasks": 1,
+      "network_mode": "restricted-private",
+      "production_enabled": false
+    },
+    "dev-home-device-health": {
+      "service": "worker-home-device-health",
+      "scope": "project",
+      "trusted_projects": [
+        "home-device-health"
+      ],
+      "queue": "home_device_health",
+      "max_cpu": 1,
+      "max_memory_mb": 1024,
+      "max_gpu_count": 0,
+      "max_concurrent_tasks": 1,
+      "network_mode": "restricted-private",
+      "production_enabled": false
     }
   },
   "project_profiles": {
@@ -295,7 +337,7 @@
         "pdkp_home_activate": {
           "project_id": "pdkp",
           "conn_id": "pdkp_home_activate",
-          "host": "postgres",
+          "host": "postgres-mesh-dev",
           "port": 5432,
           "schema": "pdkp_home_dev",
           "login": "pdkp_home_activate_dev"
@@ -303,7 +345,7 @@
         "pdkp_home_dbt": {
           "project_id": "pdkp",
           "conn_id": "pdkp_home_dbt",
-          "host": "postgres",
+          "host": "postgres-mesh-dev",
           "port": 5432,
           "schema": "pdkp_home_dev",
           "login": "pdkp_home_dbt_dev"
@@ -311,7 +353,7 @@
         "pdkp_home_index_control": {
           "project_id": "pdkp",
           "conn_id": "pdkp_home_index_control",
-          "host": "postgres",
+          "host": "postgres-mesh-dev",
           "port": 5432,
           "schema": "pdkp_control_dev",
           "login": "pdkp_home_index_control_dev"
@@ -319,7 +361,7 @@
         "pdkp_home_index_writer": {
           "project_id": "pdkp",
           "conn_id": "pdkp_home_index_writer",
-          "host": "postgres",
+          "host": "postgres-mesh-dev",
           "port": 5432,
           "schema": "pdkp_home_dev",
           "login": "pdkp_home_index_writer_dev"
@@ -327,7 +369,7 @@
         "pdkp_home_inventory": {
           "project_id": "pdkp",
           "conn_id": "pdkp_home_inventory",
-          "host": "postgres",
+          "host": "postgres-mesh-dev",
           "port": 5432,
           "schema": "pdkp_home_dev",
           "login": "pdkp_home_inventory_dev"
@@ -335,7 +377,7 @@
         "pdkp_personal_activate": {
           "project_id": "pdkp",
           "conn_id": "pdkp_personal_activate",
-          "host": "postgres",
+          "host": "postgres-mesh-dev",
           "port": 5432,
           "schema": "pdkp_personal_dev",
           "login": "pdkp_personal_activate_dev"
@@ -343,7 +385,7 @@
         "pdkp_personal_dbt": {
           "project_id": "pdkp",
           "conn_id": "pdkp_personal_dbt",
-          "host": "postgres",
+          "host": "postgres-mesh-dev",
           "port": 5432,
           "schema": "pdkp_personal_dev",
           "login": "pdkp_personal_dbt_dev"
@@ -351,7 +393,7 @@
         "pdkp_personal_index_control": {
           "project_id": "pdkp",
           "conn_id": "pdkp_personal_index_control",
-          "host": "postgres",
+          "host": "postgres-mesh-dev",
           "port": 5432,
           "schema": "pdkp_control_dev",
           "login": "pdkp_personal_index_control_dev"
@@ -359,7 +401,7 @@
         "pdkp_personal_index_writer": {
           "project_id": "pdkp",
           "conn_id": "pdkp_personal_index_writer",
-          "host": "postgres",
+          "host": "postgres-mesh-dev",
           "port": 5432,
           "schema": "pdkp_personal_dev",
           "login": "pdkp_personal_index_writer_dev"
@@ -367,7 +409,7 @@
         "pdkp_personal_inventory": {
           "project_id": "pdkp",
           "conn_id": "pdkp_personal_inventory",
-          "host": "postgres",
+          "host": "postgres-mesh-dev",
           "port": 5432,
           "schema": "pdkp_personal_dev",
           "login": "pdkp_personal_inventory_dev"
@@ -375,7 +417,7 @@
         "pdkp_postgres_archive": {
           "project_id": "pdkp",
           "conn_id": "pdkp_postgres_archive",
-          "host": "postgres",
+          "host": "postgres-mesh-dev",
           "port": 5432,
           "schema": "pdkp_drive_dev",
           "login": "pdkp_postgres_archive_dev"
@@ -383,7 +425,7 @@
         "pdkp_postgres_raw": {
           "project_id": "pdkp",
           "conn_id": "pdkp_postgres_raw",
-          "host": "postgres",
+          "host": "postgres-mesh-dev",
           "port": 5432,
           "schema": "pdkp_drive_dev",
           "login": "pdkp_postgres_raw_dev"
@@ -393,7 +435,10 @@
         "conformance-tabular": "dev-conformance-tabular",
         "conformance-files": "dev-conformance-files",
         "pdkp": "dev-pdkp",
-        "home-telemetry": "dev-home-telemetry"
+        "home-telemetry": "dev-home-telemetry",
+        "home-water": "dev-home-water",
+        "home-climate": "dev-home-climate",
+        "home-device-health": "dev-home-device-health"
       },
       "volumes": {
         "conformance-tabular": {
@@ -526,6 +571,18 @@
               "port": 3129
             }
           }
+        },
+        "postgres-mesh-dev": {
+          "ports": [
+            5432
+          ],
+          "private_endpoints": {
+            "pdkp": {
+              "container": "postgres-mesh-dev",
+              "image": "sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782",
+              "worker_network": "airflow-management_pdkp-private-postgres-mesh-dev"
+            }
+          }
         }
       }
     },
@@ -602,6 +659,102 @@
           "port": 5432,
           "schema": "casa_tapo",
           "login": "casa_migration_recorder_read"
+        },
+        "pdkp_home_activate": {
+          "conn_id": "pdkp_home_activate",
+          "host": "postgres",
+          "login": "knowledge_base_activate",
+          "port": 5432,
+          "project_id": "pdkp",
+          "schema": "knowledge_base"
+        },
+        "pdkp_home_dbt": {
+          "conn_id": "pdkp_home_dbt",
+          "host": "postgres",
+          "login": "knowledge_base_dbt",
+          "port": 5432,
+          "project_id": "pdkp",
+          "schema": "knowledge_base"
+        },
+        "pdkp_home_index_control": {
+          "conn_id": "pdkp_home_index_control",
+          "host": "postgres",
+          "login": "knowledge_control_home_index",
+          "port": 5432,
+          "project_id": "pdkp",
+          "schema": "knowledge_control"
+        },
+        "pdkp_home_index_writer": {
+          "conn_id": "pdkp_home_index_writer",
+          "host": "postgres",
+          "login": "knowledge_base_index_writer",
+          "port": 5432,
+          "project_id": "pdkp",
+          "schema": "knowledge_base"
+        },
+        "pdkp_home_inventory": {
+          "conn_id": "pdkp_home_inventory",
+          "host": "postgres",
+          "login": "knowledge_base_inventory",
+          "port": 5432,
+          "project_id": "pdkp",
+          "schema": "knowledge_base"
+        },
+        "pdkp_personal_activate": {
+          "conn_id": "pdkp_personal_activate",
+          "host": "postgres",
+          "login": "knowledge_personal_activate",
+          "port": 5432,
+          "project_id": "pdkp",
+          "schema": "knowledge_personal"
+        },
+        "pdkp_personal_dbt": {
+          "conn_id": "pdkp_personal_dbt",
+          "host": "postgres",
+          "login": "knowledge_personal_dbt",
+          "port": 5432,
+          "project_id": "pdkp",
+          "schema": "knowledge_personal"
+        },
+        "pdkp_personal_index_control": {
+          "conn_id": "pdkp_personal_index_control",
+          "host": "postgres",
+          "login": "knowledge_control_personal_index",
+          "port": 5432,
+          "project_id": "pdkp",
+          "schema": "knowledge_control"
+        },
+        "pdkp_personal_index_writer": {
+          "conn_id": "pdkp_personal_index_writer",
+          "host": "postgres",
+          "login": "knowledge_personal_index_writer",
+          "port": 5432,
+          "project_id": "pdkp",
+          "schema": "knowledge_personal"
+        },
+        "pdkp_personal_inventory": {
+          "conn_id": "pdkp_personal_inventory",
+          "host": "postgres",
+          "login": "knowledge_personal_inventory",
+          "port": 5432,
+          "project_id": "pdkp",
+          "schema": "knowledge_personal"
+        },
+        "pdkp_postgres_archive": {
+          "conn_id": "pdkp_postgres_archive",
+          "host": "postgres",
+          "login": "knowledge_intake_archive",
+          "port": 5432,
+          "project_id": "pdkp",
+          "schema": "knowledge_intake"
+        },
+        "pdkp_postgres_raw": {
+          "conn_id": "pdkp_postgres_raw",
+          "host": "postgres",
+          "login": "knowledge_intake_raw",
+          "port": 5432,
+          "project_id": "pdkp",
+          "schema": "knowledge_intake"
         }
       },
       "project_profiles": {
@@ -647,6 +800,58 @@
             "directory_mode": "0700",
             "name": "airflow-management-production_casa-onedrive-auth"
           }
+        },
+        "pdkp": {
+          "pdkp_home_index_state": {
+            "directory_mode": "0700",
+            "mode": "rw",
+            "mount_path": "/opt/airflow/project-state/pdkp/home_index",
+            "name": "airflow-management-production_pdkp-prd-home-index-state"
+          },
+          "pdkp_home_reconcile_secrets": {
+            "mode": "ro",
+            "mount_path": "/opt/airflow/project-state/pdkp/home_credentials",
+            "name": "airflow-management-production_pdkp-prd-home-reconcile-secrets"
+          },
+          "pdkp_home_reconcile_state": {
+            "directory_mode": "0700",
+            "mode": "rw",
+            "mount_path": "/opt/airflow/project-state/pdkp/home_state",
+            "name": "airflow-management-production_pdkp-prd-home-reconcile-state"
+          },
+          "pdkp_index_gpu": {
+            "mode": "ro",
+            "mount_path": "/opt/airflow/project-state/pdkp/inference",
+            "name": "airflow-management-production_pdkp-prd-index-gpu"
+          },
+          "pdkp_intake_secrets": {
+            "mode": "ro",
+            "mount_path": "/opt/airflow/project-state/pdkp/credentials",
+            "name": "airflow-management-production_pdkp-prd-intake-secrets"
+          },
+          "pdkp_intake_state": {
+            "directory_mode": "0700",
+            "mode": "rw",
+            "mount_path": "/opt/airflow/project-state/pdkp/state",
+            "name": "airflow-management-production_pdkp-prd-intake-state"
+          },
+          "pdkp_personal_index_state": {
+            "directory_mode": "0700",
+            "mode": "rw",
+            "mount_path": "/opt/airflow/project-state/pdkp/personal_index",
+            "name": "airflow-management-production_pdkp-prd-personal-index-state"
+          },
+          "pdkp_personal_reconcile_secrets": {
+            "mode": "ro",
+            "mount_path": "/opt/airflow/project-state/pdkp/personal_credentials",
+            "name": "airflow-management-production_pdkp-prd-personal-reconcile-secrets"
+          },
+          "pdkp_personal_reconcile_state": {
+            "directory_mode": "0700",
+            "mode": "rw",
+            "mount_path": "/opt/airflow/project-state/pdkp/personal_state",
+            "name": "airflow-management-production_pdkp-prd-personal-reconcile-state"
+          }
         }
       },
       "network_destinations": {
@@ -673,6 +878,30 @@
           "ports": [
             443
           ]
+        },
+        "pdkp-paperless-api": {
+          "ports": [
+            8000
+          ],
+          "private_endpoints": {
+            "pdkp": {
+              "container": "pdkp-production-paperless-airflow-gateway",
+              "image": "sha256:eef3e23e8b3737f129779bbe0073e3e9d8f57aec15d9a225ba970857058a6bdd",
+              "worker_network": "airflow-management-production_pdkp-private-pdkp-paperless-api"
+            }
+          }
+        }
+      },
+      "postgres_authority": {
+        "pdkp": {
+          "project": "pdkp",
+          "instance": "postgres-airflow-prd",
+          "manager_commit": "736144278dda1c21b1cdd11db9ae88f72e5589d8",
+          "receipt_commit": "c5bb52bd403d591fcb94a832004ec2271b14562e",
+          "receipt_source": "github",
+          "receipt_repository": "PedroMglo/postgresql-prd-authority",
+          "issuer_key_sha256": "20287f480232df7b82a810af6536ec5b56a4e7d67a3ba446d93b6b921c04298c",
+          "system_identifier_sha256": "22bbfb3856a6a7e68766fddbd41e896693532d21728fce90927f3d6206eb40f2"
         }
       }
     }

@@ -128,6 +128,16 @@ a `VERIFIED` após o teste do provider no worker. O gate Airflow aplica a
 expiração do recibo antes de admitir novas tasks. A equipa mantém a prova no
 canal privado e renova-a antes do limite de duas horas ou da expiração do grant.
 
+Para uma Connection PostgreSQL cuja autenticação por certificado foi aprovada,
+declare `authentication: "postgres_client_certificate"` na entrada exata de
+`environment_overrides.<dev|prd>.credential_refs`. O modo passa a fazer parte do
+hash do pedido. O contrato mantém `verify-full` e os três caminhos de TLS
+individuais. O descritor privado da Connection fixa `conn_type: "postgres"`, a
+role aprovada em `login` e `password: null`. O worker só usa a Connection
+publicada no backend de ficheiros depois do recibo vigente e da prova do
+provider. O perfil dbt usa uma string vazia no campo `password` deste modo.
+As restantes Connections continuam a exigir a credencial de password habitual.
+
 Para um lote selado, a renovação é uma nova execução autorizada do workflow
 PostgreSQL com o manifesto previamente aprovado. O reconciliador revê os
 recursos no PRE e no POST e atualiza o relatório do mesmo issue. Se a nova

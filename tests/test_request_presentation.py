@@ -212,9 +212,10 @@ class PresentationTests(unittest.TestCase):
         def output(args,**kwargs):return 'c'*40 if 'rev-parse' in args else ''
         with patch('resource_requests.source',side_effect=source),\
              patch('resource_requests.subprocess.check_output',side_effect=output),\
+             patch('resource_requests.issue_inventory',return_value=[issue]),\
              patch('resource_requests.find_issue',return_value=issue),\
              patch('resource_requests.gh',return_value=issue) as api:
-            result=publish(self.p,'b'*40)
+            result=publish(self.p|{'commit':'b'*40},'b'*40)
         self.assertEqual(result[0]['issue'],8)
         payload=api.call_args.args[2]
         self.assertEqual(set(payload),{'body'})

@@ -4,6 +4,7 @@ import hashlib
 import json
 import sys
 import unittest
+from copy import deepcopy
 from pathlib import Path
 from unittest.mock import patch
 
@@ -14,6 +15,7 @@ from resource_provisioning import (
     verified_private_endpoint,
 )
 
+from scripts.platform_environment import scoped_policy
 from validation.governance import bindings, fingerprint
 from validation.https_egress import squid_config
 
@@ -174,3 +176,97 @@ class PrivateEndpointTests(unittest.TestCase):
                 verified_private_endpoint(item, profile, worker, policy)
             with self.assertRaisesRegex(ValueError, "immutable approval"):
                 verified_private_endpoint(item, profile, worker, {})
+
+    def test_postgres_connection_fingerprints_the_environment_bound_endpoint(self):
+        host = "example-mesh-dev"
+        approved = {"container": "mesh-dev", "worker_network": f"airflow-management_example-private-{host}",
+                    "image": "sha256:" + "a" * 64}
+        contract = {"request": {"project_id": PROJECT}, "credentials": {"secret_ref": "example_sql"},
+                    "connection": {"conn_id": "example_sql", "conn_type": "postgres", "host": None, "port": None}}
+        credential = {"project_id": PROJECT, "conn_id": "example_sql", "host": host, "port": 5432}
+        control = {"environment_overrides": {
+            "dev": {"credential_refs": {"example_sql": credential}, "network_destinations": {
+                host: {"ports": [5432], "private_endpoints": {PROJECT: approved}},
+            }},
+            "prd": {"credential_refs": {"example_sql": credential | {"host": "postgres"}}},
+        }}
+        development = scoped_policy(control, "dev")
+        resolved = bindings("connection", contract, None, administrative=development)
+        self.assertEqual(resolved["connection"]["host"], host)
+        self.assertEqual(resolved["private_endpoint"], approved)
+        unbound = bindings("connection", contract, None, administrative=scoped_policy(control, "prd"))
+        self.assertEqual(unbound, {"connection": contract["connection"] | {"host": "postgres", "port": 5432}})
+        before = bindings("connection", contract, None, administrative={**development, "network_destinations": {}})
+        self.assertNotEqual(fingerprint("connection", contract, resolved), fingerprint("connection", contract, before))
+        for port in (None, 5433):
+            changed = deepcopy(development)
+            changed["credential_refs"]["example_sql"]["port"] = port
+            with self.subTest(port=port), self.assertRaisesRegex(ValueError, "administrative private endpoint"):
+                bindings("connection", contract, None, administrative=changed)
+        item = {"kind": "connection", "project_id": PROJECT, "request": contract, "bindings": resolved}
+        with self.assertRaisesRegex(ValueError, "immutable approval"):
+            verified_private_endpoint(item, {}, {}, scoped_policy(control, "prd"))
+
+    def test_postgres_network_uses_only_the_verified_private_address(self):
+        host = "example-mesh-dev"
+        network = f"airflow-management_example-private-{host}"
+        approved = {"container": "mesh-dev", "worker_network": network, "image": "sha256:" + "b" * 64}
+        destination = {"ports": [5432], "container": approved["container"], "private_endpoints": {PROJECT: approved}}
+        policy = {"network_destinations": {host: destination}, "network_control_image": "controller"}
+        connection = {"conn_id": "example_sql", "conn_type": "postgres", "host": host, "port": 5432}
+        contract = {"connection": connection, "request": {"project_id": PROJECT}}
+        item = {"kind": "connection", "project_id": PROJECT, "request": contract,
+                "bindings": bindings("connection", contract, None, administrative=policy)}
+        profile = {"scope": "project", "trusted_projects": [PROJECT]}
+        worker = {"Id": "worker", "Config": {"Hostname": "worker"},
+                  "NetworkSettings": {"Networks": {"legacy": {}, network: {}}}}
+        peer = {"Id": "peer", "Name": "/mesh-dev", "State": {"Running": True}, "Image": approved["image"],
+                "HostConfig": {"Privileged": False, "PortBindings": {}},
+                "NetworkSettings": {"Networks": {"legacy": {"IPAddress": "172.20.1.9"},
+                                                 network: {"Aliases": [host], "IPAddress": "172.20.3.9"}}}}
+        model = {"Name": network, "Driver": "bridge", "Internal": True, "Containers": {"worker": {}, "peer": {}}}
+        platform_peer = {"NetworkSettings": {"Networks": {"control": {"IPAddress": "172.20.2.9"}}}}
+
+        def docker(*args):
+            if args[0] == "ps":
+                return "platform-peer"
+            return json.dumps([{
+                ("inspect", "platform-peer"): platform_peer,
+                ("inspect", "mesh-dev"): peer,
+                ("network", "inspect", network): model,
+            }[args]])
+
+        with (
+            patch("resource_provisioning.compose_project", return_value="airflow-management"),
+            patch("resource_provisioning.inspect_worker", return_value=(profile, worker)),
+            patch("resource_provisioning.authority", return_value=policy),
+            patch("resource_provisioning.docker", side_effect=docker),
+            patch("resource_provisioning.github_git_endpoints", return_value=set()),
+            patch("resource_provisioning.worker_identity", return_value={"worker_boot_id": "boot"}),
+            patch("resource_provisioning.apply_network", return_value={}) as apply,
+        ):
+            reconcile_network(PROJECT, [item])
+            self.assertEqual({entry for entry in apply.call_args.args[2] if entry[1] == 5432}, {("172.20.3.9", 5432)})
+            apply.reset_mock()
+            for entry, key, wrong in (
+                (peer, "Image", "sha256:" + "0" * 64),
+                (peer["HostConfig"], "PortBindings", {"5432/tcp": [{}]}),
+                (peer["NetworkSettings"]["Networks"][network], "Aliases", ["another-host"]),
+                (model, "Driver", "overlay"),
+                (model, "Internal", False),
+                (model, "Containers", {"worker": {}, "peer": {}, "other": {}}),
+            ):
+                original = entry[key]
+                entry[key] = wrong
+                with self.subTest(key=key), self.assertRaisesRegex(ValueError, "approved topology"):
+                    reconcile_network(PROJECT, [item])
+                entry[key] = original
+            worker["NetworkSettings"]["Networks"].pop(network)
+            with self.assertRaisesRegex(ValueError, "dedicated project network"):
+                reconcile_network(PROJECT, [item])
+            destination.pop("private_endpoints")
+            with self.assertRaisesRegex(ValueError, "immutable approval"):
+                reconcile_network(PROJECT, [item])
+            apply.assert_not_called()
+            reconcile_network(PROJECT, [item | {"bindings": {}}])
+            self.assertEqual({entry for entry in apply.call_args.args[2] if entry[1] == 5432}, {("172.20.1.9", 5432)})

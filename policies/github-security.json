@@ -44,6 +44,9 @@
     "consumer-update"
   ],
   "self_hosted_jobs": {
+    "deploy.yml:promotion-dev-proof": [
+      "airflow-production"
+    ],
     "install-prd-source-app.yml:install": [
       "airflow-production-vps"
     ],
