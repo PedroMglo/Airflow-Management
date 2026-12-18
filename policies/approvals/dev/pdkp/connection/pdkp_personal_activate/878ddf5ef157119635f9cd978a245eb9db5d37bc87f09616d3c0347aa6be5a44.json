@@ -2,15 +2,15 @@
   "contract_version": 1,
   "decision": "approve",
   "environment": "development",
-  "id": "pdkp_home_dbt",
-  "issue_number": 729,
+  "id": "pdkp_personal_activate",
+  "issue_number": 752,
   "kind": "connection",
   "project_id": "pdkp",
-  "request_sha256": "879f6852caa2ab9939496db7dcea7d97cb5ccf3f363c7ecc2ee8365a5ee23476",
+  "request_sha256": "878ddf5ef157119635f9cd978a245eb9db5d37bc87f09616d3c0347aa6be5a44",
   "source": {
     "branch": "air-dev",
     "commit_sha": "4c2f7d811cf786cf9d3536fc1b38d2f4c7ace5c4",
-    "path": "airflow/contracts/connections/pdkp_home_dbt.yml",
+    "path": "airflow/contracts/connections/pdkp_personal_activate.yml",
     "repository": "PedroMglo-Labs/knowledge-base"
   }
 }
