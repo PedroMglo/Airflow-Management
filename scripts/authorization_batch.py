@@ -4,6 +4,7 @@ import re
 
 from approval_registry import marker as legacy_marker
 from approval_registry import record_path, scope
+from proposal_publisher import managed_proposal
 
 PREFIX='<!-- resource-authorization-batch '
 LEGACY='<!-- resource-authorization '
@@ -26,7 +27,7 @@ def batch_project(body):
 
 def data_only(pr,files,values,repo):
     from validation.approval import validate_record
-    if (pr['state']!='open' or pr['user']['login']!='github-actions[bot]'
+    if (pr['state']!='open' or not managed_proposal(pr)
         or pr['base']['ref']!='main' or pr['base']['repo']['full_name']!=repo
         or pr['head']['repo']['full_name']!=repo
         or not pr['head']['ref'].startswith('resource-authorization/')
