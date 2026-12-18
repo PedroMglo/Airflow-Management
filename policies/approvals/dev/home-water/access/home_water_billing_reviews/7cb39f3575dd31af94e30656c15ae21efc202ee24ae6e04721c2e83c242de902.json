@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home_water_billing_reviews",
+  "issue_number": 706,
+  "kind": "access",
+  "project_id": "home-water",
+  "request_sha256": "7cb39f3575dd31af94e30656c15ae21efc202ee24ae6e04721c2e83c242de902",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "77e31f8e64e1876491444ad326c377f67eb63137",
+    "path": "airflow/contracts/access/home_water_billing_reviews.yml",
+    "repository": "PedroMglo-Labs/home-water"
+  }
+}

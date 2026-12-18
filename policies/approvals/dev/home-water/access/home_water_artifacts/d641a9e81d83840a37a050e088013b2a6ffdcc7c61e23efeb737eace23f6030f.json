@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home_water_artifacts",
+  "issue_number": 705,
+  "kind": "access",
+  "project_id": "home-water",
+  "request_sha256": "d641a9e81d83840a37a050e088013b2a6ffdcc7c61e23efeb737eace23f6030f",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "77e31f8e64e1876491444ad326c377f67eb63137",
+    "path": "airflow/contracts/access/home_water_artifacts.yml",
+    "repository": "PedroMglo-Labs/home-water"
+  }
+}
