@@ -107,6 +107,15 @@ validação sem POST PASS não é um recibo de deployment efetivo. A ausência d
 registo não é apresentada como aprovação. O índice não substitui a validação
 de Git, autorização, validade, worker ou recibos privados.
 
+A descoberta de contratos reconcilia as dependências nativas do deployment da
+versão desejada antes da geração dos mounts ou do provisionamento. Reutiliza os
+pedidos canónicos de mesmo hash, origem e ambiente, mesmo quando o rollout está
+bloqueado. A ronda periódica existente recupera eventos ou relações em falta;
+relações já verificadas não são recriadas e dependências manuais são conservadas.
+Esta associação não aprova contratos nem declara recursos efetivos. A entrega do
+GitOps exige descobrir, representar e retomar os bloqueios; não exige que um
+agente assuma a custódia ou provisione manualmente todos os workloads.
+
 O organizador publica um comentário de links por pedido sob a identidade do bot,
 atualizando apenas o seu próprio índice após readback. Recibos e comentários
 históricos permanecem. Os recibos novos de recursos acrescentam o âmbito, commit
