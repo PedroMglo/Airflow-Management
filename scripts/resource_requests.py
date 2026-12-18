@@ -488,6 +488,49 @@ def approval(issue,item):
     return record if record and record['decision']=='approve' else None
 
 
+def ensure_native_dependencies(repo,number,resources,*,api=None,paginate=None):
+    """Add only missing native edges; preserve manual edges and read back writes."""
+    api=api or gh;paginate=paginate or pages
+    resources=list(resources)
+    if not resources:return
+    path=f'repos/{repo}/issues/{number}/dependencies/blocked_by'
+    existing={v['id'] for v in paginate(path)}
+    added=set()
+    for resource in resources:
+        if resource['id'] not in existing:
+            api('POST',path,{'issue_id':resource['id']})
+            existing.add(resource['id']);added.add(resource['id'])
+    if added and not added<={v['id'] for v in paginate(path)}:
+        raise RuntimeError('Native dependency readback did not converge')
+
+
+def link_discovered_resources(p,commit,items,inventory):
+    """Trace desired contracts before rollout prerequisites can block rendering.
+
+    Discovery is immutable Git data, not a grant or effective resource receipt.
+    Reuse the canonical same-hash request across source commits, as find_issue
+    already does; never infer dependencies from free-form references or labels.
+    """
+    from deployment_requests import decode_deployment_request
+    if commit!=p.get('commit'):return
+    resources=[issue for item in items if (issue:=find_issue(item,inventory))]
+    if not resources:return
+    expected={'project_id':p['id'],'environment':p.get('environment','conformance'),'repository':p['repository_slug'],
+              'branch':p['branch'],'commit_sha':commit}
+    repo=authority()['repository']
+    for issue in inventory:
+        if not (issue.get('body') or '').startswith('<!-- platform-deployment '):continue
+        try:
+            manifest,_,_,_=decode_deployment_request(issue,allow_merge_only=True,allow_failed=True)
+        except (ValueError,TypeError,KeyError):continue
+        if any(manifest[k]!=v for k,v in expected.items()):continue
+        fresh=gh('GET',f"repos/{repo}/issues/{issue['number']}")
+        current,_,_,_=decode_deployment_request(fresh,allow_merge_only=True,allow_failed=True)
+        if current!=manifest or fresh['body']!=issue['body']:
+            raise ValueError('Deployment dependency request changed during discovery')
+        ensure_native_dependencies(repo,issue['number'],resources)
+
+
 def publish(p,commit):
     if not re.fullmatch('[0-9a-f]{40}',commit):raise ValueError('Full immutable source commit required')
     if commit not in source(p,['rev-list','origin/'+p['branch']]).splitlines():
@@ -545,6 +588,9 @@ def publish(p,commit):
             issue=gh('PATCH',f"repos/{authority()['repository']}/issues/{issue['number']}",
                      {'body':body(previous|{'display_version':DISPLAY_VERSION})})
         result.append({'kind':item['kind'],'id':item['id'],'issue':issue['number'],'request_sha256':item['request_sha256'],'url':issue['html_url']})
+        # Include newly created/updated requests in this round's shared inventory.
+        inventory=[v for v in inventory if v['number']!=issue['number']]+[issue]
+    link_discovered_resources(p,commit,found.values(),inventory)
     return result
 
 

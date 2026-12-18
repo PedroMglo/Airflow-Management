@@ -30,6 +30,7 @@ from resource_requests import (
     authority,
     decision,
     decode_issue,
+    ensure_native_dependencies,
     envelope,
     find_issue,
     gh,
@@ -178,17 +179,13 @@ def link_deployment_resources(number,p,requested,states,known):
     expected={'project_id':p['id'],'environment':p['environment'],'repository':p['repository_slug'],
               'branch':p['branch'],'commit_sha':p['commit']}
     if any(manifest[k]!=v for k,v in expected.items()):raise ValueError('Deployment dependency scope mismatch')
-    existing={v['id'] for v in pages(prefix+'/dependencies/blocked_by')}
-    added=set()
+    resources=[]
     for item,key in requested:
         resource=known.get(key);state=states['resources'][key]
         if (not resource or state.get('issue')!=resource['number']
             or state['request_sha256']!=item['request_sha256']):continue
-        if resource['id'] not in existing:
-            gh('POST',prefix+'/dependencies/blocked_by',{'issue_id':resource['id']})
-            existing.add(resource['id']);added.add(resource['id'])
-    if added and not added<={v['id'] for v in pages(prefix+'/dependencies/blocked_by')}:
-        raise RuntimeError('Native dependency readback did not converge')
+        resources.append(resource)
+    ensure_native_dependencies(repo,number,resources,api=gh,paginate=pages)
 
 
 def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None,deployment_issue=None):
