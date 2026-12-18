@@ -3,19 +3,29 @@
 No consumer attestation, ingestion, test runner or extra service. Administrative
 Docker snapshots bind historical task hostnames to the observed runtime image.
 """
+import argparse
+import fcntl
+import hashlib
 import json
+import os
 import re
 import subprocess
+import time
 import uuid
+from hashlib import sha256
 from itertools import pairwise
 from pathlib import Path
 from urllib.parse import quote
 
 from airflow_api import client
+from deployments import load_manifests
 from platform_environment import compose_project, state_root
+from reconcile_workflow import reviewed_main
 from resource_requests import ROOT, authority
 
 from validation.evidence import requirements
+
+TASK_INSTANCE_RUN_KEY = 'sha256-task-instance'
 
 ARTIFACTS = r'''
 import json,sys
@@ -73,19 +83,112 @@ def validation_tree(revision):
 
 def observe_dev_proofs(project, runtime):
     try:
+        if os.environ.get('AIRFLOW_PROMOTION_PROJECT'):
+            return transferred_dev_proofs(project, runtime)
         return dev_proofs(project, runtime)
     except (ValueError, OSError, KeyError, TypeError, StopIteration, subprocess.SubprocessError):
         return {}
 
 
-def missing_dev_checks(components, proofs):
-    """Find PRE requirements unique to promotion, using the active catalogue."""
+def promotion_requirements(components):
     development = requirements('development', components)
     production = requirements('production', components)
-    return [
-        check for check, required in production.items()
-        if check.startswith('PRE') and (set(required) - set(development[check])) - proofs.keys()
-    ]
+    return {check: set(required) - set(development[check])
+            for check, required in production.items() if check.startswith('PRE')}
+
+
+def missing_dev_checks(components, proofs):
+    """Find PRE requirements unique to promotion, using the active catalogue."""
+    return [check for check, required in promotion_requirements(components).items() if required - proofs.keys()]
+
+
+def promotion_run(job):
+    repo = authority()['repository']
+    expected = {
+        'GITHUB_ACTIONS': 'true', 'GITHUB_EVENT_NAME': 'workflow_dispatch',
+        'GITHUB_REF': 'refs/heads/main', 'GITHUB_REF_PROTECTED': 'true',
+        'GITHUB_REPOSITORY': repo, 'GITHUB_JOB': job,
+        'GITHUB_WORKFLOW_REF': f'{repo}/.github/workflows/deploy.yml@refs/heads/main',
+    }
+    if any(os.environ.get(key) != value for key, value in expected.items()):
+        raise ValueError('Private DEV evidence must come from the protected promotion workflow')
+    revision = os.environ.get('GITHUB_SHA', '')
+    run = os.environ.get('GITHUB_RUN_ID', '')
+    attempt = os.environ.get('GITHUB_RUN_ATTEMPT', '')
+    if (not re.fullmatch('[0-9a-f]{40}', revision) or os.environ.get('GITHUB_WORKFLOW_SHA') != revision
+            or not all(re.fullmatch('[1-9][0-9]*', value) for value in (run, attempt))):
+        raise ValueError('Invalid native promotion workflow identity')
+    return {'revision': revision, 'run': run, 'attempt': attempt}
+
+
+def production_manifest(project_id):
+    manifest = next((manifest for manifest in load_manifests(target_environment='prd')
+                     if manifest['project_id'] == project_id and manifest['enabled']), None)
+    if manifest is None:
+        raise ValueError('Select a reviewed enabled PRD manifest')
+    return manifest
+
+
+def promotion_subject(manifest, project, runtime):
+    if (project['id'], project['repository_slug'], project['commit']) != (
+            manifest['project_id'], manifest['repository'], manifest['commit_sha']):
+        raise ValueError('Promotion requires the exact source revision and registered repository in DEV')
+    lock = project['requirements_lock_sha256']
+    if not re.fullmatch('[0-9a-f]{64}', lock) or not re.fullmatch('sha256:[0-9a-f]{64}', runtime):
+        raise ValueError('Promotion requires an immutable runtime and lock')
+    subject = [manifest, runtime, lock, project['components'], project.get('promotion_artifact_tasks')]
+    return hashlib.sha256(json.dumps(subject, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+
+def export_dev_proofs(project_id):
+    run = promotion_run('promotion-dev-proof')
+    if not re.fullmatch('[a-z][a-z0-9-]{2,47}', project_id):
+        raise ValueError('Select one registered project')
+    state = state_root('dev', root=ROOT)
+    with (state / 'deploy.lock').open() as lock:
+        fcntl.flock(lock, fcntl.LOCK_SH)
+        if reviewed_main() != run['revision']:
+            raise ValueError('Protected main changed before the DEV observation')
+        manifest = production_manifest(project_id)
+        receipt = json.loads((state / 'deployments/current.json').read_text())
+        if receipt.get('status') != 'PASS' or receipt.get('publication_pending') is not None:
+            raise ValueError('DEV rollout and publication must finish first')
+        project = next((project for project in receipt['projects'] if project['id'] == project_id), None)
+        if not project or not project['enabled']:
+            raise ValueError('Project is not enabled in the effective DEV release')
+        runtimes = [item for item in project['resource_envelopes'] if item['kind'] == 'runtime']
+        if len(runtimes) != 1 or runtimes[0]['id'] != project['runtime_id']:
+            raise ValueError('Expected one immutable runtime in the effective DEV release')
+        runtime = runtimes[0]['request']['runtime']['image']
+        subject = promotion_subject(manifest, project, runtime)
+        proofs = dev_proofs(project, runtime)
+        if missing_dev_checks(project['components'], proofs):
+            raise ValueError('DEV observations do not cover the native promotion requirements')
+        # Only check names leave DEV. References to Airflow runs and raw artifacts stay local.
+        keys = set().union(*promotion_requirements(project['components']).values())
+        return {**run, 'subject': subject, 'checks': sorted(keys), 'observed_at': int(time.time())}
+
+
+def transferred_dev_proofs(project, runtime):
+    if project['environment'] != 'production' or os.environ.get('AIRFLOW_PROMOTION_PROJECT') != project['id']:
+        return {}
+    run = promotion_run('deploy')
+    raw = os.environ.get('AIRFLOW_DEV_PROMOTION_PROOF', '')
+    if not raw or len(raw) > 4096:
+        return {}
+    evidence = json.loads(raw)
+    if not isinstance(evidence, dict) or set(evidence) != {*run, 'subject', 'checks', 'observed_at'}:
+        return {}
+    manifest = production_manifest(project['id'])
+    required = set().union(*promotion_requirements(project['components']).values())
+    observed_at = evidence.get('observed_at')
+    if (any(evidence.get(key) != value for key, value in run.items())
+            or evidence.get('subject') != promotion_subject(manifest, project, runtime)
+            or evidence.get('checks') != sorted(required)
+            or type(observed_at) is not int or not 0 <= time.time() - observed_at <= 900):
+        return {}
+    reference = f"Protected DEV job in GitHub Actions run {run['run']}, attempt {run['attempt']}"
+    return dict.fromkeys(required, reference)
 
 
 def promotion_tasks(project, dags):
@@ -96,13 +199,20 @@ def promotion_tasks(project, dags):
     if not isinstance(tasks, dict) or set(tasks) != set(dags):
         raise ValueError('Artifact producer bindings do not match the effective DEV DAGs')
     # The task artifact layout concatenates the DAG ID and run ID before hashing.
-    if any(following.startswith(previous) for previous, following in pairwise(sorted(tasks))):
+    legacy_dags = [dag for dag, binding in tasks.items()
+                   if not isinstance(binding, dict) or binding.get('run_key') != TASK_INSTANCE_RUN_KEY]
+    if any(following.startswith(previous) for previous, following in pairwise(sorted(legacy_dags))):
         raise ValueError('Artifact producer DAG IDs overlap')
     components = set(project['components']) & {'dbt', 'dlt'}
     covered = set()
     for binding in tasks.values():
-        if (not isinstance(binding, dict) or binding.keys() - {'run_key', 'tasks', 'state_subdir'}
-                or binding.get('run_key') not in ('uuid', 'hex')):
+        if not isinstance(binding, dict) or binding.get('run_key') not in ('uuid', 'hex', TASK_INSTANCE_RUN_KEY):
+            raise ValueError('Invalid native run key in artifact producer bindings')
+        mapped = binding.get('run_key') == TASK_INSTANCE_RUN_KEY
+        allowed = {'run_key', 'tasks', 'volume', 'checkpoint', 'allow_reuse'} if mapped else {
+            'run_key', 'tasks', 'state_subdir',
+        }
+        if binding.keys() - allowed:
             raise ValueError('Invalid native run key in artifact producer bindings')
         producers = binding.get('tasks')
         if not isinstance(producers, dict) or not producers or not producers.keys() <= components:
@@ -110,6 +220,14 @@ def promotion_tasks(project, dags):
         if any(not isinstance(task, str) or not re.fullmatch(r'[\w-]+(?:\.[\w-]+)*', task, re.ASCII)
                for task in producers.values()):
             raise ValueError('Invalid task ID in artifact producer bindings')
+        if mapped:
+            volume = binding.get('volume')
+            dlt_options = {key: binding[key] for key in ('checkpoint', 'allow_reuse') if key in binding}
+            if (not isinstance(volume, str) or not re.fullmatch(r'[a-z][a-z0-9_-]*', volume)
+                    or (dlt_options and 'dlt' not in producers)
+                    or any(type(value) is not bool for value in dlt_options.values())
+                    or (dlt_options.get('checkpoint') and dlt_options.get('allow_reuse'))):
+                raise ValueError('Invalid task instance evidence binding')
         if 'state_subdir' in binding:
             state_subdir = binding['state_subdir']
             if ('dlt' not in producers or not isinstance(state_subdir, str)
@@ -133,6 +251,63 @@ def artifact_attempts(producers, tasks):
             return None
         attempts[component] = (task_id, str(number))
     return attempts
+
+
+def task_instance_attempts(producers, tasks):
+    attempts = {}
+    for component, task_id in producers.items():
+        instances = [task for task in tasks if task.get('task_id') == task_id]
+        indices = set()
+        attempts[component] = []
+        for task in instances:
+            index, number = task.get('map_index'), task.get('try_number')
+            if (task['state'] != 'success' or type(index) is not int or index < -1 or index in indices
+                    or type(number) is not int or number < 1):
+                return None
+            indices.add(index)
+            attempts[component].append((task_id, index, number))
+        if not indices or (-1 in indices and len(indices) != 1):
+            return None
+    return attempts
+
+
+def evidence_mount(project, dag, volume, policy, worker):
+    pid = project['id']
+    registered = policy['volumes'][pid][volume]
+    target = registered['mount_path']
+    declarations = [item['request']['access'] for item in project['resource_envelopes']
+                    if item['kind'] == 'access' and item['project_id'] == pid
+                    and item['environment'] == 'development' and dag in item['request']['request']['required_by']
+                    and item['request']['access'].get('volume') == volume]
+    if (len(declarations) != 1 or declarations[0]['type'] != 'volume'
+            or declarations[0]['mount_path'] != target or declarations[0]['mode'] != 'rw'
+            or registered['mode'] != 'rw' or registered.get('directory_mode') != '0700'):
+        raise ValueError('Missing approved private task evidence volume')
+    mounts = worker['Mounts']
+    matched = [mount for mount in mounts if mount['Destination'] == target]
+    if (len(matched) != 1 or matched[0]['Type'] != 'volume' or not matched[0]['RW']
+            or matched[0].get('Name') != registered['name']
+            or any(mount['Destination'] == target + '/evidence'
+                   or mount['Destination'].startswith(target + '/evidence/') for mount in mounts)):
+        raise ValueError('Effective DEV worker evidence mount differs from its approval')
+    return Path(target)
+
+
+def inspect_artifacts(worker, script, payload):
+    result = subprocess.run(['docker', 'exec', '-i', worker['Id'], 'python', '-c', script],
+        input=json.dumps(payload), text=True, capture_output=True, timeout=30, check=True)
+    lines = [line[19:] for line in result.stdout.splitlines() if line.startswith('NATIVE_OBSERVATION ')]
+    if len(lines) != 1:
+        raise ValueError('No native artifact observation')
+    return json.loads(lines[0])
+
+
+def task_instance_evidence(worker, mount, dag, run_id, binding, attempts):
+    key = sha256(f'{dag}\0{run_id}'.encode()).hexdigest()
+    payload = {'artifacts': str(mount / 'evidence' / key), 'attempts': attempts,
+               'checkpoint': binding.get('checkpoint', False), 'allow_reuse': binding.get('allow_reuse', False)}
+    observer = Path(__file__).with_name('task_artifact_evidence.py')
+    return inspect_artifacts(worker, observer.read_text(), payload)
 
 
 def dev_proofs(project,runtime):
@@ -188,6 +363,9 @@ def dev_proofs(project,runtime):
     bindings = promotion_tasks(current_dev, dags)
     for dag in dags:
         binding = bindings[dag] if bindings is not None else None
+        mapped = binding is not None and binding['run_key'] == TASK_INSTANCE_RUN_KEY
+        if mapped:
+            mount = evidence_mount(current_dev, dag, binding['volume'], config, worker)
         runs=api('/api/v2/dags/'+dag+'/dagRuns?state=success&limit=100')['dag_runs']
         selected=None
         attempts = {}
@@ -199,13 +377,24 @@ def dev_proofs(project,runtime):
             if (len(tasks)!=page['total_entries'] or not executed
                 or any(task['state'] not in ['success','skipped'] for task in tasks)
                 or any(task['hostname'] not in compatible for task in executed)):continue
-            if binding is not None:
+            if mapped:
+                attempts = task_instance_attempts(binding['tasks'], tasks)
+                if attempts is None:
+                    continue
+                observed = task_instance_evidence(worker, mount, dag, run['dag_run_id'], binding, attempts)
+                if 'dlt' in binding['tasks'] and not observed['load']:
+                    continue  # This candidate only reused previously committed work.
+            elif binding is not None:
                 attempts = artifact_attempts(binding['tasks'], tasks)
                 if attempts is None:
                     continue
             selected=run;break
         if selected is None:raise ValueError('No successful run with a proved runtime')
         run_id = selected['dag_run_id']
+        if mapped:
+            observations.append({key: value for key, value in observed.items() if value})
+            refs.append(f'{dag}/{run_id}')
+            continue
         namespace_key = dag + run_id if binding is not None else run_id
         components = list(binding['tasks']) if binding is not None else current_dev['components']
         run_key = uuid.uuid5(uuid.NAMESPACE_URL, namespace_key)
@@ -216,11 +405,7 @@ def dev_proofs(project,runtime):
             state_subdir = binding.get('state_subdir', '') if binding is not None else ''
             state_dir = str(Path(current_dev['dlt_state_dir']) / 'development' / state_subdir)
         payload={'artifacts':root,'components':components,'attempts':attempts,'state':state_dir}
-        result=subprocess.run(['docker','exec','-i',worker['Id'],'python','-c',ARTIFACTS],
-            input=json.dumps(payload),text=True,capture_output=True,timeout=30,check=True)
-        lines=[line[19:] for line in result.stdout.splitlines() if line.startswith('NATIVE_OBSERVATION ')]
-        if len(lines)!=1:raise ValueError('No native artifact observation')
-        observed = json.loads(lines[0])
+        observed = inspect_artifacts(worker, ARTIFACTS, payload)
         if ('dbt' in components and not observed.get('dbt', {}).get('tests', 0) > 0
             or 'dlt' in components and not observed.get('incremental')):
             raise ValueError('Native observation does not cover the required components')
@@ -233,3 +418,11 @@ def dev_proofs(project,runtime):
     if 'dlt' in project['components'] and any('incremental' in observed for observed in observations):
         proofs['incremental'] = ref
     return proofs
+
+
+if __name__ == '__main__':
+    args = argparse.ArgumentParser(description='Export native DEV observations for this protected promotion run')
+    args.add_argument('--export-project', required=True)
+    proof = export_dev_proofs(args.parse_args().export_project)
+    with Path(os.environ['GITHUB_OUTPUT']).open('a') as output:
+        output.write('proof=' + json.dumps(proof, separators=(',', ':')) + '\n')

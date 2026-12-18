@@ -219,6 +219,39 @@
       "git_conn_id": "home_water_git",
       "deployment_environments": [
         "development"
+      ],
+      "environments": {
+        "dev": {
+          "components": [
+            "airflow",
+            "dbt",
+            "openlineage"
+          ],
+          "criticality": "low",
+          "runtime": "/opt/airflow/runtimes/dbt",
+          "artifact_dir": "/opt/airflow/artifacts/home-water",
+          "allowed_pools": [
+            "home_water_tasks"
+          ],
+          "dbt_connection_id": "home_water_postgres_dbt",
+          "dbt_schema": "intermediate",
+          "max_state_mib": 0,
+          "max_artifact_retention_days": 14,
+          "max_active_runs": 1,
+          "max_task_seconds": 600
+        }
+      }
+    },
+    "home-core": {
+      "repository_slug": "PedroMglo-Labs/home-core",
+      "source_key_secret": "AIRFLOW_CONSUMER_READER_PRIVATE_KEY",
+      "source_app": {
+        "app_id": 6251864,
+        "installation_id": 193718359
+      },
+      "git_conn_id": "home_core_git",
+      "deployment_environments": [
+        "development"
       ]
     },
     "home-climate": {
@@ -231,7 +264,28 @@
       "git_conn_id": "home_climate_git",
       "deployment_environments": [
         "development"
-      ]
+      ],
+      "environments": {
+        "dev": {
+          "components": [
+            "airflow",
+            "dbt",
+            "openlineage"
+          ],
+          "criticality": "low",
+          "runtime": "/opt/airflow/runtimes/dbt",
+          "artifact_dir": "/opt/airflow/artifacts/home-climate",
+          "allowed_pools": [
+            "home_climate_tasks"
+          ],
+          "dbt_connection_id": "home_climate_postgres_dbt",
+          "dbt_schema": "intermediate",
+          "max_state_mib": 0,
+          "max_artifact_retention_days": 14,
+          "max_active_runs": 1,
+          "max_task_seconds": 600
+        }
+      }
     },
     "home-device-health": {
       "repository_slug": "PedroMglo-Labs/home-device-health",
@@ -243,7 +297,28 @@
       "git_conn_id": "home_device_health_git",
       "deployment_environments": [
         "development"
-      ]
+      ],
+      "environments": {
+        "dev": {
+          "components": [
+            "airflow",
+            "dbt",
+            "openlineage"
+          ],
+          "criticality": "low",
+          "runtime": "/opt/airflow/runtimes/dbt",
+          "artifact_dir": "/opt/airflow/artifacts/home-device-health",
+          "allowed_pools": [
+            "home_device_health_tasks"
+          ],
+          "dbt_connection_id": "home_device_health_postgres_dbt",
+          "dbt_schema": "intermediate",
+          "max_state_mib": 0,
+          "max_artifact_retention_days": 14,
+          "max_active_runs": 1,
+          "max_task_seconds": 600
+        }
+      }
     }
   }
 }
