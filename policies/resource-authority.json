@@ -474,6 +474,22 @@
             "directory_mode": "0700"
           }
         },
+        "home-climate": {
+          "home_climate_artifacts": {
+            "name": "airflow-management_home-climate-dev-artifacts",
+            "mount_path": "/opt/airflow/artifacts/home-climate",
+            "mode": "rw",
+            "directory_mode": "0700"
+          }
+        },
+        "home-device-health": {
+          "home_device_health_artifacts": {
+            "name": "airflow-management_home-device-health-dev-artifacts",
+            "mount_path": "/opt/airflow/artifacts/home-device-health",
+            "mode": "rw",
+            "directory_mode": "0700"
+          }
+        },
         "pdkp": {
           "pdkp_home_index_state": {
             "name": "airflow-management_pdkp-dev-home-index-state",
