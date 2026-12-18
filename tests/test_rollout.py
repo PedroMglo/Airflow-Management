@@ -707,7 +707,7 @@ class RolloutTests(unittest.TestCase):
                 "current_states": {"resources": {}},
             }.items():
                 stack.enter_context(patch.object(workflow, name, return_value=result))
-            stack.enter_context(patch("deployment_requests.verify_promotion"))
+            stack.enter_context(patch("deployment_requests.verify_promotion",return_value=42))
             stack.enter_context(
                 patch("resource_provisioning.inspect_worker", return_value=({}, {"Id": "worker"}))
             )
@@ -739,5 +739,5 @@ class RolloutTests(unittest.TestCase):
 
             receipt.write_text(json.dumps({"status": "PASS", "projects": [self.project]}))
             workflow.run()
-            reconcile.assert_called_once_with("alpha", self.project["commit"], "candidate")
+            reconcile.assert_called_once_with("alpha", self.project["commit"], "candidate",deployment_issue=42)
             save.assert_called_once()

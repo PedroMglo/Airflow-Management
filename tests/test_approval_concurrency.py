@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
+from approval_registry import StaleAdministrativeSnapshot
 from open_authorization_pr import close_redundant_prs, require_current_main
 
 
@@ -15,7 +16,7 @@ class ConcurrencyTests(unittest.TestCase):
     def test_stale_snapshot_aborts_without_mutation(self,gh,command):
         gh.return_value={'object':{'sha':'a'*40}}
         command.return_value=SimpleNamespace(returncode=0,stdout='b'*40+'\n')
-        with self.assertRaisesRegex(RuntimeError,'snapshot changed'):
+        with self.assertRaisesRegex(StaleAdministrativeSnapshot,'snapshot changed'):
             require_current_main('owner/manager')
         self.assertEqual([c.args[0] for c in gh.call_args_list],['GET'])
 

@@ -7,6 +7,7 @@ state remains fail-closed. No resource/data deletion is implemented.
 import argparse
 import copy
 import json
+import os
 import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
@@ -115,8 +116,13 @@ def reconcile_issue(item,state,known=None):
                 gh('DELETE',path+'/labels/'+obsolete)
     if status=='VERIFIED' and (issue['state']!='closed' or reactivated):
         receipt={'status':'VERIFIED','request_sha256':item['request_sha256'],
-            'authorization_pr':state['approval'].get('pull_request'),'verified_at':state['verified_at']}
-        gh('POST',path+'/comments',{'body':'Verificação nativa do recurso: PASS\n```json\n'+json.dumps(receipt,sort_keys=True,indent=2)+'\n```'})
+            'authorization_pr':state['approval'].get('pull_request'),'verified_at':state['verified_at'],
+            'scope':{k:item[k] for k in ('project_id','environment','kind','id','repository','commit','path') if k in item},
+            'administrative_commit':state['approval'].get('merge_commit')}
+        run=os.getenv('GITHUB_RUN_ID','')
+        if run.isdecimal():receipt['workflow_run']=f"https://github.com/{authority()['repository']}/actions/runs/{run}"
+        reference=f"\n\nAutorização: #{receipt['authorization_pr']} · pedido: #{number}." if receipt['authorization_pr'] else ''
+        gh('POST',path+'/comments',{'body':'Verificação nativa do recurso: PASS\n```json\n'+json.dumps(receipt,sort_keys=True,indent=2)+'\n```'+reference})
         gh('PATCH',path,{'state':'closed','state_reason':'completed'})
     elif not terminal and issue['state']=='closed':
         gh('PATCH',path,{'state':'open'})
@@ -158,7 +164,34 @@ def supersede_verified_requests(item,state,inventory,p,commit):
         gh('PATCH',path,{'state':'closed','state_reason':'not_planned'})
 
 
-def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None):
+def link_deployment_resources(number,p,requested,states,known):
+    """Native dependency edges for the exact authorized deployment's resources.
+
+    Called only after resource validation, never from free-form references.
+    Existing/manual dependencies are retained. GitHub rejects cycles itself.
+    """
+    if not number:return
+    from deployment_requests import decode_deployment_request
+    repo=authority()['repository'];prefix=f'repos/{repo}/issues/{number}'
+    issue=gh('GET',prefix)
+    manifest,_,_,_=decode_deployment_request(issue,allow_merge_only=True)
+    expected={'project_id':p['id'],'environment':p['environment'],'repository':p['repository_slug'],
+              'branch':p['branch'],'commit_sha':p['commit']}
+    if any(manifest[k]!=v for k,v in expected.items()):raise ValueError('Deployment dependency scope mismatch')
+    existing={v['id'] for v in pages(prefix+'/dependencies/blocked_by')}
+    added=set()
+    for item,key in requested:
+        resource=known.get(key);state=states['resources'][key]
+        if (not resource or state.get('issue')!=resource['number']
+            or state['request_sha256']!=item['request_sha256']):continue
+        if resource['id'] not in existing:
+            gh('POST',prefix+'/dependencies/blocked_by',{'issue_id':resource['id']})
+            existing.add(resource['id']);added.add(resource['id'])
+    if added and not added<={v['id'] for v in pages(prefix+'/dependencies/blocked_by')}:
+        raise RuntimeError('Native dependency readback did not converge')
+
+
+def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None,deployment_issue=None):
     p=effective_project or project(project_id)
     if commit!=p['commit']:raise ValueError('Only the desired immutable deployment commit may be reconciled')
     if effective_project:
@@ -300,6 +333,7 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
         reconcile_issue(item,states['resources'][key],known.get(key))
         if effective_project is None:
             supersede_verified_requests(item,states['resources'][key],inventory,p,commit)
+    link_deployment_resources(deployment_issue,p,requested,states,known)
     return states
 
 
