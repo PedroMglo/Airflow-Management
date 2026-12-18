@@ -674,7 +674,8 @@ def reconcile(*,with_projects=True,dry_run=False,consumer=None,environment=None)
             relative=path.relative_to(ROOT).as_posix()
             value=json.loads(path.read_text())
             if not validate_record(value,relative):records[relative]=value
-        lineage=graph(repo,issues,pulls,operational,comment_cache,dependency_cache,revision=revision,registry_records=records)
+        lineage=graph(repo,issues,pulls,operational,comment_cache,dependency_cache,revision=revision,registry_records=records,
+                      historical_publishers=authority()['administrators'])
         import os
         if os.getenv('GITHUB_ACTIONS')=='true':changes.extend(publish(repo,lineage,issues,comment_cache,api=gh,errors=errors))
     return {'status':'NOT_VERIFIED' if errors else 'PASS','projects':project_report,'consumer_parents':parents,'lineage':lineage,
@@ -704,6 +705,9 @@ def write_summary(result,path):
         count=len(scope.get('requests',[]))
         lines.append(f"| {scope['consumer']} | {scope['environment']} | {scope.get('status','PLANNED')} | {count} |")
     index=result.get('lineage') or {}
+    for project in result.get('projects',[]):
+        readback=project['managed_readback']
+        lines+=['',f"Project [{project['lane']}]({project['url']}): {len(readback)} cartões com readback verificado."]
     lines+=['',f"Lineage: {len(index.get('nodes',{}))} nós, {len(index.get('edges',[]))} ligações bidirecionais.",
             'Chamadas API observadas: `'+json.dumps(result.get('api',{}),sort_keys=True)+'`.',
             'A apresentação não concede autorização. Os pedidos só terminam com evidência efetiva.']
