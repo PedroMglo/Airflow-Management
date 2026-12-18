@@ -9,6 +9,7 @@ import time
 
 from approval_registry import record_path
 from authorization_batch import batch_scope
+from proposal_publisher import managed_proposal
 from resource_requests import (
     LEGACY_MARKER,
     MARKER,
@@ -112,7 +113,7 @@ def graph(repo,issues,pulls,classified,comments,dependencies,*,revision,registry
                 url=base+'/actions/runs/'+str(run);edge(receipt,node('workflow:'+url,'workflow',url),'produced by')
     for n,pr in pulls.items():
         actor=(pr.get('user') or {}).get('login')
-        if actor!='github-actions[bot]' and not (actor==repo.split('/')[0] and pr.get('merged_at')):continue
+        if not managed_proposal(pr) and not (actor==repo.split('/')[0] and pr.get('merged_at')):continue
         body=pr.get('body') or '';targets=[]
         if match:=re.match(r'^<!-- platform-deployment [^\n]+ -->\n\nRefs #([1-9][0-9]*) ',body):
             number=int(match[1])
