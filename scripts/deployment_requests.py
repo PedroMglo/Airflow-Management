@@ -12,6 +12,7 @@ from dbt_profiles import DbtPostgresMetadataNotProvisioned
 from deployments import project_binding, validate_manifest
 from jsonschema import Draft202012Validator
 from open_authorization_pr import require_current_main, verified_pr
+from proposal_publisher import managed_proposal
 from reconcile_workflow import bundle_tree, scan_bundle, verify_snapshot
 from resource_requests import (
     ROOT,
@@ -361,7 +362,7 @@ def retire_applied_predecessors(repo, manifest, current_issue):
             continue
         pr = gh("GET", f"{prefix}/pulls/{brief['number']}")
         merge = pr.get("merge_commit_sha")
-        if (pr["user"]["login"] != BOT or pr["base"]["ref"] != "main"
+        if (not managed_proposal(pr) or pr["base"]["ref"] != "main"
             or (pr["head"].get("repo") or {}).get("full_name") != repo
             or pr.get("changed_files") != 1
             or not (pr.get("body") or "").startswith(marker + f"\n\nRefs #{number} ")):
@@ -429,7 +430,7 @@ def verify_promotion(manifest):
     commit = commits[0]
     previous = commits[1] if len(commits) > 1 else "initial"
     for brief in gh("GET", f"{prefix}/commits/{commit}/pulls"):
-        if brief["user"]["login"] != BOT or brief["merge_commit_sha"] != commit:
+        if not managed_proposal(brief) or brief["merge_commit_sha"] != commit:
             continue
         pr = gh("GET", f"{prefix}/pulls/{brief['number']}")
         match = re.match(r"^<!-- platform-deployment [^\n]+ -->\n\nRefs #([1-9][0-9]*) ", pr.get("body") or "")
@@ -469,7 +470,7 @@ def verified_merge_only(repo, pr, issue, commit, path, digest, manifest):
     merged_at = pr.get("merged_at")
     if (
         not merged_at or pr.get("merge_commit_sha") != commit
-        or (pr.get("user") or {}).get("login") != BOT or merger.get("type") != "User"
+        or not managed_proposal(pr) or merger.get("type") != "User"
         or not re.fullmatch(re.escape(branch) + r"-[0-9a-f]{8}", pr["head"]["ref"])
         or (pr["base"].get("repo") or {}).get("full_name") != repo
         or gh("GET", f"{prefix}/collaborators/{merger['login']}/permission").get("permission") != "admin"
@@ -540,7 +541,7 @@ def reconcile_request(repo, target, manifest, previous, failures, *, request=Non
     branch = f"deployment/{target['environment']}/{target['id']}/{digest}"
     for pr in pages(prefix + "/pulls?state=all&base=main"):
         if (
-            pr["user"]["login"] == BOT
+            managed_proposal(pr)
             and pr["head"]["ref"].startswith(branch + "-")
             and pr["head"]["repo"]
             and pr["head"]["repo"]["full_name"] == repo
@@ -567,7 +568,7 @@ def propose_merge_only(repo, target, manifest, previous, failures, issue, title)
     if issue["state"] != "open" or closed_before(repo, number, api=gh):
         return result | {"status": "CANCELLED"}
     for pr in pages(prefix + "/pulls?state=all&base=main"):
-        if ((pr.get("user") or {}).get("login") == BOT
+        if (managed_proposal(pr)
             and re.fullmatch(re.escape(branch) + r"-[0-9a-f]{8}", pr["head"]["ref"])
             and (pr["head"].get("repo") or {}).get("full_name") == repo):
             if pr.get("merged_at"):

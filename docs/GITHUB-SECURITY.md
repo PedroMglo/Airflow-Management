@@ -65,11 +65,14 @@ identidades verificáveis nos eventos e na proveniência do merge.
 | --- | --- | --- |
 | Investigação e revisão independente | Sessão do agente em leitura | Código, checks e metadados do repositório autorizado. |
 | Implementação de engenharia delegada | GitHub App instalada apenas no repositório de trabalho | Token de instalação de curta duração, `contents` e `pull_requests` conforme a tarefa. Escrita na branch da proposta sob proteção nativa. Revisão, merge e administração reservados ao administrador. |
-| Proposta automática de deployments e de recursos | `github-actions[bot]` no workflow de main | Token efémero com `contents`, `issues`, `pull_requests` e `actions` no job. Fonte do consumidor com chave read-only separada. |
+| Leitura das fontes | Deploy keys SSH e App de leitura dos consumidores | A App recebe `contents: read` para um único repositório por token. Os vínculos e chaves DEV/PRD são governados pelos seus contratos. |
+| Pedidos, commits e recuperação de CI | `github-actions[bot]` nos workflows de main | GitHub assina os commits dos pedidos. Os workflows conservam a atualização das branches e propostas, os comentários e a admissão do CI do HEAD exato. |
+| Abertura automática de PRs de deployment e recursos | `airflow-management-proposal-pub[bot]` após ativação | Token efémero com `pull_requests: write` e Metadata read, instalado só no Airflow-Management. A transição conserva os PRs do publicador nativo. |
+| Bootstrap e updates de consumidores | Apps de bootstrap e de update dos consumidores | Chaves e ambientes GitHub distintos. O token de update fica limitado ao consumidor selecionado, com escrita em contents, workflows e PRs para atualizar o standard. |
 | Checks de propostas | CI em leitura e manutenção separada na main | A validação lê Git e a API. A recuperação de eventos usa `actions` e `statuses` num job distinto que valida a proposta antes de reportar. |
 | Autorização administrativa | Administrador humano registado | Merge sob a proteção, os checks e a revisão nativos. A identidade de proposta não pode servir como autoridade de merge. |
 | Execução e verificação | Job confiável do ambiente DEV ou PRD | Main revista e CI confirmado, executor local e credenciais próprias do ambiente. |
-| Apresentação | Job alojado e token Projects dedicado | Projeção e readback nos Projects. Credencial segregada da escrita em issues. |
+| Apresentação | Job alojado e token Projects dedicado | Credencial `project` do proprietário para os dois Projects pessoais. A escrita em issues usa o token separado do job. |
 
 A instalação e renovação de uma App administrativa requerem decisão própria. A
 App não recebe `administration`, bypass de branch protection, segredos do host
@@ -77,6 +80,38 @@ ou credenciais humanas. GitHub App com escrita em PRs é uma capacidade ampla.
 A identidade, as restrições de refs, os gates de merge e a separação de
 credenciais têm de ser comprovados no ambiente real. Um agente com sessão
 separada continua impedido de autorizar o seu PR pelas proteções aplicáveis.
+
+O PR #777 confirma contribuição de `pedromglo-devops-pr-author[bot]` com
+committer `web-flow`, seguida de atualização da branch, revisão do HEAD e merge
+por PedroMglo. A publicação Codex em #653 usou PedroMglo, com atribuição a
+`chatgpt-codex-connector`. Cada sessão deve identificar o principal
+autenticado, o autor do PR, os autores dos commits, o committer, a assinatura e
+o ator que reviu/integrou. GH-13 exige também prova do âmbito efetivo e dos bloqueios.
+
+## Ativar a abertura de propostas pela App
+
+1. Criar o ambiente `proposal-publication` limitado à branch `main`. Registar
+   a App privada `airflow-management-proposal-pub` com Pull requests
+   Read and write e Metadata Read. Instalar exclusivamente no Airflow-Management.
+   Conservar a App de engenharia e as Apps de consumidores nos seus âmbitos
+   atuais. A chave da App de propostas é exclusiva do ambiente de publicação.
+2. Após integração revista, colocar a chave em `PROPOSAL_APP_PRIVATE_KEY` no
+   ambiente e definir `PROPOSAL_APP_CLIENT_ID` nesse mesmo ambiente para ativar
+   a emissão. Os dois workflows pedem o token para o único repositório e
+   confirmam o slug, o ID nativo do bot e o âmbito. Se a emissão ou a validação falhar, a abertura
+   fica pendente para a reconciliação seguinte.
+3. Observar um PR novo de cada fluxo, Request Deployment e Validate em
+   `resource-prs`. Registar run, instalação, login do PR, autor e committer
+   do commit, verificação de assinatura, check nativo do HEAD e projeção em
+   Operations. Primeira entrega, recuperação e repetições devem conservar
+   o mesmo pedido. Usar candidatos naturais do GitOps e observar os resultados
+   nativos de reconciliação de autorizações revistas.
+4. Só depois de confirmar ambos os fluxos, o proprietário pode desativar
+   a opção conjunta de criação e aprovação de PRs por `GITHUB_TOKEN`.
+   Repetir a auditoria GH-10 e observar nova publicação em ambos os fluxos.
+   Para voltar ao caminho nativo, confirmar primeiro a opção conjunta ativa
+   e só então remover `PROPOSAL_APP_CLIENT_ID`. Os PRs existentes conservam
+   o autor e o histórico nos dois sentidos da transição.
 
 As regressões exercitam autor bot exigido, ator externo, merge feito por bot,
 origem fora do registo, branch/ambiente/hash divergentes, alteração de conteúdo
