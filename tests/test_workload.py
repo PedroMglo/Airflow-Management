@@ -152,6 +152,30 @@ class WorkloadTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'dedicated project worker'):
             overlay([self.alpha, self.beta], self.policy)
 
+    def test_postgres_private_endpoint_is_routed_using_effective_host(self):
+        self.policy['project_profiles'] = {pid: pid for pid in ('alpha', 'beta')}
+        self.policy['execution_profiles'] = {
+            pid: {'service': 'worker-' + pid, 'queue': pid, 'scope': 'project', 'trusted_projects': [pid],
+                  'max_cpu': 1, 'max_memory_mb': 512, 'max_concurrent_tasks': 1}
+            for pid in ('alpha', 'beta')
+        }
+        host = 'alpha-mesh-dev'
+        name = f'alpha-private-{host}'
+        network = f'airflow-management_{name}'
+        connection = self.alpha['resource_envelopes'][1]
+        self.policy['credential_refs']['alpha']['host'] = host
+        connection['request']['connection']['host'] = None
+        connection['bindings'] = {'connection': connection['request']['connection'] | {'host': host},
+                                  'private_endpoint': {'worker_network': network}}
+
+        model = overlay([self.alpha, self.beta], self.policy)
+        self.assertEqual(model['networks'], {name: {'name': network, 'external': True}})
+        self.assertEqual(model['services']['worker-alpha']['networks'], [name])
+        self.assertNotIn('networks', model['services']['worker-beta'])
+        connection['bindings']['private_endpoint']['worker_network'] = f'airflow-management-production_{name}'
+        with self.assertRaisesRegex(ValueError, 'another project or environment'):
+            overlay([self.alpha, self.beta], self.policy)
+
     def test_cross_project_paths_and_scope_are_rejected(self):
         for label in (
             "scope",
