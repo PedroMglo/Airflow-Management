@@ -296,8 +296,22 @@ bem-sucedida e a tentativa da API para ler o diretório
 no volume do projeto, no formato declarado pelo binding. Um produtor dlt pode
 declarar `state_subdir`, um único subdiretório no diretório de estado DEV do
 projeto. O gate lê o checkpoint da pipeline indicada pelo `LoadInfo`.
-Uma tarefa em falta, mapeada ou sem artefactos da tentativa observada bloqueia
-a qualificação. A ligação não altera os oito campos do manifesto.
+Neste formato, uma tarefa em falta, mapeada ou sem artefactos da tentativa
+observada bloqueia a qualificação.
+
+Para produtores mapeados, o binding pode selecionar `run_key: sha256-task-instance`
+e indicar em `volume` uma montagem privada RW já autorizada para o DAG. O
+observador confirma a montagem no worker DEV e usa cada índice e tentativa
+bem-sucedidos da API para ler
+`evidence/sha256(dag_id + NUL + run_id)/task_id/map-N/attempt-N/{dbt,dlt}`.
+Cada instância produtora precisa da evidência dessa tentativa. Reuso dlt só é
+aceite com `allow_reuse: true`, continua a exigir pelo menos um load novo por
+DAG elegível e não prova progresso. Um produtor dlt com `checkpoint: true`
+comprova progresso quando já tinha checkpoint, o valor observado mudou e a
+versão de estado aumentou. O formato guarda a comparação, sem guardar valores
+do cursor.
+
+A ligação não altera os oito campos do manifesto.
 
 Rollouts apenas de código reconciliam o projeto alterado; os restantes mantêm
 os grants vigentes e a sua identidade efetiva é confirmada sem repetir testes
