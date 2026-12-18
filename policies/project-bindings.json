@@ -206,7 +206,8 @@
       },
       "git_conn_id": "home_electricity_git",
       "deployment_environments": [
-        "development"
+        "development",
+        "production"
       ]
     },
     "home-water": {
@@ -218,7 +219,8 @@
       },
       "git_conn_id": "home_water_git",
       "deployment_environments": [
-        "development"
+        "development",
+        "production"
       ]
     },
     "home-climate": {
@@ -230,7 +232,8 @@
       },
       "git_conn_id": "home_climate_git",
       "deployment_environments": [
-        "development"
+        "development",
+        "production"
       ]
     },
     "home-device-health": {
@@ -242,7 +245,8 @@
       },
       "git_conn_id": "home_device_health_git",
       "deployment_environments": [
-        "development"
+        "development",
+        "production"
       ]
     }
   }
