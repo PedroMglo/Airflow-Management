@@ -41,7 +41,8 @@
     "development",
     "production",
     "consumer-bootstrap",
-    "consumer-update"
+    "consumer-update",
+    "proposal-publication"
   ],
   "self_hosted_jobs": {
     "deploy.yml:promotion-dev-proof": [

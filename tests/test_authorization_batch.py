@@ -10,6 +10,7 @@ from unittest.mock import patch
 sys.path[:0]=[str(Path(__file__).resolve().parents[1]/'scripts')]
 from authorization_batch import data_only, marker, read_records
 from open_authorization_pr import batch_body, pending_requests, preserve_decisions
+from proposal_publisher import APP_BOT, APP_BOT_ID, APP_SLUG, NATIVE_BOT
 
 
 def record(identity='example_raw',digest='a'):
@@ -147,7 +148,12 @@ class PublishBatchTests(unittest.TestCase):
             patch.dict('os.environ',{'GITHUB_ACTIONS':'true'})]
         for p in self.patches:p.start();self.addCleanup(p.stop)
 
-    def api(self,method,path,payload=None):
+    def api(self,method,path,payload=None,*,token=None):
+        if token:
+            if path=='installation/repositories?per_page=2':
+                return {'total_count':1,'repositories':[{'full_name':'owner/manager'}]}
+            self.assertEqual((method,path),('POST','repos/owner/manager/pulls'))
+            return {'number':22,'html_url':'https://example/22','user':{'login':APP_BOT,'type':'Bot','id':APP_BOT_ID}}
         self.calls.append((method,path,payload))
         if method=='GET':
             if '/compare/' in path:return {'files':files([record()]),'merge_base_commit':{'sha':'b'*40 if self.base_advanced else 'a'*40}}
@@ -175,6 +181,20 @@ class PublishBatchTests(unittest.TestCase):
         self.assertEqual(sum(m=='POST' and p.endswith('/pulls') for m,p,_ in self.calls),1)
         self.assertEqual(sum('/dispatches' in p for _,p,_ in self.calls),1)
         self.assertFalse(any('/merge' in p or '/actions/runs/' in p for _,p,_ in self.calls))
+
+    def test_app_token_only_opens_pr_native_token_retains_commit_and_ci(self):
+        with patch.dict('os.environ',{'PROPOSAL_APP_ENABLED':'true','PROPOSAL_APP_TOKEN':'fixture',
+                                    'PROPOSAL_APP_SLUG':APP_SLUG}):
+            self.assertEqual(self.run_batch()['status'],'OPENED_PR')
+            self.assertTrue(any(p.endswith('/git/commits') and m=='POST' for m,p,_ in self.calls))
+            self.assertTrue(any('/dispatches' in p for _,p,_ in self.calls))
+            self.assertFalse(any(p.endswith('/pulls') and m=='POST' for m,p,_ in self.calls))
+
+    def test_enabled_app_without_token_never_falls_back_or_writes_a_ref(self):
+        with (patch.dict('os.environ',{'PROPOSAL_APP_ENABLED':'true','PROPOSAL_APP_TOKEN':''}),
+              self.assertRaisesRegex(ValueError,'dedicated proposal')):
+            self.run_batch()
+        self.assertTrue(all(m=='GET' for m,_,_ in self.calls))
 
     def test_identical_discovery_does_not_dispatch_or_commit(self):
         self.same_tree=True
@@ -238,6 +258,25 @@ class PublishBatchTests(unittest.TestCase):
             closed_batch_parents('owner/manager','a'*40,prior['head']['ref'],'c'*40,'conformance','example')
         with (patch('open_authorization_pr.pages',return_value=[]), self.assertRaisesRegex(ValueError,'orphan')):
             closed_batch_parents('owner/manager','a'*40,prior['head']['ref'],'c'*40,'conformance','example')
+
+    def test_failed_pr_creation_can_recover_only_the_signed_native_ref(self):
+        from open_authorization_pr import batch_commit_message, closed_batch_parents
+
+        branch=self.old['head']['ref']
+        commit={'author':{'login':NATIVE_BOT},'committer':{'login':'web-flow'},
+                'commit':{'message':batch_commit_message('example',branch),'verification':{'verified':True}}}
+        with (patch('open_authorization_pr.pages',return_value=[]),
+              patch('open_authorization_pr.gh',side_effect=[
+                  {'merge_base_commit':{'sha':'b'*40}},commit,
+              ])):
+            self.assertEqual(closed_batch_parents('owner/manager','a'*40,branch,'c'*40,'conformance','example'),
+                             ['c'*40,'a'*40])
+        commit['author']['login']='engineering-app[bot]'
+        with (patch('open_authorization_pr.pages',return_value=[]),
+              patch('open_authorization_pr.gh',side_effect=[
+                  {'merge_base_commit':{'sha':'b'*40}},commit,
+              ]), self.assertRaisesRegex(ValueError,'orphan')):
+            closed_batch_parents('owner/manager','a'*40,branch,'c'*40,'conformance','example')
 
     def test_empty_batch_is_closed_only_with_exact_native_identity(self):
         from open_authorization_pr import open_batch_pr
