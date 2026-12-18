@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "image": "sha256:0e5cd6f4d84d3bb8679c6ce9e18fc8ef1f6789067a30e1d029b34ce3d581a69c",
+  "runtime_id": "home-electricity-py312-v2",
+  "dependencies_sha256": "19ff80497c43746dd1398e0cc483ebe9808edafe59c931a758848be1ec0ebcd0",
+  "build_source": "aedc4683c78aa1ef34b3fabceb7e85deafb5bb17",
+  "base_image": "sha256:b5b70669f8b0249b99c2d43232ae16ffa2f258fb4235956918230f116b4810e4",
+  "candidate_state": "AUDIT_REVIEW",
+  "production_allowed": false,
+  "reports": [
+    {
+      "report_sha256": "87bce0020cdbc16488a9574202e5ca86567d2e88757308053f50ed7a1a71b76e",
+      "dependencies_sha256": "19ff80497c43746dd1398e0cc483ebe9808edafe59c931a758848be1ec0ebcd0",
+      "findings": [
+        {
+          "name": "orjson",
+          "version": "3.13.0",
+          "advisory_ids": [
+            "PYSEC-2026-4403",
+            "PYSEC-2026-4404",
+            "PYSEC-2026-4405",
+            "PYSEC-2026-4406"
+          ]
+        }
+      ],
+      "packages": 45,
+      "occurrences": 4,
+      "skipped": 0
+    }
+  ],
+  "image_audit": {
+    "tool": "grype",
+    "version": "0.122.1",
+    "db": {
+      "built": "2026-12-14T06:33:18Z",
+      "from": "https://grype.anchore.io/databases/v6/vulnerability-db_v6.1.10_2026-12-14T00:26:31Z_1797229998.tar.zst?checksum=sha256%3A934b2a8d3c38fa469767447e401aecb5860e99f94863c8513a009cea21f63bb1",
+      "schemaVersion": "v6.1.10",
+      "valid": true
+    },
+    "raw_report_sha256": "281b0cc911adfc3dc1330835a5b69898a449e844f1d2fe85674877557baf84ef",
+    "matches": [
+      {
+        "advisory_id": "GO-2026-7051",
+        "name": "golang.org/x/net",
+        "version": "v0.62.0",
+        "type": "go-module",
+        "purl": "pkg:golang/golang.org/x/net@v0.62.0",
+        "severity": "Unknown",
+        "locations": [
+          "/opt/airflow/runtimes/home-electricity-tools/rclone"
+        ],
+        "fix": {
+          "state": "fixed",
+          "versions": [
+            "0.64.0"
+          ]
+        }
+      }
+    ]
+  },
+  "artifact_provenance": {
+    "rclone_version": "1.76.1",
+    "rclone_sha256": "61cf690cecc327eb3d9cfa0fcb2555f1a068c580ab59ae2bbd87f15ddd9c2192"
+  }
+}
