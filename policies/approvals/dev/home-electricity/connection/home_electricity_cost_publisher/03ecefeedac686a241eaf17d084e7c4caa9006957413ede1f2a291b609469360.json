@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home_electricity_cost_publisher",
+  "issue_number": 832,
+  "kind": "connection",
+  "project_id": "home-electricity",
+  "request_sha256": "03ecefeedac686a241eaf17d084e7c4caa9006957413ede1f2a291b609469360",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "26f00368ccfbd0ae29be87984de4fa2a9b24875e",
+    "path": "airflow/contracts/connections/home_electricity_cost_publisher.yml",
+    "repository": "PedroMglo-Labs/home-electricity"
+  }
+}

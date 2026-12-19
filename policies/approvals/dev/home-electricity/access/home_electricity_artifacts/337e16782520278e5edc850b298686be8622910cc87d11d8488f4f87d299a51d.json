@@ -3,13 +3,13 @@
   "decision": "approve",
   "environment": "development",
   "id": "home_electricity_artifacts",
-  "issue_number": 672,
+  "issue_number": 830,
   "kind": "access",
   "project_id": "home-electricity",
-  "request_sha256": "7761d6a19b31dfcfc1fff52d8bb7ce7d6adfd5c5b4ebc18d8da2562afaff91d3",
+  "request_sha256": "337e16782520278e5edc850b298686be8622910cc87d11d8488f4f87d299a51d",
   "source": {
     "branch": "air-dev",
-    "commit_sha": "aedc4683c78aa1ef34b3fabceb7e85deafb5bb17",
+    "commit_sha": "26f00368ccfbd0ae29be87984de4fa2a9b24875e",
     "path": "airflow/contracts/access/home_electricity_artifacts.yml",
     "repository": "PedroMglo-Labs/home-electricity"
   }
