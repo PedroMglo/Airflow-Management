@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "production",
+  "id": "pdkp_drive_api",
+  "issue_number": 844,
+  "kind": "access",
+  "project_id": "pdkp",
+  "request_sha256": "8c4d34685cfc79a085a42661e8075d6043cd859a95c230c91ea82cf2ad4cd107",
+  "source": {
+    "branch": "main",
+    "commit_sha": "8aa8a9a32e34e4fd6caefe3c11b193377a7d1a4d",
+    "path": "airflow/contracts/access/pdkp_drive_api.yml",
+    "repository": "PedroMglo-Labs/knowledge-base"
+  }
+}
