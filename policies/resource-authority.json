@@ -253,6 +253,20 @@
       "max_concurrent_tasks": 1,
       "network_mode": "restricted-private",
       "production_enabled": false
+    },
+    "dev-home-electricity": {
+      "service": "worker-home-electricity",
+      "scope": "project",
+      "trusted_projects": [
+        "home-electricity"
+      ],
+      "queue": "home_electricity",
+      "max_cpu": 1,
+      "max_memory_mb": 1024,
+      "max_gpu_count": 0,
+      "max_concurrent_tasks": 1,
+      "network_mode": "restricted-private",
+      "production_enabled": false
     }
   },
   "project_profiles": {
@@ -450,7 +464,8 @@
         "home-telemetry": "dev-home-telemetry",
         "home-water": "dev-home-water",
         "home-climate": "dev-home-climate",
-        "home-device-health": "dev-home-device-health"
+        "home-device-health": "dev-home-device-health",
+        "home-electricity": "dev-home-electricity"
       },
       "volumes": {
         "conformance-tabular": {
@@ -626,6 +641,18 @@
             }
           }
         }
+      },
+      "postgres_authority": {
+        "pdkp": {
+          "instance": "postgres-mesh-dev",
+          "issuer_key_sha256": "1348a20c559958c44fb8688d6cd9a61985f43151979398cfc7b1e0bc40b68fa4",
+          "manager_commit": "c599b7dd8ad1ec6ed251bb72b19e484debca1fe9",
+          "project": "pdkp",
+          "receipt_commit": "a8ab54a69c4598bb69253dccf6c0080fba8c1b5a",
+          "receipt_repository": "PedroMglo/postgresql-dev-authority",
+          "receipt_source": "github",
+          "system_identifier_sha256": "c9b374b283f207a2f5741b21c0cbbcb553db3ea259c63d390dbce0e13768e121"
+        }
       }
     },
     "prd": {
@@ -704,99 +731,111 @@
         },
         "pdkp_home_activate": {
           "conn_id": "pdkp_home_activate",
-          "host": "postgres",
+          "host": "postgres-knowledge-prd",
           "login": "knowledge_base_activate",
           "port": 5432,
           "project_id": "pdkp",
-          "schema": "knowledge_base"
+          "schema": "knowledge_base",
+          "authentication": "postgres_client_certificate"
         },
         "pdkp_home_dbt": {
           "conn_id": "pdkp_home_dbt",
-          "host": "postgres",
+          "host": "postgres-knowledge-prd",
           "login": "knowledge_base_dbt",
           "port": 5432,
           "project_id": "pdkp",
-          "schema": "knowledge_base"
+          "schema": "knowledge_base",
+          "authentication": "postgres_client_certificate"
         },
         "pdkp_home_index_control": {
           "conn_id": "pdkp_home_index_control",
-          "host": "postgres",
+          "host": "postgres-knowledge-prd",
           "login": "knowledge_control_home_index",
           "port": 5432,
           "project_id": "pdkp",
-          "schema": "knowledge_control"
+          "schema": "knowledge_control",
+          "authentication": "postgres_client_certificate"
         },
         "pdkp_home_index_writer": {
           "conn_id": "pdkp_home_index_writer",
-          "host": "postgres",
+          "host": "postgres-knowledge-prd",
           "login": "knowledge_base_index_writer",
           "port": 5432,
           "project_id": "pdkp",
-          "schema": "knowledge_base"
+          "schema": "knowledge_base",
+          "authentication": "postgres_client_certificate"
         },
         "pdkp_home_inventory": {
           "conn_id": "pdkp_home_inventory",
-          "host": "postgres",
+          "host": "postgres-knowledge-prd",
           "login": "knowledge_base_inventory",
           "port": 5432,
           "project_id": "pdkp",
-          "schema": "knowledge_base"
+          "schema": "knowledge_base",
+          "authentication": "postgres_client_certificate"
         },
         "pdkp_personal_activate": {
           "conn_id": "pdkp_personal_activate",
-          "host": "postgres",
+          "host": "postgres-knowledge-prd",
           "login": "knowledge_personal_activate",
           "port": 5432,
           "project_id": "pdkp",
-          "schema": "knowledge_personal"
+          "schema": "knowledge_personal",
+          "authentication": "postgres_client_certificate"
         },
         "pdkp_personal_dbt": {
           "conn_id": "pdkp_personal_dbt",
-          "host": "postgres",
+          "host": "postgres-knowledge-prd",
           "login": "knowledge_personal_dbt",
           "port": 5432,
           "project_id": "pdkp",
-          "schema": "knowledge_personal"
+          "schema": "knowledge_personal",
+          "authentication": "postgres_client_certificate"
         },
         "pdkp_personal_index_control": {
           "conn_id": "pdkp_personal_index_control",
-          "host": "postgres",
+          "host": "postgres-knowledge-prd",
           "login": "knowledge_control_personal_index",
           "port": 5432,
           "project_id": "pdkp",
-          "schema": "knowledge_control"
+          "schema": "knowledge_control",
+          "authentication": "postgres_client_certificate"
         },
         "pdkp_personal_index_writer": {
           "conn_id": "pdkp_personal_index_writer",
-          "host": "postgres",
+          "host": "postgres-knowledge-prd",
           "login": "knowledge_personal_index_writer",
           "port": 5432,
           "project_id": "pdkp",
-          "schema": "knowledge_personal"
+          "schema": "knowledge_personal",
+          "authentication": "postgres_client_certificate"
         },
         "pdkp_personal_inventory": {
           "conn_id": "pdkp_personal_inventory",
-          "host": "postgres",
+          "host": "postgres-knowledge-prd",
           "login": "knowledge_personal_inventory",
           "port": 5432,
           "project_id": "pdkp",
-          "schema": "knowledge_personal"
+          "schema": "knowledge_personal",
+          "authentication": "postgres_client_certificate"
         },
         "pdkp_postgres_archive": {
           "conn_id": "pdkp_postgres_archive",
-          "host": "postgres",
+          "host": "postgres-knowledge-prd",
           "login": "knowledge_intake_archive",
           "port": 5432,
           "project_id": "pdkp",
-          "schema": "knowledge_intake"
+          "schema": "knowledge_intake",
+          "authentication": "postgres_client_certificate"
         },
         "pdkp_postgres_raw": {
           "conn_id": "pdkp_postgres_raw",
-          "host": "postgres",
+          "host": "postgres-knowledge-prd",
           "login": "knowledge_intake_raw",
           "port": 5432,
           "project_id": "pdkp",
-          "schema": "knowledge_intake"
+          "schema": "knowledge_intake",
+          "authentication": "postgres_client_certificate"
         }
       },
       "project_profiles": {
@@ -932,6 +971,18 @@
               "worker_network": "airflow-management-production_pdkp-private-pdkp-paperless-api"
             }
           }
+        },
+        "postgres-knowledge-prd": {
+          "ports": [
+            5432
+          ],
+          "private_endpoints": {
+            "pdkp": {
+              "container": "postgres-airflow-prd",
+              "worker_network": "airflow-management-production_pdkp-private-postgres-knowledge-prd",
+              "image": "sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782"
+            }
+          }
         }
       },
       "postgres_authority": {
@@ -939,7 +990,7 @@
           "project": "pdkp",
           "instance": "postgres-airflow-prd",
           "manager_commit": "736144278dda1c21b1cdd11db9ae88f72e5589d8",
-          "receipt_commit": "c5bb52bd403d591fcb94a832004ec2271b14562e",
+          "receipt_commit": "a69d3f2fd2d8448d41302ef9459e5e36836be1fa",
           "receipt_source": "github",
           "receipt_repository": "PedroMglo/postgresql-prd-authority",
           "issuer_key_sha256": "20287f480232df7b82a810af6536ec5b56a4e7d67a3ba446d93b6b921c04298c",
