@@ -72,7 +72,7 @@ def native_receipt(folder, connection_id, binding, repository=PUBLIC_MANAGER):
 
 
 def postgres_connection_lease(item, policy, state):
-    """The signed administrative registry opts in per project and environment."""
+    """The registry opts in per project or exact Connection, within one environment."""
     requests = policy.get('postgres_authority', {})
     if item['project_id'] not in requests or item['kind'] != 'connection':
         if item.get('bindings', {}).get('authentication') == POSTGRES_CLIENT_CERTIFICATE:
@@ -85,6 +85,16 @@ def postgres_connection_lease(item, policy, state):
     environment = {'development': 'dev', 'production': 'prd'}.get(item['environment'])
     if not environment or not re.fullmatch(r'[a-z][a-z0-9_]{2,79}', item['id']):
         raise ValueError('Invalid PostgreSQL Connection scope')
+    key_name = 'issuer.pem'
+    if not isinstance(registration, dict):
+        raise TypeError('Invalid PostgreSQL authority registration')
+    if 'connections' in registration:
+        if set(registration) != {'connections'} or not isinstance(registration['connections'], dict):
+            raise ValueError('Invalid connection-scoped PostgreSQL authority registration')
+        registration = registration['connections'].get(item['id'])
+        if not isinstance(registration, dict) or not registration or 'connections' in registration:
+            raise ValueError('PostgreSQL Connection requires its own authority registration')
+        key_name = item['id'] + '.issuer.pem'
     for key in ('issuer_key_sha256', 'system_identifier_sha256'):
         if not re.fullmatch(r'[0-9a-f]{64}', registration[key]):
             raise ValueError('Invalid PostgreSQL certificate or instance fingerprint')
@@ -102,7 +112,7 @@ def postgres_connection_lease(item, policy, state):
     folder = authority_path / item['project_id']
     if any(path.is_symlink() or path.stat().st_mode & 0o077 for path in (authority_path, folder)):
         raise ValueError('PostgreSQL authority directories must be private')
-    key_path = private_evidence(folder, 'issuer.pem', 8192)
+    key_path = private_evidence(folder, key_name, 8192)
     if hashlib.sha256(key_path.read_bytes()).hexdigest() != registration['issuer_key_sha256']:
         raise ValueError('PostgreSQL issuer key differs from the approved fingerprint')
     binding_path = private_evidence(folder, item['id'] + '.binding.json', 65536)
