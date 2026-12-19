@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "production",
+  "id": "pdkp_home_index_writer",
+  "issue_number": 805,
+  "kind": "connection",
+  "project_id": "pdkp",
+  "request_sha256": "dca94cba277427d526349c83e706b39d3d8660b2c229718ad97c33bfed17b28c",
+  "source": {
+    "branch": "main",
+    "commit_sha": "8aa8a9a32e34e4fd6caefe3c11b193377a7d1a4d",
+    "path": "airflow/contracts/connections/pdkp_home_index_writer.yml",
+    "repository": "PedroMglo-Labs/knowledge-base"
+  }
+}
