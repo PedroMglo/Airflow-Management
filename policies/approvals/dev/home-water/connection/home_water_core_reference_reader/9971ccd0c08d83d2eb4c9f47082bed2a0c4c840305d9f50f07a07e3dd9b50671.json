@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home_water_core_reference_reader",
+  "issue_number": 708,
+  "kind": "connection",
+  "project_id": "home-water",
+  "request_sha256": "9971ccd0c08d83d2eb4c9f47082bed2a0c4c840305d9f50f07a07e3dd9b50671",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "77e31f8e64e1876491444ad326c377f67eb63137",
+    "path": "airflow/contracts/connections/home_water_core_reference_reader.yml",
+    "repository": "PedroMglo-Labs/home-water"
+  }
+}
