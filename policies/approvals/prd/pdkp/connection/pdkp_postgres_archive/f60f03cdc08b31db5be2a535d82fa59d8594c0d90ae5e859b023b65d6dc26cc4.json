@@ -2,15 +2,15 @@
   "contract_version": 1,
   "decision": "approve",
   "environment": "production",
-  "id": "pdkp_home_inventory",
-  "issue_number": 642,
+  "id": "pdkp_postgres_archive",
+  "issue_number": 812,
   "kind": "connection",
   "project_id": "pdkp",
-  "request_sha256": "7431893a9eb39617032d274a23c1c7ece66ac096ac5484ff6f1894f618356e08",
+  "request_sha256": "f60f03cdc08b31db5be2a535d82fa59d8594c0d90ae5e859b023b65d6dc26cc4",
   "source": {
     "branch": "main",
     "commit_sha": "8aa8a9a32e34e4fd6caefe3c11b193377a7d1a4d",
-    "path": "airflow/contracts/connections/pdkp_home_inventory.yml",
+    "path": "airflow/contracts/connections/pdkp_postgres_archive.yml",
     "repository": "PedroMglo-Labs/knowledge-base"
   }
 }

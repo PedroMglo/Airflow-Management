@@ -2,15 +2,15 @@
   "contract_version": 1,
   "decision": "approve",
   "environment": "production",
-  "id": "pdkp_personal_dbt",
-  "issue_number": 644,
+  "id": "pdkp_personal_index_control",
+  "issue_number": 809,
   "kind": "connection",
   "project_id": "pdkp",
-  "request_sha256": "8ce5db5c63c22e1abff6a2f2a50689470ef37e2bd7336714a475a960c29b3358",
+  "request_sha256": "ad060fa45fecb826a3bd34ee7d26c68dffb5344459ac114388734572981bf1fe",
   "source": {
     "branch": "main",
     "commit_sha": "8aa8a9a32e34e4fd6caefe3c11b193377a7d1a4d",
-    "path": "airflow/contracts/connections/pdkp_personal_dbt.yml",
+    "path": "airflow/contracts/connections/pdkp_personal_index_control.yml",
     "repository": "PedroMglo-Labs/knowledge-base"
   }
 }
