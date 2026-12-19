@@ -253,6 +253,20 @@
       "max_concurrent_tasks": 1,
       "network_mode": "restricted-private",
       "production_enabled": false
+    },
+    "dev-home-electricity": {
+      "service": "worker-home-electricity",
+      "scope": "project",
+      "trusted_projects": [
+        "home-electricity"
+      ],
+      "queue": "home_electricity",
+      "max_cpu": 1,
+      "max_memory_mb": 1024,
+      "max_gpu_count": 0,
+      "max_concurrent_tasks": 1,
+      "network_mode": "restricted-private",
+      "production_enabled": false
     }
   },
   "project_profiles": {
@@ -450,7 +464,8 @@
         "home-telemetry": "dev-home-telemetry",
         "home-water": "dev-home-water",
         "home-climate": "dev-home-climate",
-        "home-device-health": "dev-home-device-health"
+        "home-device-health": "dev-home-device-health",
+        "home-electricity": "dev-home-electricity"
       },
       "volumes": {
         "conformance-tabular": {
