@@ -1,7 +1,7 @@
 {
   "branch": "main",
   "bundle_path": "airflow",
-  "commit_sha": "8aa8a9a32e34e4fd6caefe3c11b193377a7d1a4d",
+  "commit_sha": "1abb4e7c4e66e5243f3ccd4681f0a7443dbe787a",
   "contract_version": 1,
   "enabled": true,
   "environment": "production",
