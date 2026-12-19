@@ -455,6 +455,26 @@
           "schema": "pdkp_drive_dev",
           "login": "pdkp_postgres_raw_dev",
           "authentication": "postgres_client_certificate"
+        },
+        "home_telemetry_postgres_dbt": {
+          "project_id": "home-telemetry",
+          "conn_id": "home_telemetry_postgres_dbt",
+          "host": "postgres-mesh-dev",
+          "port": 5432,
+          "conn_type": "postgres",
+          "schema": "home_telemetry",
+          "login": "home_telemetry_postgres_dbt",
+          "authentication": "postgres_client_certificate"
+        },
+        "home_telemetry_postgres_raw": {
+          "project_id": "home-telemetry",
+          "conn_id": "home_telemetry_postgres_raw",
+          "host": "postgres-mesh-dev",
+          "port": 5432,
+          "conn_type": "postgres",
+          "schema": "home_telemetry",
+          "login": "home_telemetry_postgres_raw",
+          "authentication": "postgres_client_certificate"
         }
       },
       "project_profiles": {
@@ -638,6 +658,11 @@
               "container": "postgres-mesh-dev",
               "image": "sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782",
               "worker_network": "airflow-management_pdkp-private-postgres-mesh-dev"
+            },
+            "home-telemetry": {
+              "container": "postgres-mesh-dev",
+              "image": "sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782",
+              "worker_network": "airflow-management_home-telemetry-private-postgres-mesh-dev"
             }
           }
         }
@@ -648,6 +673,16 @@
           "issuer_key_sha256": "1348a20c559958c44fb8688d6cd9a61985f43151979398cfc7b1e0bc40b68fa4",
           "manager_commit": "c599b7dd8ad1ec6ed251bb72b19e484debca1fe9",
           "project": "pdkp",
+          "receipt_commit": "a8ab54a69c4598bb69253dccf6c0080fba8c1b5a",
+          "receipt_repository": "PedroMglo/postgresql-dev-authority",
+          "receipt_source": "github",
+          "system_identifier_sha256": "c9b374b283f207a2f5741b21c0cbbcb553db3ea259c63d390dbce0e13768e121"
+        },
+        "home-telemetry": {
+          "instance": "postgres-mesh-dev",
+          "issuer_key_sha256": "1348a20c559958c44fb8688d6cd9a61985f43151979398cfc7b1e0bc40b68fa4",
+          "manager_commit": "c599b7dd8ad1ec6ed251bb72b19e484debca1fe9",
+          "project": "hometelemetry",
           "receipt_commit": "a8ab54a69c4598bb69253dccf6c0080fba8c1b5a",
           "receipt_repository": "PedroMglo/postgresql-dev-authority",
           "receipt_source": "github",
