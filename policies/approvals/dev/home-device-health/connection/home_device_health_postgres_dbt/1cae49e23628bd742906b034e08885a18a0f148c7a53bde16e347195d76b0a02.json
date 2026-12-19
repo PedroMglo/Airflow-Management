@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home_device_health_postgres_dbt",
+  "issue_number": 794,
+  "kind": "connection",
+  "project_id": "home-device-health",
+  "request_sha256": "1cae49e23628bd742906b034e08885a18a0f148c7a53bde16e347195d76b0a02",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "8f5e781c443c7f7d560f6fe1057b1003520acff5",
+    "path": "airflow/contracts/connections/home_device_health_postgres_dbt.yml",
+    "repository": "PedroMglo-Labs/home-device-health"
+  }
+}
