@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "status": "PROPOSED_CENTRAL_PRD_REQUALIFICATION_PENDING_HUMAN_REVIEW",
+  "project_id": "home-telemetry",
+  "runtime_id": "home-telemetry-py312-v2",
+  "environment": "production",
+  "image": "sha256:079967d254a38c8a5de88fec2fd677eda552d6b57e6b1ca81f698f2482aaf7a7",
+  "platform": "linux/amd64",
+  "dependencies_sha256": "2a1fcdda7d493114f521f1079dadd409e6439cc8e5e78d6fef139c940ac02e65",
+  "locks": {
+    "/tmp/airflow.lock": "fcc4152933393ab92c4c48ca3b67a8d6a670d78f10579a2aaa158499439a6ffd",
+    "/tmp/dbt.lock": "c57ed39c1db9224e9874e6bc56a6c8d1915faa6f079bc0eef49e8cc5c8270933",
+    "/tmp/dlt.lock": "2a1fcdda7d493114f521f1079dadd409e6439cc8e5e78d6fef139c940ac02e65"
+  },
+  "decision": {
+    "human_approval_pending": true,
+    "image_requalification_approved": false,
+    "dependency_risk_accepted": false,
+    "native_resource_approval_pending": true
+  },
+  "basis": {
+    "kind": "reuse_exact_existing_immutable_evidence_not_new_scan",
+    "manager_evidence_commit": "a878e2a50ab76fa503ab3068cd8707f8c9a9a25b",
+    "path": "docs/evidence/DEPENDENCY-AUDIT-HOME-TELEMETRY-DEV-SUCCESSOR.json",
+    "sha256": "4b4ffa90aa1b7c9dfb94c328a4a56d3bf4a9876bbcccc1d582ffe16e4e52c5d8",
+    "existing_scope_environment": "development",
+    "existing_source_revision": "ffa0f2c5a1177c376e96ed4e205410c70dd115bc",
+    "existing_production_approved": false,
+    "existing_attestation_pr": "https://github.com/PedroMglo/Airflow-Management/pull/487"
+  },
+  "image_audit": {
+    "scanner": "Grype 0.122.1",
+    "database_built_at": "2026-12-14T06:33:18Z",
+    "raw_report_sha256": "eb43d3b0fc2a215d9b7f16ff25ff58b10bae562315d193c07a52f56978ef8025",
+    "matches": []
+  },
+  "verification_reused_from_existing_evidence": {
+    "base_layers_verified": 45,
+    "candidate_layers_verified_in_platform": 47,
+    "image_audit_diff_ids_verified": 47,
+    "pip_check": [
+      "airflow",
+      "dbt",
+      "dlt"
+    ],
+    "installed_dlt": "1.33.0",
+    "dlt_wheel": "dlt-1.33.0-py3-none-any.whl",
+    "dlt_wheel_sha256": "9eaca253a17af574e108abfc64cb2a5f1eccae765723f2e13c9a7e0c0a77dc7a",
+    "clean_dlt_environment": true,
+    "platform_manager_revision": "b9642a1b48e1869581a7b75936b01b0e32a729b1",
+    "platform_files_and_consumer_lock_verified": true
+  },
+  "dependency_report_reference": {
+    "path": "docs/evidence/DEPENDENCY-AUDIT-HOME-TELEMETRY-DEV-SUCCESSOR.json",
+    "dependencies_sha256": "2a1fcdda7d493114f521f1079dadd409e6439cc8e5e78d6fef139c940ac02e65",
+    "report_sha256": "09fee5294d0039968ec89ec2e1b37b1e876fd332fad19b57d2518a5e194f2ee2",
+    "finding_set": "unchanged public reviewed finding set in the source evidence and existing DEV contract; no private report opened"
+  },
+  "proposal": {
+    "catalogue_production_allowed_candidate": true,
+    "catalogue_validation_path_unchanged": "docs/evidence/DEPENDENCY-AUDIT-HOME-TELEMETRY-DEV-SUCCESSOR.json",
+    "catalogue_dependency_report_map_unchanged": true,
+    "catalogue_audit_date_unchanged": "2026-12-16",
+    "production_dependency_contract": "policies/security-exceptions/home-telemetry-py312-v2-prd-deps.yml",
+    "production_dependency_fingerprint_candidate": "92f1e9051dafc8d5598deaaf8928e836e471d97790561e273d27da9029ee52ed",
+    "expiry_proposal": "2027-01-15T23:59:00Z"
+  },
+  "new_audit_executed": false,
+  "new_build_executed": false,
+  "new_image_or_lock": false,
+  "production_functional_validation": "PENDING_AUTHORIZED_NATIVE_DEV_SAME_SHA_AND_PRD_PRE_POST",
+  "runtime_effective_delivery": "NOT_PROVEN",
+  "scope_note": "This proposed record introduces no new observation, audit date, risk acceptance or signature. Runtime, dependency exception, resources, same-SHA promotion and real worker validation remain independent native gates."
+}
