@@ -76,6 +76,98 @@ class PostgresAuthorityTests(unittest.TestCase):
             self.assertIsNone(bridge.postgres_connection_lease(self.item | {'request': request}, self.policy, self.state))
             verifier.assert_not_called()
 
+    def test_connection_scoped_authorities_use_their_own_key_scope_and_revision(self):
+        connections = {'fixture_db': self.registration.copy()}
+        self.policy['postgres_authority']['fixture'] = {'connections': connections}
+        first_key = self.folder / 'fixture_db.issuer.pem'
+        first_key.write_bytes(b'public fixture')
+        first_key.chmod(0o600)
+        other_key = self.folder / 'fixture_other.issuer.pem'
+        other_key.write_bytes(b'other public fixture')
+        other_key.chmod(0o600)
+        connections['fixture_other'] = self.registration | {
+            'project': 'other', 'instance': 'other_dev', 'receipt_commit': 'b' * 40,
+            'receipt_source': 'github', 'receipt_repository': 'PedroMglo/postgresql-dev-authority',
+            'issuer_key_sha256': hashlib.sha256(other_key.read_bytes()).hexdigest(),
+            'system_identifier_sha256': 'd' * 64,
+        }
+        other = self.item | {
+            'id': 'fixture_other',
+            'request': self.item['request'] | {
+                'credentials': {'secret_ref': 'other_login'},
+                'connection': {'conn_id': 'fixture_other', 'conn_type': 'postgres',
+                               'schema': 'other_db', 'login': 'other_login'},
+            },
+        }
+        other_binding = {
+            'project': 'other', 'instance': 'other_dev',
+            'scope': {'environment': 'dev', 'system_identifier_sha256': 'd' * 64},
+            'resource': {'database': 'other_db', 'role': 'other_login', 'credential_ref': 'other_login'},
+        }
+        for suffix, value in (('binding', other_binding), ('receipt', {})):
+            path = self.folder / f'fixture_other.{suffix}.json'
+            path.write_text(json.dumps(value))
+            path.chmod(0o600)
+        proof = {'verified_at': '2026-01-01T10:00:00Z'}
+        with (patch.object(bridge.subprocess, 'check_output', side_effect=['a' * 40, b''] * 2),
+              patch.object(bridge, 'native_receipt', return_value=(other_binding, '{}')) as native,
+              patch.object(bridge.subprocess, 'run',
+                           return_value=subprocess.CompletedProcess([], 0, json.dumps(proof).encode())) as verifier):
+            for item in (self.item, other):
+                self.assertEqual(bridge.postgres_connection_lease(item, self.policy, self.state),
+                                 '2026-01-01T12:00:00+00:00')
+        first, second = [call.args[0] for call in verifier.call_args_list]
+        self.assertEqual(first[-4:], [str(first_key), 'a' * 40, '--environment', 'dev'])
+        self.assertEqual(second[-4:], [str(other_key), 'b' * 40, '--environment', 'dev'])
+        native.assert_called_once_with(self.folder, 'fixture_other', other_binding,
+                                       'PedroMglo/postgresql-dev-authority')
+
+    def test_connection_scope_never_falls_back_to_project_or_another_connection(self):
+        for registration in (
+            {'connections': {}},
+            {'connections': {'fixture_other': self.registration}},
+            {'connections': {'fixture_db': None}},
+            {'connections': {'fixture_db': {}}},
+            {'connections': {'fixture_db': {'connections': {}}}},
+            {'connections': {'fixture_db': self.registration}} | self.registration,
+            {'connections': []},
+        ):
+            with (self.subTest(registration=registration),
+                  patch.object(bridge.subprocess, 'run') as verifier,
+                  self.assertRaises(ValueError)):
+                self.policy['postgres_authority']['fixture'] = registration
+                bridge.postgres_connection_lease(self.item, self.policy, self.state)
+            verifier.assert_not_called()
+
+    def test_connection_scope_does_not_reuse_the_legacy_key_or_a_different_scope(self):
+        self.policy['postgres_authority']['fixture'] = {'connections': {'fixture_db': self.registration}}
+        with (patch.object(bridge.subprocess, 'run') as verifier,
+              self.assertRaises(FileNotFoundError)):
+            bridge.postgres_connection_lease(self.item, self.policy, self.state)
+        verifier.assert_not_called()
+        key = self.folder / 'fixture_db.issuer.pem'
+        key.write_bytes(b'public fixture')
+        key.chmod(0o600)
+        mismatches = (
+            self.binding | {'project': 'other'},
+            self.binding | {'instance': 'other_dev'},
+            self.binding | {'scope': self.binding['scope'] | {'environment': 'prd'}},
+            self.binding | {'resource': self.binding['resource'] | {'role': 'other_login'}},
+            self.binding | {'resource': self.binding['resource'] | {'credential_ref': 'other_credential'}},
+        )
+        for binding in mismatches:
+            self.write_evidence(binding)
+            with (self.subTest(binding=binding), patch.object(bridge.subprocess, 'run') as verifier,
+                  self.assertRaisesRegex(ValueError, 'does not match')):
+                bridge.postgres_connection_lease(self.item, self.policy, self.state)
+            verifier.assert_not_called()
+
+    def test_connection_scope_keeps_other_providers_outside_the_postgres_gate(self):
+        self.policy['postgres_authority']['fixture'] = {'connections': {}}
+        request = self.item['request'] | {'connection': {'conn_type': 'smtp'}}
+        self.assertIsNone(bridge.postgres_connection_lease(
+            self.item | {'request': request}, self.policy, self.state))
+
     def test_native_report_renews_a_receipt_and_drift_stops_it(self):
         for path, value in ((self.folder / 'fixture_db.issue', '42'),
                             (self.folder.parent / 'github-read-token', 'test-reader')):
