@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "production",
+  "id": "pdkp_personal_reconcile_state",
+  "issue_number": 662,
+  "kind": "access",
+  "project_id": "pdkp",
+  "request_sha256": "518c28f821405e30bda118cb769c89bbd202fcc00c68cef44d2abd22c5acf013",
+  "source": {
+    "branch": "main",
+    "commit_sha": "8aa8a9a32e34e4fd6caefe3c11b193377a7d1a4d",
+    "path": "airflow/contracts/access/pdkp_personal_reconcile_state.yml",
+    "repository": "PedroMglo-Labs/knowledge-base"
+  }
+}
