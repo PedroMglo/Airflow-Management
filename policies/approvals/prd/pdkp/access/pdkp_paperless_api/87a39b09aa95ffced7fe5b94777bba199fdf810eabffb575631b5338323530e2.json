@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "production",
+  "id": "pdkp_paperless_api",
+  "issue_number": 633,
+  "kind": "access",
+  "project_id": "pdkp",
+  "request_sha256": "87a39b09aa95ffced7fe5b94777bba199fdf810eabffb575631b5338323530e2",
+  "source": {
+    "branch": "main",
+    "commit_sha": "8aa8a9a32e34e4fd6caefe3c11b193377a7d1a4d",
+    "path": "airflow/contracts/access/pdkp_paperless_api.yml",
+    "repository": "PedroMglo-Labs/knowledge-base"
+  }
+}
