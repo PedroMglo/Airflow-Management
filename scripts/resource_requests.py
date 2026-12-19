@@ -11,7 +11,7 @@ import re
 import subprocess
 import sys
 import time
-from http.client import RemoteDisconnected
+from http.client import IncompleteRead, RemoteDisconnected
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -122,7 +122,9 @@ def gh(method, endpoint, payload=None, *, token=None):
                         if etag and len(_conditional_admin_responses) < 128:
                             _conditional_admin_responses[cache_key] = (etag, raw)
                 return result
-            except (HTTPError, URLError, RemoteDisconnected, TimeoutError, ConnectionError) as exc:
+            except (
+                HTTPError, URLError, IncompleteRead, RemoteDisconnected, TimeoutError, ConnectionError
+            ) as exc:
                 # GitHub must revalidate access and the representation on every read.
                 if isinstance(exc, HTTPError) and exc.code == 304 and cached:
                     _api_counts['not_modified']+=1
