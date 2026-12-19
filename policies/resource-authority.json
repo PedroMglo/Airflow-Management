@@ -267,6 +267,20 @@
       "max_concurrent_tasks": 1,
       "network_mode": "restricted-private",
       "production_enabled": false
+    },
+    "dev-home-core": {
+      "service": "worker-home-core",
+      "scope": "project",
+      "trusted_projects": [
+        "home-core"
+      ],
+      "queue": "home_core",
+      "max_cpu": 1,
+      "max_memory_mb": 1024,
+      "max_gpu_count": 0,
+      "max_concurrent_tasks": 1,
+      "network_mode": "restricted-private",
+      "production_enabled": false
     }
   },
   "project_profiles": {
@@ -465,7 +479,8 @@
         "home-water": "dev-home-water",
         "home-climate": "dev-home-climate",
         "home-device-health": "dev-home-device-health",
-        "home-electricity": "dev-home-electricity"
+        "home-electricity": "dev-home-electricity",
+        "home-core": "dev-home-core"
       },
       "volumes": {
         "conformance-tabular": {
@@ -579,6 +594,20 @@
           "home_water_billing_reviews": {
             "name": "airflow-management_home-water-reviewed-billing-dev-fixture",
             "mount_path": "/opt/airflow/project-state/home-water/reviewed-billing",
+            "mode": "ro",
+            "directory_mode": "0700"
+          }
+        },
+        "home-core": {
+          "home_core_inventory_artifacts": {
+            "name": "airflow-management_home-core-dev-inventory-artifacts",
+            "mount_path": "/opt/airflow/artifacts/home-core/inventory",
+            "mode": "rw",
+            "directory_mode": "0700"
+          },
+          "home_core_inventory_releases": {
+            "name": "airflow-management_home-core-dev-inventory-releases",
+            "mount_path": "/opt/airflow/project-state/home-core/reviewed-inventory",
             "mode": "ro",
             "directory_mode": "0700"
           }
