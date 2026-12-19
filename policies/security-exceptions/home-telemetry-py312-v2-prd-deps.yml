@@ -1,0 +1,24 @@
+contract_version: 1
+security_exception:
+  id: home-telemetry-py312-v2-prd-deps
+  policy_id: DEPS-SECURITY
+  artifact: pkg:pypi/orjson@3.13.0
+  advisory_ids:
+  - PYSEC-2026-4403
+  - PYSEC-2026-4404
+  - PYSEC-2026-4405
+  - PYSEC-2026-4406
+  runtime_id: home-telemetry-py312-v2
+  environment: production
+  expires_at: '2027-01-15T23:59:00Z'
+request:
+  project_id: home-telemetry
+  required_by:
+  - home-telemetry.iot.ingest_recorder
+  - home-telemetry.iot.reconcile_recorder
+  - home-telemetry.iot.ingest_catalog
+  - home-telemetry.iot.build_canonical_telemetry
+  - home-telemetry.iot.migrate_historical_baseline
+  justification: 'Proposta temporária PRD para revisão do runtime Home Telemetry. Reutiliza a imagem,
+    o lock e o relatório exatos já atestados no PR #487, sem alterar a evidência DEV ou ampliar findings.
+    A validade proposta e a aceitação de risco aguardam decisão administrativa nativa deste pedido exato.'
