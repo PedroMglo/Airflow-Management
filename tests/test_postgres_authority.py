@@ -124,6 +124,9 @@ class PostgresAuthorityTests(unittest.TestCase):
 
     def test_connection_scope_never_falls_back_to_project_or_another_connection(self):
         for registration in (
+            None,
+            [],
+            True,
             {'connections': {}},
             {'connections': {'fixture_other': self.registration}},
             {'connections': {'fixture_db': None}},
@@ -134,7 +137,7 @@ class PostgresAuthorityTests(unittest.TestCase):
         ):
             with (self.subTest(registration=registration),
                   patch.object(bridge.subprocess, 'run') as verifier,
-                  self.assertRaises(ValueError)):
+                  self.assertRaises((ValueError, TypeError))):
                 self.policy['postgres_authority']['fixture'] = registration
                 bridge.postgres_connection_lease(self.item, self.policy, self.state)
             verifier.assert_not_called()

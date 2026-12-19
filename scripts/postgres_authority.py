@@ -87,7 +87,7 @@ def postgres_connection_lease(item, policy, state):
         raise ValueError('Invalid PostgreSQL Connection scope')
     key_name = 'issuer.pem'
     if not isinstance(registration, dict):
-        raise ValueError('Invalid PostgreSQL authority registration')
+        raise TypeError('Invalid PostgreSQL authority registration')
     if 'connections' in registration:
         if set(registration) != {'connections'} or not isinstance(registration['connections'], dict):
             raise ValueError('Invalid connection-scoped PostgreSQL authority registration')
