@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home-electricity-py312-v2-dev-deps",
+  "issue_number": 838,
+  "kind": "security_exception",
+  "project_id": "home-electricity",
+  "request_sha256": "6b37a564a3e8545ec9ebdc95aba0011f147ed1035478e614af12fdb583d31c7c",
+  "source": {
+    "branch": "main",
+    "commit_sha": "eef538713447ae6136b9ad1a1aa1ba97f75d452b",
+    "path": "policies/security-exceptions/home-electricity-py312-v2-dev-deps.yml",
+    "repository": "PedroMglo/Airflow-Management"
+  }
+}

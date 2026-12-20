@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home_electricity_billing_writer",
+  "issue_number": 674,
+  "kind": "connection",
+  "project_id": "home-electricity",
+  "request_sha256": "7527b567eac75378188b334e6792bff7547b04f58874f9fc25d8b120a15638f5",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "aedc4683c78aa1ef34b3fabceb7e85deafb5bb17",
+    "path": "airflow/contracts/connections/home_electricity_billing_writer.yml",
+    "repository": "PedroMglo-Labs/home-electricity"
+  }
+}
