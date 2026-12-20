@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home_core_inventory_artifacts",
+  "issue_number": 688,
+  "kind": "access",
+  "project_id": "home-core",
+  "request_sha256": "33a710d035ceaee0bd5ca7fe1c13dc95ac9351719b629f3c99fe26a8ce4d714d",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "310129f343286c1ab9972dd9f6eb5c835e2b1edc",
+    "path": "airflow/contracts/access/home_core_inventory_artifacts.yml",
+    "repository": "PedroMglo-Labs/home-core"
+  }
+}

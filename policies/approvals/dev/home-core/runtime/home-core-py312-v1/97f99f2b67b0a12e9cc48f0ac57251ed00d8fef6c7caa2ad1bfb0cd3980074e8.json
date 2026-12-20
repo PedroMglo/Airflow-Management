@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home-core-py312-v1",
+  "issue_number": 692,
+  "kind": "runtime",
+  "project_id": "home-core",
+  "request_sha256": "97f99f2b67b0a12e9cc48f0ac57251ed00d8fef6c7caa2ad1bfb0cd3980074e8",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "310129f343286c1ab9972dd9f6eb5c835e2b1edc",
+    "path": "airflow/contracts/runtimes/home-core-py312-v1.yml",
+    "repository": "PedroMglo-Labs/home-core"
+  }
+}
