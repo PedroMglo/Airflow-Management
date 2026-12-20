@@ -19,6 +19,7 @@ from .connections import (
     request_hash,
     validate_request,
 )
+from .external_postgres import external_postgres_binding
 from .https_egress import https_proxy_binding, private_endpoint_binding
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -73,7 +74,7 @@ def validate(kind,value,filename,project_id,*,manager=False,now=None):
     return errors
 
 
-def bindings(kind,value,read_bytes,runtimes=None,*,administrative=None):
+def bindings(kind,value,read_bytes,runtimes=None,*,administrative=None,environment=None):
     """Resolve immutable artifacts without executing consumer dependency files."""
     result={}
     if kind=='connection' and administrative is not None:
@@ -81,8 +82,15 @@ def bindings(kind,value,read_bytes,runtimes=None,*,administrative=None):
         if effective!=value['connection']:result['connection']=effective
         if certificate_only(value, administrative):
             result['authentication'] = POSTGRES_CLIENT_CERTIFICATE
+        external = external_postgres_binding(
+            value, administrative, connection=effective, environment=environment
+        )
         if endpoint := private_endpoint_binding(value, administrative, connection=effective):
+            if external is not None:
+                raise ValueError('A Connection may bind only one PostgreSQL transport')
             result['private_endpoint'] = endpoint
+        if external is not None:
+            result['external_postgres'] = external
     if kind=='access' and administrative is not None:
         if value[kind]['type']=='volume':
             request=value[kind]
@@ -244,8 +252,8 @@ def discover(root,project_id,*,manager=False,runtimes=None,environment=None):
             policy=None
             if manager and kind in ('connection','access'):
                 from resource_requests import authority
-                policy=authority()
-            resolved=bindings(kind,value,read_bytes,effective_runtimes,administrative=policy)
+                policy=authority(environment)
+            resolved=bindings(kind,value,read_bytes,effective_runtimes,administrative=policy,environment=environment)
             digest=fingerprint(kind,value,resolved)
             key=kind+':'+identity(kind,value)
             record={'kind':kind,'id':identity(kind,value),'contract':value,'bindings':resolved,'request_sha256':digest,
