@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home_electricity_grid_publication",
+  "issue_number": 677,
+  "kind": "connection",
+  "project_id": "home-electricity",
+  "request_sha256": "45f5c1146f47d91e467023cb01444f2c88048dc570303d0de5749f736ee1f070",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "aedc4683c78aa1ef34b3fabceb7e85deafb5bb17",
+    "path": "airflow/contracts/connections/home_electricity_grid_publication.yml",
+    "repository": "PedroMglo-Labs/home-electricity"
+  }
+}
