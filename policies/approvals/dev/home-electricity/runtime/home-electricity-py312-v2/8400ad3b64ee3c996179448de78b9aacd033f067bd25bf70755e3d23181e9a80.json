@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home-electricity-py312-v2",
+  "issue_number": 837,
+  "kind": "runtime",
+  "project_id": "home-electricity",
+  "request_sha256": "8400ad3b64ee3c996179448de78b9aacd033f067bd25bf70755e3d23181e9a80",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "26f00368ccfbd0ae29be87984de4fa2a9b24875e",
+    "path": "airflow/contracts/runtimes/home-electricity-py312-v2.yml",
+    "repository": "PedroMglo-Labs/home-electricity"
+  }
+}
