@@ -6,14 +6,16 @@ No shell evaluation, plugins, consumer code, host mounts or privileged workloads
 import hashlib
 import ipaddress
 import json
+import logging
 import re
 import socket
 import subprocess
 from pathlib import Path
 
 from airflow_api import client
+from network_bootstrap import network_bootstrap_challenge, release_network_bootstrap
 from network_policy import apply as apply_network
-from platform_environment import compose_project, runtime_uid
+from platform_environment import compose_project, environment, runtime_uid, state_root
 from resource_requests import ROOT, authority, gh
 from runtime_policy import (
     dependency_exception_matches,
@@ -22,6 +24,7 @@ from runtime_policy import (
 )
 
 from validation.connections import public_connection
+from validation.external_postgres import external_postgres_binding
 from validation.https_egress import (
     https_proxy_binding,
     private_endpoint_binding,
@@ -283,11 +286,89 @@ def verified_private_endpoint(item, profile, worker, policy):
     return str(ipaddress.IPv4Address(attachment['IPAddress'])), target['port']
 
 
+def verified_external_postgres(item, profile, worker, policy, *, allow_unattached=False):
+    """Verify one explicit external PostgreSQL route without inspecting its server.
+
+    The route adds only exact IPv4/port pairs to the existing deny-by-default ACL.
+    Native provider/identity/CONNECT lease checks remain independent requirements.
+    """
+    approved = item.get('bindings', {}).get('external_postgres')
+    if item['kind'] != 'connection':
+        if approved is not None:
+            raise ValueError('External PostgreSQL is only a Connection transport')
+        return None
+    if approved is None and not any(
+        isinstance(destination, dict)
+        and item['project_id'] in destination.get('external_postgres', {})
+        for destination in policy.get('network_destinations', {}).values()
+    ):
+        return None
+    request = item['request']
+    connection = public_connection(request, policy)
+    expected = external_postgres_binding(
+        request, policy, connection=connection, environment=environment()['id'],
+    )
+    if expected != approved:
+        raise ValueError('External PostgreSQL differs from the immutable approval')
+    if expected is None:
+        return None
+    project = item['project_id']
+    network_name = f'{compose_project()}_{project}-external-postgres'
+    if (project != request['request']['project_id']
+            or expected['environment'] != environment()['id']
+            or expected['hostname'] != connection['host'] or expected['port'] != connection['port']
+            or connection != item['bindings'].get('connection', request['connection'])
+            or profile['scope'] != 'project' or profile['trusted_projects'] != [project]
+            or expected['worker_network'] != network_name):
+        raise ValueError('External PostgreSQL requires an exact dedicated project network')
+    bootstrap_name = network_name + '-bootstrap'
+    if bootstrap_name not in worker['NetworkSettings']['Networks']:
+        raise ValueError('External PostgreSQL requires its internal bootstrap network')
+    bootstrap, = json.loads(docker('network', 'inspect', bootstrap_name))
+    if (bootstrap['Name'] != bootstrap_name or bootstrap['Driver'] != 'bridge'
+            or bootstrap['Internal'] is not True
+            or set(bootstrap.get('Containers') or {}) != {worker['Id']}):
+        raise ValueError('External PostgreSQL bootstrap network differs from approval')
+    attached = network_name in worker['NetworkSettings']['Networks']
+    network, = json.loads(docker('network', 'inspect', network_name))
+    if (network['Name'] != network_name or network['Driver'] != 'bridge'
+            or network['Internal'] is not False
+            or (not attached and not allow_unattached)
+            or set(network.get('Containers') or {}) != ({worker['Id']} if attached else set())):
+        raise ValueError('External PostgreSQL network membership differs from approval')
+    ca_target = connection['extra']['sslrootcert']
+    mounts = [mount for mount in worker.get('Mounts', [])
+              if mount.get('Destination') == ca_target]
+    if (len(mounts) != 1 or mounts[0].get('Type') != 'bind'
+            or mounts[0].get('RW') is not False):
+        raise ValueError('External PostgreSQL requires the approved public CA mounted read-only')
+    ca = Path(mounts[0]['Source'])
+    root = state_root().resolve()
+    allowed = root / 'secrets' / 'ca.crt'
+    if (ca != allowed or ca.parent.resolve() != root / 'secrets'
+            or ca.is_symlink() or not ca.is_file()
+            or not 0 < ca.stat().st_size <= 1024 * 1024
+            or hashlib.sha256(ca.read_bytes()).hexdigest() != expected['server_ca_sha256']):
+        raise ValueError('Mounted public PostgreSQL CA differs from approval')
+    host, port = connection['host'], connection['port']
+    try:
+        literal = ipaddress.IPv4Address(host)
+    except ipaddress.AddressValueError:
+        addresses = {str(ipaddress.IPv4Address(row[4][0])) for row in socket.getaddrinfo(
+            host, port, socket.AF_INET, socket.SOCK_STREAM,
+        )}
+    else:
+        addresses = {str(literal)}
+    if not addresses or addresses != {address['ipv4'] for address in expected['addresses']}:
+        raise ValueError('External PostgreSQL DNS differs from the exact approved IPv4 set')
+    return {(address, port) for address in addresses}
+
+
 def reconcile_network(project_id,approved_items):
     profile,worker=inspect_worker(project_id)
     policy=authority()
     before=worker_identity(worker['Id'])
-    endpoints=set();warnings=[]
+    endpoints=set();warnings=[];external_items=[]
     for service,port in [('api',8080),('redis',6379),('marquez',5000)]:
         owner=policy.get('platform_service_projects',{}).get(service,compose_project())
         ids=docker('ps','--filter','label=com.docker.compose.project='+owner,
@@ -312,6 +393,11 @@ def reconcile_network(project_id,approved_items):
                 endpoints.add(proxy)
                 continue
         else:continue
+        external = verified_external_postgres(item, profile, worker, policy, allow_unattached=True)
+        if external is not None:
+            endpoints.update(external)
+            external_items.append(item)
+            continue
         endpoint = verified_private_endpoint(item, profile, worker, policy)
         if endpoint is not None:
             endpoints.add(endpoint)
@@ -329,9 +415,39 @@ def reconcile_network(project_id,approved_items):
         if not addresses:raise ValueError('Approved destination unavailable on worker networks')
         endpoints.update((address,port) for address in addresses)
     control=policy['network_control_image']
-    state=apply_network(worker['Id'],control,sorted(endpoints))
-    after=worker_identity(worker['Id'])
-    if before!=after:raise RuntimeError('Worker restarted during network reconciliation; retry without admitting tasks')
+    challenge = network_bootstrap_challenge(worker, project_id, policy) if external_items else None
+    # Install and verify default drop before adding any outbound bridge. The trusted
+    # entrypoint waits for a new challenge-bound proof after every container start.
+    connected = []
+    try:
+        state=apply_network(worker['Id'],control,sorted(endpoints))
+        if external_items:
+            networks = {item['bindings']['external_postgres']['worker_network'] for item in external_items}
+            for network in sorted(networks):
+                if network not in worker['NetworkSettings']['Networks']:
+                    docker('network', 'connect', network, worker['Id'])
+                    connected.append(network)
+            current, = json.loads(docker('inspect', worker['Id']))
+            if current['Id'] != worker['Id']:
+                raise RuntimeError('Worker changed during external PostgreSQL attachment')
+            for item in external_items:
+                verified_external_postgres(item, profile, current, policy)
+            state=apply_network(worker['Id'],control,sorted(endpoints))
+        after=worker_identity(worker['Id'])
+        if before!=after:raise RuntimeError('Worker restarted during network reconciliation; retry without admitting tasks')
+        if external_items:
+            release_network_bootstrap(current, project_id, policy, expected_challenge=challenge)
+    except Exception:
+        # Compensate only attachments successfully added by this attempt. Preserve
+        # the default-drop ACL and every pre-existing network; never remove a bridge.
+        for network in reversed(connected):
+            try:
+                docker('network', 'disconnect', network, worker['Id'])
+            except (OSError, subprocess.SubprocessError):
+                logging.getLogger(__name__).warning(
+                    'External PostgreSQL attachment cleanup failed; bootstrap proof remains closed'
+                )
+        raise
     return state|after|{'worker_hostname':worker['Config']['Hostname'],'scope':profile['scope'],'warnings':warnings}
 
 
