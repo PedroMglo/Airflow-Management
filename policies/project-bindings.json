@@ -392,6 +392,25 @@
           "max_artifact_retention_days": 14,
           "max_active_runs": 1,
           "max_task_seconds": 600
+        },
+        "prd": {
+          "components": [
+            "airflow",
+            "dbt",
+            "openlineage"
+          ],
+          "criticality": "low",
+          "runtime": "/opt/airflow/runtimes/dbt",
+          "artifact_dir": "/opt/airflow/artifacts/home-device-health",
+          "allowed_pools": [
+            "home_device_health_tasks"
+          ],
+          "dbt_connection_id": "home_device_health_postgres_dbt",
+          "dbt_schema": "intermediate",
+          "max_state_mib": 0,
+          "max_artifact_retention_days": 14,
+          "max_active_runs": 1,
+          "max_task_seconds": 600
         }
       }
     }
