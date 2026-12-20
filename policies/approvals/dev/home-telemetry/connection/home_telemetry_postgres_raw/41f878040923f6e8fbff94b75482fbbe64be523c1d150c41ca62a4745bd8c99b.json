@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home_telemetry_postgres_raw",
+  "issue_number": 774,
+  "kind": "connection",
+  "project_id": "home-telemetry",
+  "request_sha256": "41f878040923f6e8fbff94b75482fbbe64be523c1d150c41ca62a4745bd8c99b",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "b0119d1090eb482d0df3fdb34d553018716ee245",
+    "path": "airflow/contracts/connections/home_telemetry_postgres_raw.yml",
+    "repository": "PedroMglo-Labs/home-telemetry"
+  }
+}
