@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home_water_postgres_dbt",
+  "issue_number": 868,
+  "kind": "connection",
+  "project_id": "home-water",
+  "request_sha256": "872dad2677aa09c37c2c86f8c11256a731899adaee04f3e20ad837ee0e18a465",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "36b4d8cdb58d6d1c649219599ed8f8b6d335cc6f",
+    "path": "airflow/contracts/connections/home_water_postgres_dbt.yml",
+    "repository": "PedroMglo-Labs/home-water"
+  }
+}
