@@ -95,6 +95,35 @@ SmtpNotifier(smtp_conn_id='platform_smtp',to=request['to'],subject=request['subj
         raise RuntimeError('SMTP_DELIVERY_UNCONFIRMED; incident remains pending')
 
 
+
+def bootstrap_worker_healthy(name):
+    """Unknown Docker health is acceptable only through native boot proof."""
+    from deployment_snapshot import healthy
+    from network_bootstrap import VARIABLE
+
+    try:
+        result = subprocess.run(
+            ["docker", "inspect", "--type", "container", name],
+            text=True, capture_output=True, check=False, timeout=30,
+        )
+        if result.returncode or len(result.stdout.encode()) > 8 * 1024 * 1024:
+            return False
+        rows = json.loads(result.stdout)
+        if not isinstance(rows, list) or len(rows) != 1:
+            return False
+        info = rows[0]
+        flags = [value for value in info["Config"].get("Env", [])
+                 if value.startswith(VARIABLE + "=")]
+        service = info["Config"]["Labels"].get("com.docker.compose.service", "")
+        if (info["Name"].removeprefix("/") != name or not info["State"]["Running"]
+                or info["State"].get("Paused") or flags != [VARIABLE + "=required"]
+                or not re.fullmatch(r"worker(?:-[a-z0-9][a-z0-9-]*)?", service)):
+            return False
+        return healthy(info)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, subprocess.SubprocessError):
+        return False
+
+
 def container_faults(containers):
     # Missing containers may leave partial output. Match by name, never position.
     fields = "{{.Name}} {{.State.Running}} {{if .State.Health}}{{.State.Health.Status}}{{else}}unknown{{end}}"
@@ -116,6 +145,8 @@ def container_faults(containers):
     result = []
     for name in containers:
         running, status = observed.get(name, ("false", "unavailable"))
+        if running == "true" and status == "unknown" and bootstrap_worker_healthy(name):
+            continue
         if running != "true" or status != "healthy":
             result.append(name + ": " + ("stopped" if status == "healthy" else status))
     if batch.returncode and not result:
