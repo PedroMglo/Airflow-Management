@@ -155,11 +155,12 @@
       ],
       "audit_date": "2026-12-16",
       "image_audit_matches": 0,
-      "production_allowed": false,
+      "production_allowed": true,
       "validation": "docs/evidence/DEPENDENCY-AUDIT-HOME-TELEMETRY-DEV-SUCCESSOR.json",
       "dependency_audit_reports": {
         "2a1fcdda7d493114f521f1079dadd409e6439cc8e5e78d6fef139c940ac02e65": "09fee5294d0039968ec89ec2e1b37b1e876fd332fad19b57d2518a5e194f2ee2"
-      }
+      },
+      "image_audit": "docs/evidence/HOME-TELEMETRY-PRD-RUNTIME-REQUALIFICATION.json"
     },
     "sha256:0e5cd6f4d84d3bb8679c6ce9e18fc8ef1f6789067a30e1d029b34ce3d581a69c": {
       "audit_date": "2026-12-18",
