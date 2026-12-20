@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home_core_inventory_worker",
+  "issue_number": 691,
+  "kind": "resource",
+  "project_id": "home-core",
+  "request_sha256": "669ffc36c43ca242ce8fc98c1e4f48f2b2e6cefe2d45b97f779dff5c7b198e87",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "310129f343286c1ab9972dd9f6eb5c835e2b1edc",
+    "path": "airflow/contracts/resources/home_core_inventory_worker.yml",
+    "repository": "PedroMglo-Labs/home-core"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home_electricity_inventory_core_reader",
+  "issue_number": 679,
+  "kind": "connection",
+  "project_id": "home-electricity",
+  "request_sha256": "17c1b54431381f41b11ee5248a7c58e5897932ba5d45c4d9b573e064549f386d",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "aedc4683c78aa1ef34b3fabceb7e85deafb5bb17",
+    "path": "airflow/contracts/connections/home_electricity_inventory_core_reader.yml",
+    "repository": "PedroMglo-Labs/home-electricity"
+  }
+}
