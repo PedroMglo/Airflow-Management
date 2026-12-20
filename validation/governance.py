@@ -19,7 +19,6 @@ from .connections import (
     request_hash,
     validate_request,
 )
-from .external_postgres import external_postgres_binding
 from .https_egress import https_proxy_binding, private_endpoint_binding
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -78,6 +77,8 @@ def bindings(kind,value,read_bytes,runtimes=None,*,administrative=None,environme
     """Resolve immutable artifacts without executing consumer dependency files."""
     result={}
     if kind=='connection' and administrative is not None:
+        from .external_postgres import external_postgres_binding
+
         effective=public_connection(value,administrative)
         if effective!=value['connection']:result['connection']=effective
         if certificate_only(value, administrative):
