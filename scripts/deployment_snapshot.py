@@ -58,10 +58,12 @@ def capture(folder):
                 'start_period':str(check.get('StartPeriod',0))+'ns'}
         for mount in info['Mounts']:
             if mount['Type']=='tmpfs':continue
-            mode=mount['Mode'] or ('rw' if mount['RW'] else 'ro')
             if mount['Type']=='volume':
                 name=next((k for k,v in volumes.items() if v['name']==mount['Name']),None) or 'volume'+str(len(volumes)+1)
                 volumes[name]={'external':True,'name':mount['Name']};source=name
+                # Docker may report only SELinux flags in Mode even for read-only volumes.
+                modifiers=[flag for flag in (mount['Mode'] or '').split(',') if flag and flag not in {'ro','rw'}]
+                mode=','.join(['rw' if mount['RW'] else 'ro',*modifiers])
             elif mount['Type']=='bind':
                 original=Path(mount['Source'])
                 if original.exists():source=str(original.resolve(strict=True))

@@ -92,6 +92,47 @@ Cada entrada declara `project` e `instance` PostgreSQL, `manager_commit`
 aprovado, `issuer_key_sha256` do PEM público e `system_identifier_sha256`
 da instância. DEV e PRD têm registos independentes.
 
+O formato anterior aplica uma única autoridade a todas as Connections PostgreSQL
+do projeto e continua a usar `issuer.pem`. Um projeto que tenha Connections sob
+autoridades distintas pode optar explicitamente pelo formato por Connection:
+
+```json
+{
+  "postgres_authority": {
+    "example-project": {
+      "connections": {
+        "example_raw": {
+          "project": "examplepg",
+          "instance": "example_dev",
+          "manager_commit": "<SHA completo do verificador aprovado>",
+          "receipt_commit": "<SHA completo da revisão de aprovação>",
+          "issuer_key_sha256": "<SHA-256 do PEM público>",
+          "system_identifier_sha256": "<SHA-256 da instância>",
+          "receipt_source": "github",
+          "receipt_repository": "PedroMglo/postgresql-dev-authority"
+        }
+      }
+    }
+  }
+}
+```
+
+Neste formato, `connections` é a única propriedade da entrada do projeto.
+Cada chave é o `conn_id` exato e contém um registo de autoridade completo.
+Uma Connection PostgreSQL sem entrada própria fica bloqueada, incluindo quando
+usa password. Não há herança de uma entrada vizinha nem fallback para o formato
+anterior. As Connections de outros providers conservam o fluxo existente.
+Cada entrada usa `<conn_id>.issuer.pem`, com o fingerprint aprovado e modo `0600`,
+no mesmo diretório privado do projeto. A chave é a chave pública do emissor dos
+recibos; não substitui a CA de TLS do servidor nem a identidade TLS do cliente.
+Os nomes dos ficheiros de binding, recibo e issue permanecem os mesmos.
+
+O checkout do verificador continua único por ambiente, limpo e imutável. Todas
+as entradas têm de fixar o seu SHA aprovado em `manager_commit`; a admissão não
+instala ou troca código para satisfazer uma entrada. Os `receipt_commit` podem
+diferir entre Connections, conforme a revisão aprovada de cada recibo. A
+allowlist de repositórios por ambiente e as permissões do leitor permanecem.
+
 Para a autoridade privada, escolha `receipt_source: "github"` e fixe
 `receipt_repository` para `PedroMglo/postgresql-dev-authority` em DEV ou
 `PedroMglo/postgresql-prd-authority` em PRD. Declare duas revisões completas.
@@ -127,6 +168,13 @@ Connection. Operations mostra `Blocked` com a razão
 a `VERIFIED` após o teste do provider no worker. O gate Airflow aplica a
 expiração do recibo antes de admitir novas tasks. A equipa mantém a prova no
 canal privado e renova-a antes do limite de duas horas ou da expiração do grant.
+
+Uma lease verificada de uma Connection é apenas a prova PostgreSQL dessa
+Connection. Não concede aprovação Airflow, rede, mounts, worker, acesso a outras
+Connections ou admissão do projeto completo. O fluxo existente continua a exigir
+os recursos de todo o worker e o teste real do provider; uma entrada em falta
+não é dispensada para criar um worker parcial. Este formato não altera os gates
+de bootstrap, provisionamento ou promoção DEV/PRD.
 
 Para uma Connection PostgreSQL cuja autenticação por certificado foi aprovada,
 declare `authentication: "postgres_client_certificate"` na entrada exata de

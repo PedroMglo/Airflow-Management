@@ -267,6 +267,20 @@
       "max_concurrent_tasks": 1,
       "network_mode": "restricted-private",
       "production_enabled": false
+    },
+    "prd-home-device-health": {
+      "service": "worker-home-device-health",
+      "scope": "project",
+      "trusted_projects": [
+        "home-device-health"
+      ],
+      "queue": "home_device_health_prd",
+      "max_cpu": 1,
+      "max_memory_mb": 1024,
+      "max_gpu_count": 0,
+      "max_concurrent_tasks": 1,
+      "network_mode": "restricted-private",
+      "production_enabled": false
     }
   },
   "project_profiles": {
@@ -673,7 +687,7 @@
           "issuer_key_sha256": "1348a20c559958c44fb8688d6cd9a61985f43151979398cfc7b1e0bc40b68fa4",
           "manager_commit": "c599b7dd8ad1ec6ed251bb72b19e484debca1fe9",
           "project": "pdkp",
-          "receipt_commit": "a8ab54a69c4598bb69253dccf6c0080fba8c1b5a",
+          "receipt_commit": "17909a88e34478a5f821b9009d11c121482db951",
           "receipt_repository": "PedroMglo/postgresql-dev-authority",
           "receipt_source": "github",
           "system_identifier_sha256": "c9b374b283f207a2f5741b21c0cbbcb553db3ea259c63d390dbce0e13768e121"
@@ -995,6 +1009,38 @@
             443
           ]
         },
+        "oauth2.googleapis.com": {
+          "ports": [
+            443
+          ],
+          "https_proxies": {
+            "pdkp": {
+              "container": "pdkp-prd-https-proxy",
+              "host": "pdkp-prd-https-proxy",
+              "worker_network": "airflow-management-production_pdkp-https-proxy",
+              "outbound_network": "airflow-management-production_pdkp-https-outbound",
+              "image": "sha256:3c372fc53ad7fc704692ba3756b4788e3838abdbbec6596939b62f8bc0058bdc",
+              "config_sha256": "e4b97256b80a362cf12d70b45ef52b557fe7dac37153b44291205509ea10c55f",
+              "port": 3128
+            }
+          }
+        },
+        "www.googleapis.com": {
+          "ports": [
+            443
+          ],
+          "https_proxies": {
+            "pdkp": {
+              "container": "pdkp-prd-https-proxy",
+              "host": "pdkp-prd-https-proxy",
+              "worker_network": "airflow-management-production_pdkp-https-proxy",
+              "outbound_network": "airflow-management-production_pdkp-https-outbound",
+              "image": "sha256:3c372fc53ad7fc704692ba3756b4788e3838abdbbec6596939b62f8bc0058bdc",
+              "config_sha256": "e4b97256b80a362cf12d70b45ef52b557fe7dac37153b44291205509ea10c55f",
+              "port": 3129
+            }
+          }
+        },
         "pdkp-paperless-api": {
           "ports": [
             8000
@@ -1025,7 +1071,7 @@
           "project": "pdkp",
           "instance": "postgres-airflow-prd",
           "manager_commit": "736144278dda1c21b1cdd11db9ae88f72e5589d8",
-          "receipt_commit": "c5bb52bd403d591fcb94a832004ec2271b14562e",
+          "receipt_commit": "321163d0f82003a3800af8878b807e3ce5ec316c",
           "receipt_source": "github",
           "receipt_repository": "PedroMglo/postgresql-prd-authority",
           "issuer_key_sha256": "20287f480232df7b82a810af6536ec5b56a4e7d67a3ba446d93b6b921c04298c",
