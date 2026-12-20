@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home_core_inventory_releases",
+  "issue_number": 689,
+  "kind": "access",
+  "project_id": "home-core",
+  "request_sha256": "26e623d43f1cbab69cfee9dc0e24e957fd5a804a2d2651a155da2c20717bf7c6",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "310129f343286c1ab9972dd9f6eb5c835e2b1edc",
+    "path": "airflow/contracts/access/home_core_inventory_releases.yml",
+    "repository": "PedroMglo-Labs/home-core"
+  }
+}

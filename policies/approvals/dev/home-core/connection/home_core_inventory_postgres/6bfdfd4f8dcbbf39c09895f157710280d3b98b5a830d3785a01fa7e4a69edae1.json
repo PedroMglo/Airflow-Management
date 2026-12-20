@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home_core_inventory_postgres",
+  "issue_number": 690,
+  "kind": "connection",
+  "project_id": "home-core",
+  "request_sha256": "6bfdfd4f8dcbbf39c09895f157710280d3b98b5a830d3785a01fa7e4a69edae1",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "310129f343286c1ab9972dd9f6eb5c835e2b1edc",
+    "path": "airflow/contracts/connections/home_core_inventory_postgres.yml",
+    "repository": "PedroMglo-Labs/home-core"
+  }
+}
