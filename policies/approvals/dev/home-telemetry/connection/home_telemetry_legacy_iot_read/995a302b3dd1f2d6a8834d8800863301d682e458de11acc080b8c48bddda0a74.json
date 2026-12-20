@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home_telemetry_legacy_iot_read",
+  "issue_number": 772,
+  "kind": "connection",
+  "project_id": "home-telemetry",
+  "request_sha256": "995a302b3dd1f2d6a8834d8800863301d682e458de11acc080b8c48bddda0a74",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "b0119d1090eb482d0df3fdb34d553018716ee245",
+    "path": "airflow/contracts/connections/home_telemetry_legacy_iot_read.yml",
+    "repository": "PedroMglo-Labs/home-telemetry"
+  }
+}
