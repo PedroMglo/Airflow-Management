@@ -267,6 +267,20 @@
       "max_concurrent_tasks": 1,
       "network_mode": "restricted-private",
       "production_enabled": false
+    },
+    "prd-home-device-health": {
+      "service": "worker-home-device-health",
+      "scope": "project",
+      "trusted_projects": [
+        "home-device-health"
+      ],
+      "queue": "home_device_health_prd",
+      "max_cpu": 1,
+      "max_memory_mb": 1024,
+      "max_gpu_count": 0,
+      "max_concurrent_tasks": 1,
+      "network_mode": "restricted-private",
+      "production_enabled": false
     }
   },
   "project_profiles": {
