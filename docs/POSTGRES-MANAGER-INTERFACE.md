@@ -186,6 +186,11 @@ publicada no backend de ficheiros depois do recibo vigente e da prova do
 provider. O perfil dbt usa uma string vazia no campo `password` deste modo.
 As restantes Connections continuam a exigir a credencial de password habitual.
 
+Para uma origem externa ao peer Docker privado, o
+[transporte PostgreSQL externo por Connection](EXTERNAL-POSTGRES-TRANSPORT.md)
+define um opt-in separado, com inventário de IPs, CA pública e rede do worker
+vinculados ao hash. Não substitui a lease nem concede permissões na origem.
+
 Para um lote selado, a renovação é uma nova execução autorizada do workflow
 PostgreSQL com o manifesto previamente aprovado. O reconciliador revê os
 recursos no PRE e no POST e atualiza o relatório do mesmo issue. Se a nova
