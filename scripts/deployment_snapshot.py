@@ -8,37 +8,10 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from network_bootstrap import VARIABLE, network_bootstrap_ready
 from platform_environment import compose_project, state_root
-from resource_requests import ROOT, authority
+from resource_requests import ROOT
 
 SERVICES=['api','scheduler','dag-processor','worker','triggerer']
-
-
-def healthy(info):
-    """External workers wait before Airflow; health starts after their ACL proof."""
-    flags = [value for value in info['Config'].get('Env', []) if value.startswith(VARIABLE + '=')]
-    if not flags:
-        return info['State'].get('Health', {}).get('Status') == 'healthy'
-    service = info['Config']['Labels']['com.docker.compose.service']
-    policy = authority()
-    projects = [project for project, name in policy.get('project_profiles', {}).items()
-                if policy['execution_profiles'][name]['service'] == service]
-    if len(projects) != 1:
-        return False
-    project = projects[0]
-    profile = policy['execution_profiles'][policy['project_profiles'][project]]
-    if profile['scope'] != 'project' or profile['trusted_projects'] != [project]:
-        return False
-    try:
-        network_bootstrap_ready(info, project, policy)
-        subprocess.run(['docker', 'exec', info['Id'], 'celery', '--app',
-                        'airflow.providers.celery.executors.celery_executor.app', 'inspect', 'ping',
-                        '-d', 'celery@' + info['Config']['Hostname']],
-                       check=True, capture_output=True, timeout=15)
-    except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
-        return False
-    return True
 
 
 def live_services():
@@ -56,7 +29,7 @@ def live_services():
         or len(services)!=len(selected)) or any(
         obj['Config']['Labels']['com.docker.compose.project'] != compose_project()
         or not obj['State']['Running'] or obj['State'].get('Paused')
-        or not healthy(obj)
+        or obj['State'].get('Health', {}).get('Status') != 'healthy'
         for obj in inspected
     ):
         raise RuntimeError('Unhealthy or ambiguous Airflow installation')
