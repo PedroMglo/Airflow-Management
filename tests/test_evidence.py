@@ -563,12 +563,15 @@ class EvidenceTests(unittest.TestCase):
 
         from validation.dags.parse import isolated
 
-        with patch("subprocess.run") as run:
+        with patch("subprocess.run") as run, patch.dict(
+            "os.environ", {"AIRFLOW_RUNTIME_UID": "999"}
+        ):
             isolated(None, "img", "probe")
             cmd = run.call_args.args[0]
             self.assertNotIn("-v", cmd)
             self.assertNotIn("--mount", cmd)
             self.assertEqual(cmd[cmd.index("--network") + 1], "none")
+            self.assertEqual(cmd[cmd.index("--user") + 1], "999:0")
             for code in (0, 1, 2):
                 run.return_value.returncode = code
                 self.assertEqual(scan_bundle(ROOT / "candidate"), code == 0)
