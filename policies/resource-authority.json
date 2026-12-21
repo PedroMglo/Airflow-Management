@@ -1010,6 +1010,18 @@
             "mount_path": "/opt/airflow/project-state/pdkp/personal_state",
             "name": "airflow-management-production_pdkp-prd-personal-reconcile-state"
           }
+        },
+        "home-telemetry": {
+          "home_telemetry_artifacts": {
+            "name": "airflow-management-production_home-telemetry-artifacts",
+            "mount_path": "/opt/airflow/artifacts/home-telemetry",
+            "mode": "rw"
+          },
+          "home_telemetry_state": {
+            "name": "airflow-management-production_home-telemetry-dlt-state",
+            "mount_path": "/opt/airflow/project-state/home-telemetry",
+            "mode": "rw"
+          }
         }
       },
       "network_destinations": {
