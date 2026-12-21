@@ -44,6 +44,7 @@ from resource_requests import (
     git_file,
     source,
 )
+from runtime_parameters import normalized_parameters
 from runtime_policy import checked_runtime, control_runtime
 
 from infrastructure.airflow.resource_gate import read_maintenance
@@ -240,6 +241,8 @@ def runtime_signature(project):
     fields=('runtime_id','runtime','dlt_runtime','requirements_lock_sha256','allowed_connections','allowed_pools',
             'dlt_state_dir','artifact_dir','execution_queue','dbt_connection_id','dbt_schema','dbt_password_env')
     result={key:project.get(key) for key in fields}
+    parameters=normalized_parameters(project.get('runtime_parameters',{}))
+    if parameters:result['runtime_parameters']=json.dumps(parameters,sort_keys=True,separators=(',',':'))
     result['resources']=sorted((r['kind'],r['id'],r['request_sha256']) for r in project.get('resource_requirements',[]))
     return result
 
@@ -248,7 +251,8 @@ def rollout_scope(plan,receipt,image,previous_model=None):
     """A different dependency/mount/limit drains its native trust group, not every project."""
     previous={p['id']:p for p in receipt.get('projects',[])}
     config=authority();projects=plan['index']['projects']
-    changed={p['id'] for p in projects if p!=previous.get(p['id']) and p['id'] not in plan.get('deferred_projects',{})}
+    changed={p['id'] for p in projects if p['id'] not in plan.get('deferred_projects',{}) and (
+        p!=previous.get(p['id']) or runtime_signature(p)!=runtime_signature(previous.get(p['id'],{})))}
     project_services = {
         p['id']: config['execution_profiles'][config['project_profiles'][p['id']]]['service']
         for p in projects
