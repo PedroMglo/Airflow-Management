@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "production",
+  "id": "home_telemetry_artifacts",
+  "issue_number": 986,
+  "kind": "access",
+  "project_id": "home-telemetry",
+  "request_sha256": "f7c79f9ab5d1864dbe923ef1af0cd132b2fa0b99d51a8168aed724bb1630a661",
+  "source": {
+    "branch": "main",
+    "commit_sha": "a71f8ddf2791506173f9c7a674da4b816a05b585",
+    "path": "airflow/contracts/access/home_telemetry_artifacts.yml",
+    "repository": "PedroMglo-Labs/home-telemetry"
+  }
+}
