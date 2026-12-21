@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "production",
+  "id": "home_telemetry_dlt_state",
+  "issue_number": 963,
+  "kind": "access",
+  "project_id": "home-telemetry",
+  "request_sha256": "c57607100fc54958e6dc1b6a218838a9234010b37f8355dd9d2b486d4611d90c",
+  "source": {
+    "branch": "main",
+    "commit_sha": "9479a48454c13731cd79e271dfacd50db148bc03",
+    "path": "airflow/contracts/access/home_telemetry_dlt_state.yml",
+    "repository": "PedroMglo-Labs/home-telemetry"
+  }
+}
