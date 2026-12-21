@@ -687,7 +687,7 @@
           "issuer_key_sha256": "1348a20c559958c44fb8688d6cd9a61985f43151979398cfc7b1e0bc40b68fa4",
           "manager_commit": "c599b7dd8ad1ec6ed251bb72b19e484debca1fe9",
           "project": "pdkp",
-          "receipt_commit": "1693262b217cafa89da2dfbb2c4e10e15dcb60ac",
+          "receipt_commit": "76a902ce9b2c7b7018a9eadde9f2ef26d4adcb93",
           "receipt_repository": "PedroMglo/postgresql-dev-authority",
           "receipt_source": "github",
           "system_identifier_sha256": "c9b374b283f207a2f5741b21c0cbbcb553db3ea259c63d390dbce0e13768e121"
