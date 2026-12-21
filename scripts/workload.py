@@ -5,12 +5,7 @@ import json
 import re
 from pathlib import Path
 
-from validation.connections import (
-    POSTGRES_CLIENT_CERTIFICATE,
-    certificate_only,
-    public_connection,
-)
-from validation.external_postgres import external_postgres_binding
+from validation.connections import POSTGRES_CLIENT_CERTIFICATE, certificate_only
 from validation.https_egress import private_endpoint_name
 
 if __package__:
@@ -20,6 +15,7 @@ if __package__:
         state_root,
         worker_backend,
     )
+    from .runtime_parameters import normalized_parameters
 else:
     from platform_environment import (
         environment,
@@ -27,6 +23,7 @@ else:
         state_root,
         worker_backend,
     )
+    from runtime_parameters import normalized_parameters
 
 
 def public_connections(projects,*,compose=False,include_certificate_only=True):
@@ -76,6 +73,8 @@ def variables(projects):
             )
         if p.get("artifact_dir"):
             runtime["artifact_root"] = p["artifact_dir"]
+        if "runtime_parameters" in p:
+            runtime.update(normalized_parameters(p["runtime_parameters"]))
         result[key] = json.dumps(runtime)
     return result
 
@@ -271,46 +270,6 @@ def groups(projects,policy):
     return result
 
 
-def _external_postgres_networks(projects, profile, policy, selected):
-    networks = {}
-    for project in projects:
-        if not project['enabled']:
-            continue
-        pid = project['id']
-        for item in project['resource_envelopes']:
-            approved = item.get('bindings', {}).get('external_postgres')
-            if item['kind'] != 'connection':
-                if approved is not None:
-                    raise ValueError('External PostgreSQL requires a Connection')
-                continue
-            if approved is None and not any(
-                isinstance(destination, dict)
-                and pid in destination.get('external_postgres', {})
-                for destination in policy.get('network_destinations', {}).values()
-            ):
-                # Preserve the pure renderer's legacy metadata fixtures. An opt-in
-                # or previously bound route always takes the strict full path.
-                continue
-            request = item['request']
-            connection = public_connection(request, policy)
-            expected = external_postgres_binding(
-                request, policy, connection=connection, environment=selected['id'],
-            )
-            if expected != approved:
-                raise ValueError('External PostgreSQL differs from immutable workload approval')
-            if expected is None:
-                continue
-            name = pid + '-external-postgres'
-            network = selected['compose_project'] + '_' + name
-            if (profile['scope'] != 'project' or profile['trusted_projects'] != [pid]
-                    or item['project_id'] != pid or request['request']['project_id'] != pid
-                    or connection != item['bindings'].get('connection', request['connection'])
-                    or expected['worker_network'] != network):
-                raise ValueError('External PostgreSQL network belongs to another trust scope')
-            networks[name] = {'name': network, 'external': True}
-    return networks
-
-
 def overlay(projects,policy,*,target_environment=None):
     if not policy.get('execution_profiles'):
         # Pure rendering fixtures contain no execution grants.
@@ -339,20 +298,11 @@ def overlay(projects,policy,*,target_environment=None):
                   for item in project['resource_envelopes'] if 'https_proxy' in item.get('bindings', {})]
         endpoints = [item for project in group['projects'] for item in project['resource_envelopes']
                      if 'private_endpoint' in item.get('bindings', {})]
-        external_networks = _external_postgres_networks(group['projects'], profile, policy, selected)
-        if routes or endpoints or external_networks:
+        if routes or endpoints:
             if profile['scope'] != 'project':
                 raise ValueError('Private network routes require a dedicated project worker')
             pid = group['projects'][0]['id']
             worker_networks = {}
-            if external_networks:
-                bootstrap = pid + '-external-postgres-bootstrap'
-                worker_networks[bootstrap] = {
-                    'name': selected['compose_project'] + '_' + bootstrap,
-                    'driver': 'bridge', 'internal': True,
-                }
-                worker['environment']['AIRFLOW_MANAGEMENT_NETWORK_BOOTSTRAP'] = 'required'
-                worker['healthcheck'] = {'disable': True}
             if routes:
                 name = pid + '-https-proxy'
                 network = selected['compose_project'] + '_' + name
@@ -370,9 +320,6 @@ def overlay(projects,policy,*,target_environment=None):
                 worker_networks[name] = {'name': network, 'external': True}
             worker['networks'] = list(worker_networks)
             model.setdefault('networks', {}).update(worker_networks)
-            # Registered outbound bridges are never attached at Compose boot.
-            # Native reconciliation attaches them only after default-drop ACLs.
-            model['networks'].update(external_networks)
         worker['volumes'].extend([
             {'type':'bind','source':backend,'target':'/run/airflow-connections','read_only':True,'bind':{'create_host_path':False,'selinux':'z'}},
             {'type':'bind','source':state+'/generated/runtime-config/'+service,'target':'/opt/airflow/runtime-config','read_only':True,'bind':{'create_host_path':False,'selinux':'z'}},

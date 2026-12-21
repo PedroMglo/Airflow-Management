@@ -268,6 +268,20 @@
       "network_mode": "restricted-private",
       "production_enabled": false
     },
+    "prd-home-telemetry": {
+      "service": "worker-home-telemetry",
+      "scope": "project",
+      "trusted_projects": [
+        "home-telemetry"
+      ],
+      "queue": "home_telemetry_prd",
+      "max_cpu": 1,
+      "max_memory_mb": 1024,
+      "max_gpu_count": 0,
+      "max_concurrent_tasks": 1,
+      "network_mode": "restricted-private",
+      "production_enabled": false
+    },
     "prd-home-device-health": {
       "service": "worker-home-device-health",
       "scope": "project",
@@ -687,7 +701,7 @@
           "issuer_key_sha256": "1348a20c559958c44fb8688d6cd9a61985f43151979398cfc7b1e0bc40b68fa4",
           "manager_commit": "c599b7dd8ad1ec6ed251bb72b19e484debca1fe9",
           "project": "pdkp",
-          "receipt_commit": "1693262b217cafa89da2dfbb2c4e10e15dcb60ac",
+          "receipt_commit": "074412fa957b0742e93aabac367fcce0877f4db6",
           "receipt_repository": "PedroMglo/postgresql-dev-authority",
           "receipt_source": "github",
           "system_identifier_sha256": "c9b374b283f207a2f5741b21c0cbbcb553db3ea259c63d390dbce0e13768e121"
@@ -996,6 +1010,18 @@
             "mount_path": "/opt/airflow/project-state/pdkp/personal_state",
             "name": "airflow-management-production_pdkp-prd-personal-reconcile-state"
           }
+        },
+        "home-telemetry": {
+          "home_telemetry_artifacts": {
+            "name": "airflow-management-production_home-telemetry-artifacts",
+            "mount_path": "/opt/airflow/artifacts/home-telemetry",
+            "mode": "rw"
+          },
+          "home_telemetry_state": {
+            "name": "airflow-management-production_home-telemetry-dlt-state",
+            "mount_path": "/opt/airflow/project-state/home-telemetry",
+            "mode": "rw"
+          }
         }
       },
       "network_destinations": {
@@ -1085,7 +1111,7 @@
           "project": "pdkp",
           "instance": "postgres-airflow-prd",
           "manager_commit": "736144278dda1c21b1cdd11db9ae88f72e5589d8",
-          "receipt_commit": "76a902ce9b2c7b7018a9eadde9f2ef26d4adcb93",
+          "receipt_commit": "074412fa957b0742e93aabac367fcce0877f4db6",
           "receipt_source": "github",
           "receipt_repository": "PedroMglo/postgresql-prd-authority",
           "issuer_key_sha256": "20287f480232df7b82a810af6536ec5b56a4e7d67a3ba446d93b6b921c04298c",
