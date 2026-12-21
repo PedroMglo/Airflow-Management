@@ -15,6 +15,7 @@ if __package__:
         state_root,
         worker_backend,
     )
+    from .runtime_parameters import normalized_parameters
 else:
     from platform_environment import (
         environment,
@@ -22,6 +23,7 @@ else:
         state_root,
         worker_backend,
     )
+    from runtime_parameters import normalized_parameters
 
 
 def public_connections(projects,*,compose=False,include_certificate_only=True):
@@ -71,6 +73,8 @@ def variables(projects):
             )
         if p.get("artifact_dir"):
             runtime["artifact_root"] = p["artifact_dir"]
+        if "runtime_parameters" in p:
+            runtime.update(normalized_parameters(p["runtime_parameters"]))
         result[key] = json.dumps(runtime)
     return result
 
