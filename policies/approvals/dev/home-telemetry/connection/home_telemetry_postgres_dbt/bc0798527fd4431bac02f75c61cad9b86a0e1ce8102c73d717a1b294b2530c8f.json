@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home_telemetry_postgres_dbt",
+  "issue_number": 933,
+  "kind": "connection",
+  "project_id": "home-telemetry",
+  "request_sha256": "bc0798527fd4431bac02f75c61cad9b86a0e1ce8102c73d717a1b294b2530c8f",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "9479a48454c13731cd79e271dfacd50db148bc03",
+    "path": "airflow/contracts/connections/home_telemetry_postgres_dbt.yml",
+    "repository": "PedroMglo-Labs/home-telemetry"
+  }
+}
