@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home_water_inventory_postgres",
+  "issue_number": 959,
+  "kind": "connection",
+  "project_id": "home-water",
+  "request_sha256": "c841af3d87ee8d510d6d946ee0d58e5cfa09a7a4ba98d0f24c38341c6b18549f",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "acda6f44f0f7a0c496a1c373425249341ad27d3b",
+    "path": "airflow/contracts/connections/home_water_inventory_postgres.yml",
+    "repository": "PedroMglo-Labs/home-water"
+  }
+}
