@@ -4,6 +4,7 @@ from pathlib import Path
 
 from jsonschema import Draft202012Validator
 from platform_environment import environment
+from runtime_parameters import normalized_parameters
 
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -73,6 +74,8 @@ def project_binding(manifest):
     if manifest['project_id'] not in bindings:
         raise ValueError('Project requires central ownership/runtime/security registration')
     binding=bindings[manifest['project_id']]
+    if isinstance(binding,dict) and 'runtime_parameters' in binding:
+        raise ValueError('Runtime parameters require an explicit dev/prd environment binding')
     # A deployment request selects a version, not its own source identity.
     # This check runs before source credentials or Git repositories are resolved.
     repository=binding.get('repository_slug') if isinstance(binding,dict) else None
@@ -84,6 +87,8 @@ def project_binding(manifest):
     if not isinstance(overrides,dict) or set(overrides)&{'repository_slug','source_key_secret','source_app','deployment_environments','environments'}:
         raise ValueError('Environment cannot redirect source ownership')
     binding={**binding,**overrides}
+    if 'runtime_parameters' in overrides:
+        binding['runtime_parameters']=normalized_parameters(overrides['runtime_parameters'])
     if 'source_app' in binding:
         from source_access import source_settings
         source_settings(binding)
