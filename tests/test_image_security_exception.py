@@ -38,6 +38,8 @@ class ImageSecurityExceptionTests(unittest.TestCase):
     def setUp(self):
         clock=self.enterContext(patch('runtime_policy.datetime',wraps=datetime))
         clock.now.return_value=NOW
+        discovery_clock=self.enterContext(patch('validation.governance.datetime',wraps=datetime))
+        discovery_clock.now.return_value=NOW
         self.audits=json.loads((ROOT/'policies/runtime-images.json').read_text())['images']
         self.audit=self.audits[IMAGE]
         self.envelopes=[]

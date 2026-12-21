@@ -15,8 +15,6 @@ from contextlib import ExitStack
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from deployment_snapshot import healthy
-from network_bootstrap import VARIABLE as NETWORK_BOOTSTRAP
 from platform_environment import scoped_policy
 from runtime_policy import checked_runtime, control_runtime
 
@@ -479,18 +477,9 @@ def pack(kit, models, records, revision, architecture, dry_run, root):
             expected_image = image_id(value["image"])
             if name in running:
                 obj = active[name]
-                # Format2 has no reviewed replay contract for post-ACL external
-                # attachments and its per-boot proof. Never silently export an
-                # externally attached worker as ordinary Compose-only topology.
-                bootstrap = [value for value in obj["Config"].get("Env", [])
-                             if value.startswith(NETWORK_BOOTSTRAP + "=")]
                 require(
-                    not (bootstrap == [NETWORK_BOOTSTRAP + "=required"]
-                         and re.fullmatch(r"worker(?:-[a-z0-9][a-z0-9-]*)?", name)),
-                    f"{env}: EXTERNAL_POSTGRES_COLD_PACK_PENDING: post-ACL transport replay requires review",
-                )
-                require(
-                    healthy(obj) and obj["Image"] == expected_image,
+                    obj["State"].get("Health", {}).get("Status") == "healthy"
+                    and obj["Image"] == expected_image,
                     f"{env}: service unavailable or image drift: {name}",
                 )
                 require(

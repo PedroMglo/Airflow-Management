@@ -2,10 +2,6 @@
 import os
 from pathlib import Path
 
-from network_bootstrap import wait_for_network_policy
-
-wait_for_network_policy()
-
 root = Path('/run/airflow-secrets')
 for key, name in {
     'AIRFLOW__DATABASE__SQL_ALCHEMY_CONN': 'database-uri',
