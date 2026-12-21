@@ -120,7 +120,7 @@ class PostgresAuthorityTests(unittest.TestCase):
         self.assertEqual(first[-4:], [str(first_key), 'a' * 40, '--environment', 'dev'])
         self.assertEqual(second[-4:], [str(other_key), 'b' * 40, '--environment', 'dev'])
         native.assert_called_once_with(self.folder, 'fixture_other', other_binding,
-                                       'PedroMglo/postgresql-dev-authority')
+                                       'PedroMglo/postgresql-dev-authority', repository_id=None)
 
     def test_connection_scope_never_falls_back_to_project_or_another_connection(self):
         for registration in (
@@ -170,6 +170,71 @@ class PostgresAuthorityTests(unittest.TestCase):
         request = self.item['request'] | {'connection': {'conn_type': 'smtp'}}
         self.assertIsNone(bridge.postgres_connection_lease(
             self.item | {'request': request}, self.policy, self.state))
+
+    def test_separate_authority_requires_explicit_connection_scope_and_private_identity(self):
+        repository = 'example-org/ledger-authority'
+        registration = self.registration | {
+            'receipt_source': 'github', 'receipt_repository': repository, 'receipt_commit': 'b' * 40,
+            'private_authority_repository_id': 123,
+        }
+        with patch.object(bridge, 'gh') as getter:
+            for entry in (
+                registration,
+                {'connections': {'fixture_db': registration | {'receipt_source': 'file'}}},
+                {'connections': {'fixture_db': registration | {'private_authority_repository_id': True}}},
+                {'connections': {'fixture_db': registration | {'private_authority_repository_id': None}}},
+                {'connections': {'fixture_db': registration | {'receipt_repository': 'example-org/..'}}},
+                {'connections': {'fixture_db': registration | {
+                    'receipt_repository': 'pedromglo/POSTGRESQL-prd-authority',
+                }}},
+            ):
+                with (self.subTest(entry=entry),
+                      self.assertRaisesRegex(ValueError, 'separate private PostgreSQL authority')):
+                    self.policy['postgres_authority']['fixture'] = entry
+                    bridge.postgres_connection_lease(self.item, self.policy, self.state)
+            getter.assert_not_called()
+
+        self.policy['postgres_authority']['fixture'] = {'connections': {'fixture_db': registration}}
+        for path, value in ((self.folder / 'fixture_db.issue', '42'),
+                            (self.folder / 'fixture_db.issuer.pem', 'public fixture'),
+                            (self.folder.parent / 'repository-123.github-read-token', 'separate-reader')):
+            path.write_text(value)
+            path.chmod(0o600)
+        digest = 'd' * 64
+        self.write_evidence(self.binding | {'request_sha256': digest})
+        metadata = {'id': 123, 'full_name': repository, 'visibility': 'private'}
+        bot = {'login': 'github-actions[bot]'}
+        ticket = {
+            'body': f'<!-- postgres-request:v1 {digest} {"a" * 40} -->',
+            'state': 'closed', 'state_reason': 'completed', 'user': bot,
+            'labels': [{'name': 'pg-state:VERIFIED'}],
+        }
+        report = {'body': (f'<!-- postgres-status:v1 {digest} -->\n'
+                           'Estado `VERIFIED` · PRE `PASS` · POST `PASS`.\n\n'
+                           f'SHA-256 do recibo `{"e" * 64}`\n\n'
+                           '```json\n{"payload": {"issue": 42}}\n```'), 'user': bot}
+        proof = subprocess.CompletedProcess([], 0, b'{"verified_at": "2026-01-01T10:00:00Z"}')
+        endpoint = f'repos/{repository}'
+        with (patch.object(bridge.subprocess, 'check_output', side_effect=['a' * 40, b'']),
+              patch.object(bridge.subprocess, 'run', return_value=proof) as verifier,
+              patch.object(bridge, 'gh', side_effect=[metadata, ticket, [report]]) as getter):
+            self.assertEqual(bridge.postgres_connection_lease(self.item, self.policy, self.state),
+                             '2026-01-01T12:00:00+00:00')
+            self.assertEqual([call.args for call in getter.call_args_list],
+                             [('GET', endpoint), ('GET', endpoint + '/issues/42'),
+                              ('GET', endpoint + '/issues/42/comments?per_page=100&page=1')])
+            self.assertTrue(all(call.kwargs == {'token': 'separate-reader'} for call in getter.call_args_list))
+            self.assertEqual(verifier.call_args.args[0][-3:], ['b' * 40, '--environment', 'dev'])
+
+        for delta in ({'id': 124}, {'visibility': 'public'}, {'full_name': 'other-org/ledger-authority'}):
+            with (self.subTest(delta=delta),
+                  patch.object(bridge.subprocess, 'check_output', side_effect=['a' * 40, b'']),
+                  patch.object(bridge.subprocess, 'run') as verifier,
+                  patch.object(bridge, 'gh', return_value=metadata | delta) as getter,
+                  self.assertRaisesRegex(ValueError, 'authority identity or visibility differs')):
+                bridge.postgres_connection_lease(self.item, self.policy, self.state)
+            getter.assert_called_once_with('GET', endpoint, token='separate-reader')
+            verifier.assert_not_called()
 
     def test_native_report_renews_a_receipt_and_drift_stops_it(self):
         for path, value in ((self.folder / 'fixture_db.issue', '42'),

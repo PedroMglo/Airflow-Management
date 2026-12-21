@@ -131,15 +131,26 @@ O checkout do verificador continua único por ambiente, limpo e imutável. Todas
 as entradas têm de fixar o seu SHA aprovado em `manager_commit`; a admissão não
 instala ou troca código para satisfazer uma entrada. Os `receipt_commit` podem
 diferir entre Connections, conforme a revisão aprovada de cada recibo. A
-allowlist de repositórios por ambiente e as permissões do leitor permanecem.
+allowlist de repositórios Mesh por ambiente e as permissões do leitor permanecem.
 
-Para a autoridade privada, escolha `receipt_source: "github"` e fixe
+Para uma autoridade privada da Mesh, escolha `receipt_source: "github"` e fixe
 `receipt_repository` para `PedroMglo/postgresql-dev-authority` em DEV ou
 `PedroMglo/postgresql-prd-authority` em PRD. Declare duas revisões completas.
 `manager_commit` é o checkout aprovado do verificador. `receipt_commit` é
 a revisão pública de aprovação incluída no payload assinado pelo Manager.
 Verifique a proveniência de ambas antes de as registar. O formato anterior
 mantém a compatibilidade usando `manager_commit` nas duas verificações.
+
+Para uma autoridade privada separada da Mesh, registe-a apenas no âmbito da
+Connection. Declare `receipt_source: "github"`, `receipt_repository` com o nome
+completo do repositório e `private_authority_repository_id` com o ID numérico
+do GitHub. Prepare a autoridade com main protegida e assinada e aprove a chave,
+a instância e as duas revisões para o ambiente dessa Connection. O reconciliador
+confere o ID, nome e visibilidade privada antes de ler o issue. A credencial
+própria do repositório tem `Issues: read` e fica em
+`secrets/postgres-authority/repository-<id>.github-read-token`, em modo `0600`.
+O checkout do verificador e a leitura do relatório atual seguem os mesmos
+guardas das autoridades Mesh.
 
 Na autoridade privada do runner, disponibilize a árvore PostgreSQL imutável
 desse commit em `tools/postgres-authority/checkout` e o Python com as
