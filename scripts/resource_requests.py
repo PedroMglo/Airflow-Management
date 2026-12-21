@@ -279,7 +279,7 @@ def fetch_request(p,commit,path):
 
 def envelope(p,commit,path,value,*,resolved=None):
     kind=kind_for_path(path)
-    resolved=resolved if resolved is not None else (security_bindings(p,commit,value) if kind=='security_exception' else bindings(kind,value,lambda f:git_file(p,commit,f),administrative=authority(p.get('environment')),environment=p.get('environment')))
+    resolved=resolved if resolved is not None else (security_bindings(p,commit,value) if kind=='security_exception' else bindings(kind,value,lambda f:git_file(p,commit,f),administrative=authority(p.get('environment'))))
     environment=p.get('environment','conformance')
     if kind=='security_exception' and value['security_exception']['environment']!=environment:
         raise ValueError('Security exception environment mismatch')
@@ -416,7 +416,7 @@ def decode_issue(issue, *, effective_project=None):
     if item['repository']!=repository or item['branch']!=branch:
         raise ValueError('Unauthorized request repository/branch')
     value=fetch_request(p,item['commit'],item['path'])
-    resolved=security_bindings(p,item['commit'],value) if item['kind']=='security_exception' else bindings(item['kind'],value,lambda f:git_file(p,item['commit'],f),administrative=authority(p.get('environment')),environment=p.get('environment'))
+    resolved=security_bindings(p,item['commit'],value) if item['kind']=='security_exception' else bindings(item['kind'],value,lambda f:git_file(p,item['commit'],f),administrative=authority(p.get('environment')))
     if value!=item['request'] or resolved!=item['bindings'] or fingerprint(item['kind'],value,resolved)!=item['request_sha256']:
         raise ValueError('Immutable source/bindings differ from issue')
     return item
