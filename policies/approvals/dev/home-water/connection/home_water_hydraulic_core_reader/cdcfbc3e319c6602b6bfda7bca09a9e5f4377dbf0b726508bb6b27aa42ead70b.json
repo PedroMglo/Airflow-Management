@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "home_water_hydraulic_core_reader",
+  "issue_number": 957,
+  "kind": "connection",
+  "project_id": "home-water",
+  "request_sha256": "cdcfbc3e319c6602b6bfda7bca09a9e5f4377dbf0b726508bb6b27aa42ead70b",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "acda6f44f0f7a0c496a1c373425249341ad27d3b",
+    "path": "airflow/contracts/connections/home_water_hydraulic_core_reader.yml",
+    "repository": "PedroMglo-Labs/home-water"
+  }
+}
