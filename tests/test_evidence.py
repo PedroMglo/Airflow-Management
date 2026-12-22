@@ -21,6 +21,38 @@ from validation.evidence import CHECKS, markdown, report, requirements, static_c
 
 
 class CrossHostPromotionTests(unittest.TestCase):
+    def test_historical_validation_equivalence_requires_exact_source_runtime_trees_and_uid(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(promotion, "ROOT", root))
+        (root / "policies").mkdir()
+        path = root / "policies/historical-validation-approval.json"
+        project = {"id": "pdkp", "commit": "a" * 40}
+        runtime = "sha256:" + "b" * 64
+        args = (project, runtime, "prior validation", "current validation", "1000:0", "1000:0")
+        verify = promotion.approved_historical_validation
+        self.assertFalse(verify(*args))
+        path.write_text(json.dumps({"schema": 1, "approval": {
+            "project": "pdkp",
+            "source": project["commit"],
+            "runtime": runtime,
+            "previous_validation": hashlib.sha256(args[2].encode()).hexdigest(),
+            "current_validation": hashlib.sha256(args[3].encode()).hexdigest(),
+            "worker_user": "1000:0",
+        }}))
+        self.assertTrue(verify(*args))
+        substitutions = (
+            (0, {"id": "another", "commit": project["commit"]}),
+            (0, project | {"commit": "c" * 40}),
+            (1, "sha256:" + "c" * 64),
+            (2, "different old validation"),
+            (3, "different current validation"),
+            (4, "999:0"),
+            (5, "999:0"),
+        )
+        for index, value in substitutions:
+            with self.subTest(index=index, substitute=value):
+                self.assertFalse(verify(*args[:index], value, *args[index + 1:]))
+
     def setUp(self):
         self.repo = "team/manager"
         self.revision = "b" * 40
@@ -563,12 +595,15 @@ class EvidenceTests(unittest.TestCase):
 
         from validation.dags.parse import isolated
 
-        with patch("subprocess.run") as run:
+        with patch("subprocess.run") as run, patch.dict(
+            "os.environ", {"AIRFLOW_RUNTIME_UID": "999"}
+        ):
             isolated(None, "img", "probe")
             cmd = run.call_args.args[0]
             self.assertNotIn("-v", cmd)
             self.assertNotIn("--mount", cmd)
             self.assertEqual(cmd[cmd.index("--network") + 1], "none")
+            self.assertEqual(cmd[cmd.index("--user") + 1], "999:0")
             for code in (0, 1, 2):
                 run.return_value.returncode = code
                 self.assertEqual(scan_bundle(ROOT / "candidate"), code == 0)

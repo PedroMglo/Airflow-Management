@@ -14,7 +14,7 @@ from resource_requests import ROOT
 SERVICES=['api','scheduler','dag-processor','worker','triggerer']
 
 
-def live_services():
+def live_services(*, require_worker=True):
     ids = subprocess.check_output([
         'docker', 'ps', '--filter', 'label=com.docker.compose.project='+compose_project(),
         '--format', '{{.ID}} {{.Label "com.docker.compose.service"}}',
@@ -25,7 +25,7 @@ def live_services():
     inspected = json.loads(subprocess.check_output(['docker','inspect',*selected],text=True))
     services = {obj['Config']['Labels']['com.docker.compose.service']:obj for obj in inspected}
     required={'api','scheduler','dag-processor','triggerer'}
-    if (not required<=set(services) or not any(k.startswith('worker') for k in services)
+    if (not required<=set(services) or (require_worker and not any(k.startswith('worker') for k in services))
         or len(services)!=len(selected)) or any(
         obj['Config']['Labels']['com.docker.compose.project'] != compose_project()
         or not obj['State']['Running'] or obj['State'].get('Paused')
@@ -36,10 +36,10 @@ def live_services():
     return services
 
 
-def capture(folder):
+def capture(folder, *, require_worker=True):
     folder=Path(folder);folder.mkdir(parents=True,mode=0o700,exist_ok=True)
     services={};networks={};volumes={}
-    for service,info in live_services().items():
+    for service,info in live_services(require_worker=require_worker).items():
         cfg=info['Config'];host=info['HostConfig']
         value={'image':info['Image'],'entrypoint':cfg['Entrypoint'],'command':cfg['Cmd'],'user':cfg['User'],
             'working_dir':cfg['WorkingDir'],'hostname':cfg['Hostname'],'environment':cfg['Env'],
