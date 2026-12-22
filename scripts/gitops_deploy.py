@@ -82,6 +82,7 @@ def prepare(output, *, receipt=None):
     """Validate desired projects independently; retain an approved effective version on pending."""
     from deployment_requests import verify_promotion
     from promotion_checks import missing_dev_checks, observe_dev_proofs
+    preparation_started_at=time.time()
     output=Path(output);sources={};snapshots={};requests={};effective=[];deferred={};images={}
     if receipt is None:
         current=state_root(root=ROOT)/'deployments/current.json'
@@ -203,7 +204,7 @@ def prepare(output, *, receipt=None):
         raise ValueError('Execution profiles require the same approved Airflow/provider lock')
     return {'index':index,'requests':requests,'snapshots':{k:str(v) for k,v in snapshots.items()},
         'runtime_image':base,'worker_runtimes':profiles,'pending':[], 'deferred_projects':deferred,
-        'fingerprint':inputs_digest(index)}
+        'fingerprint':inputs_digest(index),'preparation_started_at':preparation_started_at}
 
 
 def build(plan,output):
@@ -390,6 +391,7 @@ def validate_candidate(plan,image,output,*,revision=None):
                 reject('PRE-07','DAG belongs to another bundle',p)
             ids.add(dag['dag_id'])
         row={'project_id':p['id'],'preflight':digest,'dag_ids':[d['dag_id'] for d in report['dags']]}
+        if report.get('phase_seconds'):row['dag_parse_seconds']=report['phase_seconds']
         if p['environment']!='conformance' and any((snapshot/'airflow/tests/unit').rglob('test*.py')):
             if isolated(snapshot,execution_image,UNIT,approved=Path(output)/'project-index.json').returncode:
                 reject('PRE-10','consumer unit tests failed or no runnable tests found',p)
@@ -496,6 +498,36 @@ def compose(env,*args,model=None):
             'AIRFLOW_RUNTIME_UID': str(runtime_uid()),
             'AIRFLOW_STATE_DIR': str(state_root(root=ROOT).resolve()),
         })
+
+
+CONTROL_SERVICES = ('api', 'scheduler', 'dag-processor', 'triggerer')
+CONTROL_STARTUP_SECONDS = 540
+
+
+def wait_for_service_health(services, deadline):
+    while True:
+        try:
+            live_services(expected_services=services)
+            return
+        except RuntimeError as error:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise RuntimeError('Airflow services did not become healthy: '+', '.join(services)) from error
+            time.sleep(min(5, remaining))
+
+
+def start_healthy_services(env, services, *, model=None, restart=False):
+    """Wait for the API before starting its dependants, including on rollback."""
+    deadline = time.monotonic() + CONTROL_STARTUP_SECONDS
+    groups = [('api',), tuple(name for name in services if name != 'api')] if 'api' in services else [services]
+    for group in filter(None, groups):
+        if restart:
+            compose(env, 'restart', *group, model=model)
+        else:
+            compose(env, 'up', '-d', '--no-deps', *group, model=model)
+        # Compose --wait may exit while an unhealthy check is still recovering.
+        # Require the live containers to be healthy before proceeding.
+        wait_for_service_health(group, deadline)
 
 
 def restore_pauses(values):
@@ -617,7 +649,10 @@ def rollout_checks(plan, validation, revision, output, *, observed=None, api=Non
             recorded=plan.setdefault('promotion_observations',{})
             if name not in recorded:
                 from promotion_checks import observe_dev_proofs
-                recorded[name] = observe_dev_proofs(project, project_runtime(plan, project))
+                recorded[name] = observe_dev_proofs(
+                    project, project_runtime(plan, project),
+                    preparation_started_at=plan.get('preparation_started_at'),
+                )
             proofs.update(recorded[name])
         failed = set()
         if not image:
@@ -957,13 +992,11 @@ def apply(output, *, recover_rolled_back=None):
             if not p['enabled'] or p['id'] not in old_ids:
                 states.setdefault('projects',{})[p['id']]={'enabled':False,'manager_commit':revision}
         atomic_json(CATALOG,states)
-        compose(env,'up','-d','--no-deps','--wait','--wait-timeout','180',*(['api','scheduler','dag-processor','triggerer']+scope['worker_services']))
+        start_healthy_services(env, (*CONTROL_SERVICES, *scope['worker_services']))
         if scope.get('control_reload'):
-            compose(env,'restart','api','scheduler','dag-processor','triggerer')
-            compose(env,'up','-d','--no-deps','--wait','--wait-timeout','180','api','scheduler','dag-processor','triggerer')
+            start_healthy_services(env, CONTROL_SERVICES, restart=True)
         elif not scope['platform_change']:
-            compose(env,'restart','dag-processor')
-            compose(env,'up','-d','--no-deps','--wait','--wait-timeout','180','dag-processor')
+            start_healthy_services(env, ('dag-processor',), restart=True)
         if scope['platform_change']:refresh_control_endpoints(plan)
         # Inspect actual versioned exports on workers; dbt logic was validated
         # above in isolation, not repeated in each live component.
@@ -1035,10 +1068,12 @@ def apply(output, *, recover_rolled_back=None):
         if staging_started and new_workers:
             # The prior model cannot stop workers that only exist in the candidate.
             compose(env,'stop',*new_workers)
-        rollback_services=[name for name in ['api','scheduler','dag-processor','triggerer',*scope['worker_services'],*scope.get('retire_worker_services',[]) ] if name in old_services]
+        rollback_services=tuple(name for name in dict.fromkeys((
+            *CONTROL_SERVICES, *scope['worker_services'], *scope.get('retire_worker_services',[])
+        )) if name in old_services)
         rollback_env=env if env.exists() else state_root(root=ROOT)/'release.env'
-        compose(rollback_env,'up','-d','--no-deps','--wait','--wait-timeout','180',*rollback_services,model=snapshot)
-        compose(rollback_env,'restart','dag-processor',model=snapshot)
+        start_healthy_services(rollback_env, rollback_services, model=snapshot)
+        start_healthy_services(rollback_env, ('dag-processor',), model=snapshot, restart=True)
         # Retain paused state on a failed rollout. Restoring infrastructure is
         # distinct from authorizing different code/resources or undoing data.
         atomic_json(current,transition|{'status':'ROLLED_BACK_PAUSED'})
