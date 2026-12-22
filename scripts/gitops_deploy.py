@@ -82,6 +82,7 @@ def prepare(output, *, receipt=None):
     """Validate desired projects independently; retain an approved effective version on pending."""
     from deployment_requests import verify_promotion
     from promotion_checks import missing_dev_checks, observe_dev_proofs
+    preparation_started_at=time.time()
     output=Path(output);sources={};snapshots={};requests={};effective=[];deferred={};images={}
     if receipt is None:
         current=state_root(root=ROOT)/'deployments/current.json'
@@ -203,7 +204,7 @@ def prepare(output, *, receipt=None):
         raise ValueError('Execution profiles require the same approved Airflow/provider lock')
     return {'index':index,'requests':requests,'snapshots':{k:str(v) for k,v in snapshots.items()},
         'runtime_image':base,'worker_runtimes':profiles,'pending':[], 'deferred_projects':deferred,
-        'fingerprint':inputs_digest(index)}
+        'fingerprint':inputs_digest(index),'preparation_started_at':preparation_started_at}
 
 
 def build(plan,output):
@@ -617,7 +618,10 @@ def rollout_checks(plan, validation, revision, output, *, observed=None, api=Non
             recorded=plan.setdefault('promotion_observations',{})
             if name not in recorded:
                 from promotion_checks import observe_dev_proofs
-                recorded[name] = observe_dev_proofs(project, project_runtime(plan, project))
+                recorded[name] = observe_dev_proofs(
+                    project, project_runtime(plan, project),
+                    preparation_started_at=plan.get('preparation_started_at'),
+                )
             proofs.update(recorded[name])
         failed = set()
         if not image:
