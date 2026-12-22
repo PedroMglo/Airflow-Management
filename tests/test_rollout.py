@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from contextlib import ExitStack
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 from jsonschema import Draft202012Validator
 
@@ -43,6 +43,62 @@ class RolloutTests(unittest.TestCase):
                 self.assertRaisesRegex(RuntimeError, "Unhealthy or ambiguous"),
             ):
                 deployment_snapshot.live_services(require_worker=False)
+
+    def test_control_start_waits_for_api_and_uses_same_rollback_model(self):
+        env = Path("release.env")
+        model = Path("previous/compose.json")
+        with (
+            patch.object(deploy, "compose") as compose,
+            patch.object(deploy, "wait_for_service_health") as wait,
+            patch.object(deploy.time, "monotonic", return_value=100),
+        ):
+            compose.attach_mock(wait, "wait")
+            deploy.start_healthy_services(env, deploy.CONTROL_SERVICES, model=model)
+            self.assertEqual(compose.mock_calls, [
+                call(env, "up", "-d", "--no-deps", "api", model=model),
+                call.wait(("api",), 640),
+                call(env, "up", "-d", "--no-deps", "scheduler", "dag-processor", "triggerer", model=model),
+                call.wait(("scheduler", "dag-processor", "triggerer"), 640),
+            ])
+
+    def test_unhealthy_api_blocks_dependants_and_can_recover_within_startup_window(self):
+        with (
+            patch.object(deploy, "compose") as compose,
+            patch.object(deploy, "live_services", side_effect=[RuntimeError("unhealthy"), None, None]) as health,
+            patch.object(deploy.time, "monotonic", side_effect=[0, 181]),
+            patch.object(deploy.time, "sleep") as sleep,
+        ):
+            deploy.start_healthy_services(Path("release.env"), deploy.CONTROL_SERVICES, restart=True)
+            sleep.assert_called_once_with(5)
+            self.assertEqual(health.call_args_list, [
+                call(expected_services=("api",)),
+                call(expected_services=("api",)),
+                call(expected_services=("scheduler", "dag-processor", "triggerer")),
+            ])
+            self.assertEqual(compose.call_args_list[0], call(Path("release.env"), "restart", "api", model=None))
+        with (
+            patch.object(deploy, "compose") as compose,
+            patch.object(deploy, "live_services", side_effect=RuntimeError("unhealthy")),
+            patch.object(deploy.time, "monotonic", side_effect=[0, 540]),
+            self.assertRaisesRegex(RuntimeError, "did not become healthy: api"),
+        ):
+            deploy.start_healthy_services(Path("release.env"), deploy.CONTROL_SERVICES)
+        compose.assert_called_once_with(Path("release.env"), "up", "-d", "--no-deps", "api", model=None)
+
+    def test_phase_health_examines_only_the_requested_services(self):
+        project = "airflow-management-production"
+        lines = "one api\ntwo dag-processor"
+        api = {
+            "Config": {"Labels": {"com.docker.compose.project": project, "com.docker.compose.service": "api"}},
+            "State": {"Running": True, "Health": {"Status": "healthy"}},
+        }
+        with (
+            patch.object(deployment_snapshot, "compose_project", return_value=project),
+            patch.object(deployment_snapshot.subprocess, "check_output",
+                         side_effect=[lines, json.dumps([api])]) as docker,
+        ):
+            self.assertEqual(deployment_snapshot.live_services(expected_services=("api",)), {"api": api})
+            self.assertEqual(docker.call_args.args[0], ["docker", "inspect", "one"])
 
     def setUp(self):
         self.runtime = {
@@ -476,6 +532,7 @@ class RolloutTests(unittest.TestCase):
                     "command": "",
                     "client": None,
                     "compose": None,
+                    "wait_for_service_health": None,
                 }
                 stack.enter_context(patch.object(deploy, "ROOT", root))
                 stack.enter_context(patch.dict(deploy.os.environ))
@@ -509,13 +566,11 @@ class RolloutTests(unittest.TestCase):
 
                 mocks["client"].return_value = api
                 if failure == "worker":
-                    mocks["compose"].side_effect = [
-                        None,
-                        None,
-                        RuntimeError("worker"),
-                        None,
-                        None,
-                    ]
+                    def fail_candidate_worker(env, *args, model=None):
+                        if model is None and "worker" in args:
+                            raise RuntimeError("worker")
+
+                    mocks["compose"].side_effect = fail_candidate_worker
                 elif failure == "checks":
                     mocks["rollout_scope"].return_value["worker_services"].append(
                         "worker-candidate"
