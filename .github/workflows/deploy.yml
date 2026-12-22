@@ -73,7 +73,6 @@ jobs:
       queue: single
     runs-on: ["${{ matrix.target == 'prd' && 'airflow-production-vps' || 'airflow-production' }}"]
     environment: ${{ matrix.target == 'prd' && 'production' || 'development' }}
-    timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
