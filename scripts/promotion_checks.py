@@ -99,10 +99,10 @@ def approved_historical_validation(project, runtime, old_tree, new_tree, old_use
     }
 
 
-def observe_dev_proofs(project, runtime):
+def observe_dev_proofs(project, runtime, *, preparation_started_at=None):
     try:
         if os.environ.get('AIRFLOW_PROMOTION_PROJECT'):
-            return transferred_dev_proofs(project, runtime)
+            return transferred_dev_proofs(project, runtime, preparation_started_at=preparation_started_at)
         return dev_proofs(project, runtime)
     except (ValueError, OSError, KeyError, TypeError, StopIteration, subprocess.SubprocessError):
         return {}
@@ -187,7 +187,7 @@ def export_dev_proofs(project_id):
         return {**run, 'subject': subject, 'checks': sorted(keys), 'observed_at': int(time.time())}
 
 
-def transferred_dev_proofs(project, runtime):
+def transferred_dev_proofs(project, runtime, *, preparation_started_at=None):
     if project['environment'] != 'production' or os.environ.get('AIRFLOW_PROMOTION_PROJECT') != project['id']:
         return {}
     run = promotion_run('deploy')
@@ -200,10 +200,15 @@ def transferred_dev_proofs(project, runtime):
     manifest = production_manifest(project['id'])
     required = set().union(*promotion_requirements(project['components']).values())
     observed_at = evidence.get('observed_at')
+    # The protected job receives this envelope before preparation. Rechecking
+    # its identity during the same apply must not expire it while staging.
+    now = time.time()
+    reference_time = now if preparation_started_at is None else preparation_started_at
     if (any(evidence.get(key) != value for key, value in run.items())
             or evidence.get('subject') != promotion_subject(manifest, project, runtime)
             or evidence.get('checks') != sorted(required)
-            or type(observed_at) is not int or not 0 <= time.time() - observed_at <= 900):
+            or type(observed_at) is not int or not observed_at <= reference_time <= now
+            or reference_time - observed_at > 900):
         return {}
     reference = f"Protected DEV job in GitHub Actions run {run['run']}, attempt {run['attempt']}"
     return dict.fromkeys(required, reference)
