@@ -14,20 +14,28 @@ from resource_requests import ROOT
 SERVICES=['api','scheduler','dag-processor','worker','triggerer']
 
 
-def live_services(*, require_worker=True):
+def live_services(*, require_worker=True, expected_services=None):
+    project = compose_project()
     ids = subprocess.check_output([
-        'docker', 'ps', '--filter', 'label=com.docker.compose.project='+compose_project(),
+        'docker', 'ps', '--filter', 'label=com.docker.compose.project='+project,
         '--format', '{{.ID}} {{.Label "com.docker.compose.service"}}',
     ], text=True).splitlines()
     import re
-    selected = [line.split()[0] for line in ids if len(line.split()) == 2 and
-                (line.split()[1] in SERVICES or re.fullmatch(r'worker-[a-z0-9][a-z0-9-]*',line.split()[1]))]
+    required = {'api','scheduler','dag-processor','triggerer'}
+    if expected_services is None:
+        selected = [ident for ident, service in (line.split() for line in ids if len(line.split()) == 2)
+                    if service in SERVICES or re.fullmatch(r'worker-[a-z0-9][a-z0-9-]*',service)]
+    else:
+        required = set(expected_services)
+        selected = [ident for ident, service in (line.split() for line in ids if len(line.split()) == 2)
+                    if service in required]
+    if not selected:
+        raise RuntimeError('Unhealthy or ambiguous Airflow installation')
     inspected = json.loads(subprocess.check_output(['docker','inspect',*selected],text=True))
     services = {obj['Config']['Labels']['com.docker.compose.service']:obj for obj in inspected}
-    required={'api','scheduler','dag-processor','triggerer'}
-    if (not required<=set(services) or (require_worker and not any(k.startswith('worker') for k in services))
-        or len(services)!=len(selected)) or any(
-        obj['Config']['Labels']['com.docker.compose.project'] != compose_project()
+    missing_worker = expected_services is None and require_worker and not any(k.startswith('worker') for k in services)
+    if not required<=services.keys() or missing_worker or len(services)!=len(selected) or any(
+        obj['Config']['Labels']['com.docker.compose.project'] != project
         or not obj['State']['Running'] or obj['State'].get('Paused')
         or obj['State'].get('Health', {}).get('Status') != 'healthy'
         for obj in inspected
