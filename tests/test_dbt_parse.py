@@ -46,6 +46,7 @@ class DbtParseTests(unittest.TestCase):
         def inspect(command,**kwargs):
             self.assertIn('--network',command)
             self.assertEqual(command[command.index('--network')+1],'none')
+            self.assertEqual(command[command.index('--user')+1],'999:0')
             self.assertIn('--read-only',command)
             self.assertIn('parse',command)
             self.assertNotIn('--env',command)
@@ -57,7 +58,8 @@ class DbtParseTests(unittest.TestCase):
                              validation_profile(self.project_dir,'conformance'))
             self.assertEqual(kwargs,{'check':True,'timeout':120})
         run.side_effect=inspect
-        parse(self.root,{'environment':'conformance','runtime':'/opt/airflow/runtimes/example'},'sha256:test')
+        with patch.dict('os.environ',{'AIRFLOW_RUNTIME_UID':'999'}):
+            parse(self.root,{'environment':'conformance','runtime':'/opt/airflow/runtimes/example'},'sha256:test')
         run.assert_called_once()
         mount=next(x for x in run.call_args.args[0] if ':/profiles/profiles.yml:' in x)
         self.assertFalse(Path(mount.split(':/profiles/profiles.yml:',1)[0]).exists())
