@@ -36,13 +36,13 @@ def parse(snapshot,project,image):
     profile=validation_profile(project_dir,project['environment'])
     # systemd PrivateTmp is intentionally retained on the administrative runner.
     # Docker's daemon must see the same host input, outside that private namespace.
-    from scripts.platform_environment import state_root
+    from scripts.platform_environment import runtime_uid, state_root
     inputs=state_root(root=Path(__file__).resolve().parents[1])/'validation-inputs'
     inputs.mkdir(mode=0o700,parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='dbt-parse-',dir=inputs.resolve()) as temporary:
         path=Path(temporary)/'profiles.yml'
         path.write_text(yaml.safe_dump(profile,sort_keys=True),encoding='utf-8')
-        subprocess.run(['docker','run','--rm','--network','none','--user','1000:0',
+        subprocess.run(['docker','run','--rm','--network','none','--user',f'{runtime_uid()}:0',
             '--cap-drop','ALL','--security-opt','no-new-privileges','--read-only',
             '--tmpfs','/tmp:rw,size=128m','--memory','512m','--cpus','1','--pids-limit','128',
             '--volume',str(project_dir)+':/project:ro,z',

@@ -18,6 +18,8 @@ PRIVATE_AUTHORITIES = {
     'dev': 'PedroMglo/postgresql-dev-authority',
     'prd': 'PedroMglo/postgresql-prd-authority',
 }
+STANDARD_AUTHORITIES = {name.lower() for name in (PUBLIC_MANAGER, *PRIVATE_AUTHORITIES.values())}
+REPOSITORY_NAME = re.compile(r'[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?/[A-Za-z0-9_.-]{1,100}')
 
 
 def private_evidence(folder, name, limit):
@@ -28,11 +30,14 @@ def private_evidence(folder, name, limit):
     return path
 
 
-def native_receipt(folder, connection_id, binding, repository=PUBLIC_MANAGER):
+def native_receipt(folder, connection_id, binding, repository=PUBLIC_MANAGER, *, repository_id=None):
     """Use the authority's current machine report, including withdrawals and drift."""
     issue = private_evidence(folder, connection_id + '.issue', 24).read_text().strip()
-    token_name = ('github-read-token' if repository == PUBLIC_MANAGER
-                  else repository.split('/')[1] + '.github-read-token')
+    if repository_id is not None:
+        token_name = f'repository-{repository_id}.github-read-token'
+    else:
+        token_name = ('github-read-token' if repository == PUBLIC_MANAGER
+                      else repository.split('/')[1] + '.github-read-token')
     token = private_evidence(folder.parent, token_name, 4096).read_text().strip()
     digest = binding['request_sha256']
     if not re.fullmatch(r'[1-9][0-9]{0,14}', issue) or not re.fullmatch(r'[0-9a-f]{64}', digest) or not token:
@@ -41,6 +46,13 @@ def native_receipt(folder, connection_id, binding, repository=PUBLIC_MANAGER):
 
     def api(method, endpoint):
         return gh(method, endpoint, token=token)
+
+    if repository_id is not None:
+        metadata = api('GET', f'repos/{repository}')
+        if (not isinstance(metadata, dict) or metadata.get('id') != repository_id
+                or metadata.get('visibility') != 'private'
+                or str(metadata.get('full_name', '')).lower() != repository.lower()):
+            raise ValueError('The registered PostgreSQL authority identity or visibility differs')
 
     issue_path = f'repos/{repository}/issues/{issue}'
     if repository != PUBLIC_MANAGER:
@@ -88,7 +100,8 @@ def postgres_connection_lease(item, policy, state):
     key_name = 'issuer.pem'
     if not isinstance(registration, dict):
         raise TypeError('Invalid PostgreSQL authority registration')
-    if 'connections' in registration:
+    connection_scoped = 'connections' in registration
+    if connection_scoped:
         if set(registration) != {'connections'} or not isinstance(registration['connections'], dict):
             raise ValueError('Invalid connection-scoped PostgreSQL authority registration')
         registration = registration['connections'].get(item['id'])
@@ -100,7 +113,13 @@ def postgres_connection_lease(item, policy, state):
             raise ValueError('Invalid PostgreSQL certificate or instance fingerprint')
     source = registration.get('receipt_source', 'file')
     repository = registration.get('receipt_repository', PUBLIC_MANAGER)
-    if repository != PUBLIC_MANAGER and (repository != PRIVATE_AUTHORITIES[environment] or source != 'github'):
+    repository_id = registration.get('private_authority_repository_id')
+    if 'private_authority_repository_id' in registration:
+        if (not connection_scoped or source != 'github' or type(repository_id) is not int or repository_id <= 0
+                or not isinstance(repository, str) or not REPOSITORY_NAME.fullmatch(repository)
+                or repository.rsplit('/', 1)[1] in ('.', '..') or repository.lower() in STANDARD_AUTHORITIES):
+            raise ValueError('Invalid Connection registration for a separate private PostgreSQL authority')
+    elif repository != PUBLIC_MANAGER and (repository != PRIVATE_AUTHORITIES[environment] or source != 'github'):
         raise ValueError('Invalid PostgreSQL authority repository for this environment')
     verifier_commit = registration.get('manager_commit', '')
     receipt_commit = registration.get('receipt_commit', verifier_commit if repository == PUBLIC_MANAGER else '')
@@ -141,7 +160,9 @@ def postgres_connection_lease(item, policy, state):
         return subprocess.run(command, cwd=checkout, capture_output=True, check=True, timeout=25)
 
     if source == 'github':
-        effective_binding, receipt = native_receipt(folder, item['id'], binding, repository)
+        effective_binding, receipt = native_receipt(
+            folder, item['id'], binding, repository, repository_id=repository_id
+        )
         with TemporaryDirectory(prefix='airflow-postgres-receipt-') as name:
             pair = Path(name)
             (pair / 'binding.json').write_text(json.dumps(effective_binding))
