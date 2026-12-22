@@ -12,11 +12,38 @@ from jsonschema import Draft202012Validator
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+import deployment_snapshot
 import gitops_deploy as deploy
 import resource_provisioning
 
 
 class RolloutTests(unittest.TestCase):
+    def test_workerless_snapshot_requires_healthy_bootstrap_control(self):
+        project = "airflow-management-production"
+        required = ("api", "scheduler", "dag-processor", "triggerer")
+        lines = "\n".join(f"{n} {service}" for n, service in enumerate(required))
+        inspect = [
+            {"Config": {"Labels": {"com.docker.compose.project": project,
+                                   "com.docker.compose.service": service}},
+             "State": {"Running": True, "Health": {"Status": "healthy"}}}
+            for service in required
+        ]
+        with patch.object(deployment_snapshot, "compose_project", return_value=project):
+            with (
+                patch.object(deployment_snapshot.subprocess, "check_output", side_effect=[lines, json.dumps(inspect)]),
+                self.assertRaisesRegex(RuntimeError, "Unhealthy or ambiguous"),
+            ):
+                deployment_snapshot.live_services()
+            with patch.object(deployment_snapshot.subprocess, "check_output",
+                              side_effect=[lines, json.dumps(inspect)]):
+                self.assertEqual(set(deployment_snapshot.live_services(require_worker=False)), set(required))
+            inspect[0]["State"]["Health"]["Status"] = "unhealthy"
+            with (
+                patch.object(deployment_snapshot.subprocess, "check_output", side_effect=[lines, json.dumps(inspect)]),
+                self.assertRaisesRegex(RuntimeError, "Unhealthy or ambiguous"),
+            ):
+                deployment_snapshot.live_services(require_worker=False)
+
     def setUp(self):
         self.runtime = {
             "kind": "runtime",
