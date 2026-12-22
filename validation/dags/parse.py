@@ -43,9 +43,11 @@ PYCODE
 
 
 def isolated(project,image,script,*,approved=None):
+    from scripts.platform_environment import runtime_uid
+
     command=['docker','run','--rm','--network','none','--read-only',
              '--tmpfs','/tmp:rw,size=512m','--cap-drop','ALL','--security-opt','no-new-privileges',
-             '--memory','1g','--cpus','2','--pids-limit','128','--user','1000:0','--entrypoint','bash']
+             '--memory','1g','--cpus','2','--pids-limit','128','--user',f'{runtime_uid()}:0','--entrypoint','bash']
     if approved is not None:
         path=Path(approved)
         if path.is_symlink() or not path.is_file():raise ValueError('Regular manager-owned candidate index required')
@@ -79,6 +81,9 @@ def parse(project,image,*,approved=None):
 
 
 if __name__=='__main__':
+    import sys
+
+    sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
     parser=argparse.ArgumentParser()
     parser.add_argument('project')
     parser.add_argument('--image',required=True)
