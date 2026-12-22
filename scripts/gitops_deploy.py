@@ -888,7 +888,10 @@ def apply(output, *, recover_rolled_back=None):
     if active_runs(api,drain):return {'status':'DEFERRED_DRAIN','manager_commit':revision,'services_changed':False,'scope':scope}
     plan['rollout_scope']=scope
     # Collect rollback state and evaluate v2 before mutating any DAG or service.
-    snapshot=capture(output/'previous')
+    # A first admission has no effective worker to restore. Capture the
+    # healthy control plane so rollback can stop candidate-only workers.
+    cold_prd=environment()['id']=='prd' and not current.exists() and not current.is_symlink()
+    snapshot=capture(output/'previous',require_worker=not cold_prd)
     if plan.get('requests') and reviewed_main()!=revision:
         raise ValueError('Main changed before drain')
     # Pause only after drain, so existing runs can finish. Recheck for a trigger
