@@ -81,6 +81,24 @@ def validation_tree(revision):
         'validation','contracts','infrastructure/airflow','runtime'],text=True)
 
 
+def approved_historical_validation(project, runtime, old_tree, new_tree, old_user, new_user):
+    """Apply a protected, exact equivalence to historical DEV workers only."""
+    policy=ROOT / 'policies/historical-validation-approval.json'
+    if not new_user or old_user != new_user or not policy.is_file() or policy.is_symlink():
+        return False
+    expected = {
+        'project': project['id'],
+        'source': project['commit'],
+        'runtime': runtime,
+        'previous_validation': sha256(old_tree.encode()).hexdigest(),
+        'current_validation': sha256(new_tree.encode()).hexdigest(),
+        'worker_user': new_user,
+    }
+    return json.loads(policy.read_text()) == {
+        'schema': 1, 'approval': expected,
+    }
+
+
 def observe_dev_proofs(project, runtime):
     try:
         if os.environ.get('AIRFLOW_PROMOTION_PROJECT'):
@@ -316,10 +334,11 @@ def dev_proofs(project,runtime):
     receipt=json.loads((state/'deployments/current.json').read_text())
     if receipt.get('status')!='PASS':raise ValueError('DEV rollout must finish first')
     current_dev = next(p for p in receipt['projects'] if p['id'] == project['id'])
+    current_tree=validation_tree('HEAD')
     if (current_dev['environment']!='development' or not current_dev['enabled']
         or any(current_dev[k]!=project[k] for k in ['commit','repository_slug','requirements_lock_sha256','components'])
         or current_dev.get('promotion_artifact_tasks') != project.get('promotion_artifact_tasks')
-        or validation_tree(receipt['manager_commit'])!=validation_tree('HEAD')
+        or validation_tree(receipt['manager_commit'])!=current_tree
         or receipt['deployment_checks'][project['id']]['status']!='PASS'):
         raise ValueError('DEV evidence does not match code, dependencies or validation policy')
     config=authority('dev');service=config['execution_profiles'][config['project_profiles'][project['id']]]['service']
@@ -346,9 +365,15 @@ def dev_proofs(project,runtime):
         old=next((p for p in history['projects'] if p['id']==project['id']),None)
         if (not old or not old.get('enabled') or old.get('environment') != 'development'
             or any(old.get(k) != current_dev[k] for k in historical_fields)
-            or old.get('promotion_artifact_tasks') != current_dev.get('promotion_artifact_tasks')
-            or validation_tree(history['manager_commit'])!=validation_tree('HEAD')):continue
+            or old.get('promotion_artifact_tasks') != current_dev.get('promotion_artifact_tasks')):continue
+        old_tree=validation_tree(history['manager_commit'])
         model=json.loads(path.read_text())['services'].get(service,{})
+        if old_tree!=current_tree and (
+            history.get('deployment_checks', {}).get(project['id'], {}).get('status') != 'PASS'
+            or not approved_historical_validation(
+                project, runtime, old_tree, current_tree, model.get('user'), worker['Config'].get('User')
+            )
+        ):continue
         if model.get('image')==history.get('worker_images',{}).get(service) and model.get('hostname'):
             hosts[model['hostname']]=model['image']
     base=json.loads(docker('image','inspect',runtime))[0]['RootFS']['Layers']
