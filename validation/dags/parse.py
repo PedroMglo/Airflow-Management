@@ -1,17 +1,27 @@
 """Run official Airflow CLI parsing inside a bounded, credential-free container."""
 import argparse
 import json
+import re
 import subprocess
+from itertools import pairwise
 from pathlib import Path
+from uuid import uuid4
+
+DAG_PARSE_TIMEOUT_SECONDS = 240
 
 CHECK = r'''
 set -e
+phase() { printf 'DAG_PARSE_PHASE %s %s\n' "$1" "$SECONDS" >&2; }
+phase migrate
 if ! airflow db migrate >/tmp/migration.log 2>&1; then cat /tmp/migration.log >&2; exit 1; fi
 set +e
+phase list-dags
 airflow dags list --local -B candidate --output json > /tmp/dags.json
 first=$?
+phase list-import-errors
 airflow dags list-import-errors --local -B candidate --output json > /tmp/import-errors.json
 second=$?
+phase complete
 set -e
 python - "$first" "$second" <<'PYCODE'
 import json,sys
@@ -42,10 +52,23 @@ PYCODE
 '''
 
 
-def isolated(project,image,script,*,approved=None):
+def phase_marks(stderr):
+    if isinstance(stderr, bytes):
+        stderr = stderr.decode("utf-8", "replace")
+    return [
+        (phase, int(elapsed))
+        for phase, elapsed in re.findall(
+            r"^DAG_PARSE_PHASE (migrate|list-dags|list-import-errors|complete) ([0-9]+)$",
+            stderr or "", re.MULTILINE,
+        )
+    ]
+
+
+def isolated(project,image,script,*,approved=None,timeout=90):
     from scripts.platform_environment import runtime_uid
 
-    command=['docker','run','--rm','--network','none','--read-only',
+    container = 'airflow-validation-' + uuid4().hex
+    command=['docker','run','--rm','--name',container,'--network','none','--read-only',
              '--tmpfs','/tmp:rw,size=512m','--cap-drop','ALL','--security-opt','no-new-privileges',
              '--memory','1g','--cpus','2','--pids-limit','128','--user',f'{runtime_uid()}:0','--entrypoint','bash']
     if approved is not None:
@@ -68,15 +91,34 @@ def isolated(project,image,script,*,approved=None):
     if project is not None:
         settings['AIRFLOW__DAG_PROCESSOR__DAG_BUNDLE_CONFIG_LIST']=json.dumps([{'name':'candidate','classpath':'airflow.dag_processing.bundles.local.LocalDagBundle','kwargs':{'path':'/candidate/airflow'}}])
     for key,value in settings.items():command+=['-e',key+'='+value]
-    return subprocess.run(command+[image,'-c',script],capture_output=True,text=True,timeout=90,check=False)
+    try:
+        return subprocess.run(command+[image,'-c',script],capture_output=True,text=True,timeout=timeout,check=False)
+    except subprocess.TimeoutExpired as error:
+        # Killing the Docker client does not guarantee its container exited.
+        try:
+            cleanup = subprocess.run(
+                ['docker', 'rm', '--force', container], capture_output=True, text=True, timeout=15, check=False,
+            )
+            clean = cleanup.returncode == 0 or f'No such container: {container}' in cleanup.stderr
+        except (OSError, subprocess.TimeoutExpired):
+            clean = False
+        marks = phase_marks(error.stderr)
+        phase, elapsed = marks[-1] if marks else ('startup', 0)
+        state = 'confirmed' if clean else 'unconfirmed'
+        raise TimeoutError(
+            f'Isolated validation exceeded {timeout}s during {phase} (phase started at {elapsed}s). '
+            f'Cleanup {state} for {container}.'
+        ) from None
 
 
 def parse(project,image,*,approved=None):
-    result=isolated(project,image,CHECK,approved=approved)
+    result=isolated(project,image,CHECK,approved=approved,timeout=DAG_PARSE_TIMEOUT_SECONDS)
     lines=result.stdout.splitlines()
     report=next((json.loads(x) for x in reversed(lines) if x.startswith('{"status"')),None)
     if report is None:report={'status':'FAIL','reason':'No official parser report','stderr':result.stderr[-3000:]}
     if result.returncode:report['status']='FAIL'
+    marks = phase_marks(result.stderr)
+    report['phase_seconds'] = {name: end - start for (name, start), (_, end) in pairwise(marks)}
     return report
 
 

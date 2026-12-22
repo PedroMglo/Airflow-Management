@@ -118,6 +118,24 @@ class CrossHostPromotionTests(unittest.TestCase):
         self.assertEqual(promotion.observe_dev_proofs(self.candidate, self.image), {})
         self.observe.assert_not_called()
 
+    def test_preparation_does_not_expire_protected_proof_in_the_same_rollout(self):
+        proof = promotion.export_dev_proofs("wave")
+        self.env.update(GITHUB_JOB="deploy", AIRFLOW_DEV_PROMOTION_PROOF=json.dumps(proof))
+        started_at = 1017
+        with patch.object(promotion.time, "time", return_value=1904):
+            self.assertEqual(promotion.observe_dev_proofs(self.candidate, self.image), {})
+            self.assertEqual(
+                promotion.observe_dev_proofs(self.candidate, self.image, preparation_started_at=started_at),
+                dict.fromkeys(proof["checks"], "Protected DEV job in GitHub Actions run 200, attempt 2"),
+            )
+            self.assertEqual(
+                promotion.observe_dev_proofs(self.candidate, self.image, preparation_started_at=1901), {},
+            )
+            self.env["GITHUB_RUN_ATTEMPT"] = "3"
+            self.assertEqual(
+                promotion.observe_dev_proofs(self.candidate, self.image, preparation_started_at=started_at), {},
+            )
+
     def test_pending_dev_publication_and_missing_observations_do_not_export(self):
         self.receipt.write_text(json.dumps({"status": "PASS", "projects": [self.dev], "publication_pending": {}}))
         with self.assertRaisesRegex(ValueError, "publication must finish"):
@@ -589,6 +607,43 @@ class EvidenceTests(unittest.TestCase):
             self.assertIn("HOME=/tmp", args)
             self.assertNotIn("/var/run/docker.sock", " ".join(args))
             self.assertTrue(run.call_args.kwargs["capture_output"])
+
+    def test_isolated_timeout_cleans_up_only_its_named_validation_container(self):
+        import subprocess
+
+        from validation.dags.parse import isolated
+
+        timeout = subprocess.TimeoutExpired(['docker', 'run'], 240, stderr=b'DAG_PARSE_PHASE list-dags 80\n')
+        gone = subprocess.CompletedProcess(['docker', 'rm'], 0, stdout='', stderr='')
+        with (
+            patch("validation.dags.parse.subprocess.run", side_effect=[timeout, gone]) as run,
+            self.assertRaisesRegex(TimeoutError, r"240s during list-dags .*Cleanup confirmed"),
+        ):
+            isolated(None, "img", "probe", timeout=240)
+        command = run.call_args_list[0].args[0]
+        name = command[command.index("--name") + 1]
+        self.assertTrue(name.startswith("airflow-validation-"))
+        self.assertEqual(run.call_args_list[0].kwargs["timeout"], 240)
+        self.assertEqual(run.call_args_list[1].args[0], ["docker", "rm", "--force", name])
+        self.assertEqual(run.call_args_list[1].kwargs["timeout"], 15)
+
+    def test_parser_keeps_native_dag_results_and_records_phase_durations(self):
+        import subprocess
+
+        from validation.dags.parse import CHECK, DAG_PARSE_TIMEOUT_SECONDS, parse
+
+        result = subprocess.CompletedProcess(
+            [], 0, stdout='{"status":"PASS","dags":[{"dag_id":"a.b.c"}]}',
+            stderr='DAG_PARSE_PHASE migrate 0\nDAG_PARSE_PHASE list-dags 73\n'
+                   'DAG_PARSE_PHASE list-import-errors 110\nDAG_PARSE_PHASE complete 171\n',
+        )
+        with patch("validation.dags.parse.isolated", return_value=result) as isolated:
+            report = parse(Path("/candidate"), "img")
+        isolated.assert_called_once_with(Path("/candidate"), "img", CHECK, approved=None,
+                                        timeout=DAG_PARSE_TIMEOUT_SECONDS)
+        self.assertEqual(report["status"], "PASS")
+        self.assertEqual(report["dags"], [{"dag_id": "a.b.c"}])
+        self.assertEqual(report["phase_seconds"], {"migrate": 73, "list-dags": 37, "list-import-errors": 61})
 
     def test_preflight_has_no_mounts_and_scanner_uses_manager_policy(self):
         from reconcile_workflow import scan_bundle
