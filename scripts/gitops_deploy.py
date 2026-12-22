@@ -391,6 +391,7 @@ def validate_candidate(plan,image,output,*,revision=None):
                 reject('PRE-07','DAG belongs to another bundle',p)
             ids.add(dag['dag_id'])
         row={'project_id':p['id'],'preflight':digest,'dag_ids':[d['dag_id'] for d in report['dags']]}
+        if report.get('phase_seconds'):row['dag_parse_seconds']=report['phase_seconds']
         if p['environment']!='conformance' and any((snapshot/'airflow/tests/unit').rglob('test*.py')):
             if isolated(snapshot,execution_image,UNIT,approved=Path(output)/'project-index.json').returncode:
                 reject('PRE-10','consumer unit tests failed or no runnable tests found',p)

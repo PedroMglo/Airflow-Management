@@ -608,6 +608,43 @@ class EvidenceTests(unittest.TestCase):
             self.assertNotIn("/var/run/docker.sock", " ".join(args))
             self.assertTrue(run.call_args.kwargs["capture_output"])
 
+    def test_isolated_timeout_cleans_up_only_its_named_validation_container(self):
+        import subprocess
+
+        from validation.dags.parse import isolated
+
+        timeout = subprocess.TimeoutExpired(['docker', 'run'], 240, stderr=b'DAG_PARSE_PHASE list-dags 80\n')
+        gone = subprocess.CompletedProcess(['docker', 'rm'], 0, stdout='', stderr='')
+        with (
+            patch("validation.dags.parse.subprocess.run", side_effect=[timeout, gone]) as run,
+            self.assertRaisesRegex(TimeoutError, r"240s during list-dags .*Cleanup confirmed"),
+        ):
+            isolated(None, "img", "probe", timeout=240)
+        command = run.call_args_list[0].args[0]
+        name = command[command.index("--name") + 1]
+        self.assertTrue(name.startswith("airflow-validation-"))
+        self.assertEqual(run.call_args_list[0].kwargs["timeout"], 240)
+        self.assertEqual(run.call_args_list[1].args[0], ["docker", "rm", "--force", name])
+        self.assertEqual(run.call_args_list[1].kwargs["timeout"], 15)
+
+    def test_parser_keeps_native_dag_results_and_records_phase_durations(self):
+        import subprocess
+
+        from validation.dags.parse import CHECK, DAG_PARSE_TIMEOUT_SECONDS, parse
+
+        result = subprocess.CompletedProcess(
+            [], 0, stdout='{"status":"PASS","dags":[{"dag_id":"a.b.c"}]}',
+            stderr='DAG_PARSE_PHASE migrate 0\nDAG_PARSE_PHASE list-dags 73\n'
+                   'DAG_PARSE_PHASE list-import-errors 110\nDAG_PARSE_PHASE complete 171\n',
+        )
+        with patch("validation.dags.parse.isolated", return_value=result) as isolated:
+            report = parse(Path("/candidate"), "img")
+        isolated.assert_called_once_with(Path("/candidate"), "img", CHECK, approved=None,
+                                        timeout=DAG_PARSE_TIMEOUT_SECONDS)
+        self.assertEqual(report["status"], "PASS")
+        self.assertEqual(report["dags"], [{"dag_id": "a.b.c"}])
+        self.assertEqual(report["phase_seconds"], {"migrate": 73, "list-dags": 37, "list-import-errors": 61})
+
     def test_preflight_has_no_mounts_and_scanner_uses_manager_policy(self):
         from reconcile_workflow import scan_bundle
 
