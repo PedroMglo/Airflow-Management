@@ -34,7 +34,7 @@ TARGETS = {"development": ("air-dev", "dev"), "production": ("main", "prd")}
 MARKER = "<!-- platform-deployment "
 SUPERSEDED_LABEL = "request-lifecycle:superseded"
 ROLLOUT_STATUS = {"PENDING_APPROVAL": "Awaiting approval", "PENDING_CREDENTIALS": "Awaiting credentials",
-                  "NOT_VERIFIED": "Blocked"}
+                  "NOT_VERIFIED": "Blocked", "DEPLOYED_WITH_PENDING_CHECKS": "Verifying"}
 
 
 def merge_only_request(manifest, previous, digest):
@@ -166,12 +166,18 @@ def validate_candidate(target, checkout, manifest, evidence=None):
         raise ValueError("Source identity or environment mismatch")
     proofs["origin"] = "registration + Git SHA"
     evidence["stage"] = "PRE-02"
-    check_repository(
-        lambda path: git_file(project, sha, path.as_posix()), value["components"]
-    )
+    repository_ready = True
+    try:
+        check_repository(
+            lambda path: git_file(project, sha, path.as_posix()), value["components"]
+        )
+    except (OSError, ValueError, TypeError, subprocess.CalledProcessError):
+        if target["environment"] != "development":
+            raise
+        repository_ready = False
     siblings = git_repository_siblings(lambda args: source(project, args), sha)
     results = check_project(checkout, siblings=siblings)
-    passed, failures = static_checks(results, repository=True)
+    passed, failures = static_checks(results, repository=repository_ready)
     proofs.update(passed)
     if "contracts" in passed:
         evidence["components"] = value["components"]

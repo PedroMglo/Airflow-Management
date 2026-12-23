@@ -116,6 +116,14 @@ def bindings(kind,value,read_bytes,runtimes=None,*,administrative=None):
     return result
 
 
+def volume_registration(policy, project_id, access):
+    """Return a central volume entry only for the requested target and mode."""
+    allowed = policy["volumes"].get(project_id, {}).get(access["volume"])
+    if allowed and (allowed["mount_path"], allowed["mode"]) == (access["mount_path"], access["mode"]):
+        return allowed
+    return None
+
+
 def image_audit_binding(audit, read_bytes):
     """Bind every match and the raw report identity from trusted manager evidence."""
     path=audit.get('validation','')
