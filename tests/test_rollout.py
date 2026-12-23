@@ -18,6 +18,38 @@ import resource_provisioning
 
 
 class RolloutTests(unittest.TestCase):
+    def test_dev_readiness_withholds_approved_volume_until_registered(self):
+        project = {"id": "alpha", "environment": "development"}
+        volume = {
+            "type": "volume",
+            "volume": "alpha_state",
+            "mount_path": "/opt/airflow/project-state/alpha",
+            "mode": "rw",
+        }
+        grant_hash = "a" * 64
+        declaration = {
+            "kind": "access",
+            "id": "alpha_state",
+            "commit": "b" * 40,
+            "path": "airflow/contracts/access/alpha_state.yml",
+            "request_sha256": grant_hash,
+            "request": {"access": volume},
+        }
+        project["resource_envelopes"] = [declaration]
+        registered = {"mount_path": volume["mount_path"], "mode": volume["mode"]}
+        for volumes, expected in (
+            ({}, (["access:alpha_state"], [])),
+            ({"alpha": {"alpha_state": registered | {"mode": "ro"}}}, (["access:alpha_state"], [])),
+            ({"alpha": {"alpha_state": registered}}, ([], [grant_hash])),
+        ):
+            with (
+                self.subTest(volumes=volumes),
+                patch.object(deploy, "fetch_request", return_value=declaration["request"]),
+                patch.object(deploy, "envelope", return_value=declaration),
+                patch.object(deploy, "approved_decision", return_value={"decision": "approve"}),
+            ):
+                self.assertEqual(deploy.resource_readiness(project, {}, {"volumes": volumes}), expected)
+
     def test_workerless_snapshot_requires_healthy_bootstrap_control(self):
         project = "airflow-management-production"
         required = ("api", "scheduler", "dag-processor", "triggerer")

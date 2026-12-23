@@ -50,6 +50,7 @@ from runtime_policy import checked_runtime, control_runtime
 from infrastructure.airflow.resource_gate import read_maintenance
 from validation import evidence
 from validation.dags.parse import parse
+from validation.governance import volume_registration
 from validation.project import check_project
 from validation.standard import check_repository, git_repository_siblings
 
@@ -78,9 +79,10 @@ def previous_manifest(project):
         'environment':project['environment'],'enabled':project['enabled']}
 
 
-def resource_readiness(project, legacy):
+def resource_readiness(project, legacy, policy):
     pending=[]
     available=[]
+    development = project['environment'] == 'development'
     for declaration in project['resource_envelopes']:
         value=fetch_request(project,declaration['commit'],declaration['path'])
         item=envelope(project,declaration['commit'],declaration['path'],value)
@@ -98,7 +100,12 @@ def resource_readiness(project, legacy):
             if not credential_inputs_ready(item):
                 pending.append('credentials:'+item['id'])
                 continue
-        if project['environment']=='development':
+        if development:
+            if item['kind'] == 'access':
+                access = item['request']['access']
+                if access['type'] == 'volume' and not volume_registration(policy, project['id'], access):
+                    pending.append('access:' + item['id'])
+                    continue
             bindings=item.get('bindings',{})
             route=bindings.get('https_proxy') or bindings.get('private_endpoint')
             if route:
@@ -171,7 +178,7 @@ def prepare(output, *, receipt=None):
             runtime=checked_runtime(p,config,audits)
             if request:request['proofs'].update(runtime='checked_runtime',audit='runtime-images.json')
             stage='PRE-11'
-            pending,available=resource_readiness(p,legacy)
+            pending,available=resource_readiness(p,legacy,config)
             if development:
                 # The full set stays in the catalog for DAG admission. Only
                 # approved and ready inputs can change a running worker.
@@ -223,7 +230,7 @@ def prepare(output, *, receipt=None):
             prior=generate({pid:sources[pid]},output/'retained'/pid,manifests=[previous_manifest(old)],**options)['projects'][0]
             if development:
                 os.environ['RESOURCE_SOURCE_REPOSITORY']=sources[pid]
-                _,prior['deployment_resource_hashes']=resource_readiness(prior,legacy)
+                _,prior['deployment_resource_hashes']=resource_readiness(prior,legacy,config)
             images[pid]=checked_runtime(prior,config,audits)
             effective.append(prior)
         else:
