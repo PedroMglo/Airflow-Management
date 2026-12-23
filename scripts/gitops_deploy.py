@@ -50,6 +50,7 @@ from runtime_policy import checked_runtime, control_runtime
 from infrastructure.airflow.resource_gate import read_maintenance
 from validation import evidence
 from validation.dags.parse import parse
+from validation.governance import volume_registration
 from validation.project import check_project
 from validation.standard import check_repository, git_repository_siblings
 
@@ -78,6 +79,48 @@ def previous_manifest(project):
         'environment':project['environment'],'enabled':project['enabled']}
 
 
+def resource_readiness(project, legacy, policy):
+    pending=[]
+    available=[]
+    development = project['environment'] == 'development'
+    for declaration in project['resource_envelopes']:
+        value=fetch_request(project,declaration['commit'],declaration['path'])
+        item=envelope(project,declaration['commit'],declaration['path'],value)
+        if item['request_sha256']!=declaration['request_sha256']:
+            raise ValueError('Immutable resource binding changed')
+        grant=approved_decision(item)
+        if (not grant and item['kind']=='security_exception' and project['environment']=='conformance'
+                and legacy.get(item['request_sha256'],{}).get('migration_only')):
+            grant=legacy[item['request_sha256']]
+        if not grant or grant['decision']!='approve':
+            pending.append(item['kind']+':'+item['id'])
+            continue
+        if item['kind']=='connection':
+            from resource_connection import credential_inputs_ready
+            if not credential_inputs_ready(item):
+                pending.append('credentials:'+item['id'])
+                continue
+        if development:
+            if item['kind'] == 'access':
+                access = item['request']['access']
+                if access['type'] == 'volume' and not volume_registration(policy, project['id'], access):
+                    pending.append('access:' + item['id'])
+                    continue
+            bindings=item.get('bindings',{})
+            route=bindings.get('https_proxy') or bindings.get('private_endpoint')
+            if route:
+                name=route['worker_network']
+                try:
+                    attached=command('docker','network','inspect','--format','{{.Name}}',name)==name
+                except subprocess.CalledProcessError:
+                    attached=False
+                if not attached:
+                    pending.append(item['kind']+':'+item['id'])
+                    continue
+        available.append(item['request_sha256'])
+    return pending, sorted(available)
+
+
 def prepare(output, *, receipt=None):
     """Validate desired projects independently; retain an approved effective version on pending."""
     from deployment_requests import verify_promotion
@@ -98,6 +141,7 @@ def prepare(output, *, receipt=None):
     for manifest in manifests:
         pid=manifest['project_id'];p=project_binding(manifest);number=None;pending=[];request=None;runtime=None
         promotion_missing = []
+        development = p['environment'] == 'development'
         if not p['enabled']:
             effective.append(p);continue
         stage='PRE-01'
@@ -111,36 +155,35 @@ def prepare(output, *, receipt=None):
             if request:
                 request['proofs']['origin'] = 'registration + Git'
             stage='PRE-03'
-            p=generate({pid:sources[pid]},output/'candidates'/pid,manifests=[manifest])['projects'][0]
+            layout={'index_only':True} if development else {}
+            p=generate({pid:sources[pid]},output/'candidates'/pid,manifests=[manifest],**layout)['projects'][0]
             os.environ['RESOURCE_SOURCE_REPOSITORY']=sources[pid]
             components=p['components']
+            repository_ready=True
             if p['environment']!='conformance':
-                check_repository(lambda path,p=p:git_file(p,p['commit'],path.as_posix()),components)
+                try:
+                    check_repository(lambda path,p=p:git_file(p,p['commit'],path.as_posix()),components)
+                except (ValueError,OSError,TypeError,subprocess.CalledProcessError):
+                    if not development:raise
+                    repository_ready=False
             siblings=git_repository_siblings(partial(source,p),p['commit'])
             results=check_project(snapshots[pid],p,siblings=siblings)
             failures=[r for r in results if r['status']=='FAIL']
             if failures:raise ValueError('Project compliance failed')
             if number:
-                proofs,_=evidence.static_checks(results,repository=True)
+                proofs,_=evidence.static_checks(results,repository=repository_ready)
                 proofs.update(origin='registration + Git',manifest='deployment.schema.json',snapshot='Git blobs',approval='protected PR')
                 request={'manifest':manifest,'issue':number,'components':components,'proofs':proofs}
             stage='PRE-05'
             runtime=checked_runtime(p,config,audits)
             if request:request['proofs'].update(runtime='checked_runtime',audit='runtime-images.json')
             stage='PRE-11'
-            for declaration in p['resource_envelopes']:
-                value=fetch_request(p,declaration['commit'],declaration['path'])
-                item=envelope(p,declaration['commit'],declaration['path'],value)
-                if item['request_sha256']!=declaration['request_sha256']:
-                    raise ValueError('Immutable resource binding changed')
-                grant=approved_decision(item)
-                if (not grant and item['kind']=='security_exception' and p['environment']=='conformance'
-                    and legacy.get(item['request_sha256'],{}).get('migration_only')):grant=legacy[item['request_sha256']]
-                if not grant or grant['decision']!='approve':pending.append(item['kind']+':'+item['id'])
-                elif item['kind']=='connection':
-                    from resource_connection import credential_inputs_ready
-                    if not credential_inputs_ready(item):pending.append('credentials:'+item['id'])
-            if pending:
+            pending,available=resource_readiness(p,legacy,config)
+            if development:
+                # The full set stays in the catalog for DAG admission. Only
+                # approved and ready inputs can change a running worker.
+                p['deployment_resource_hashes']=available
+            if pending and not development:
                 state='PENDING_CREDENTIALS' if all(v.startswith('credentials:') for v in pending) else 'PENDING_APPROVAL'
                 deferred[pid]={'status':state,'check':stage,'resources':pending,'issue':number}
             elif request and p['environment'] == 'production':
@@ -183,7 +226,11 @@ def prepare(output, *, receipt=None):
                 raise ValueError('Cannot redirect an effective source or environment')
             snapshots[pid]=prepare_source(old)
             sources[pid]=str(snapshots[pid].parent/'repository.git')
-            prior=generate({pid:sources[pid]},output/'retained'/pid,manifests=[previous_manifest(old)])['projects'][0]
+            options={'index_only':True} if development else {}
+            prior=generate({pid:sources[pid]},output/'retained'/pid,manifests=[previous_manifest(old)],**options)['projects'][0]
+            if development:
+                os.environ['RESOURCE_SOURCE_REPOSITORY']=sources[pid]
+                _,prior['deployment_resource_hashes']=resource_readiness(prior,legacy,config)
             images[pid]=checked_runtime(prior,config,audits)
             effective.append(prior)
         else:
@@ -252,7 +299,7 @@ def rollout_scope(plan,receipt,image,previous_model=None):
     """A different dependency/mount/limit drains its native trust group, not every project."""
     previous={p['id']:p for p in receipt.get('projects',[])}
     config=authority();projects=plan['index']['projects']
-    changed={p['id'] for p in projects if p['id'] not in plan.get('deferred_projects',{}) and (
+    changed={p['id'] for p in projects if (p['id'] not in plan.get('deferred_projects',{}) or developer_rollout(p)) and (
         p!=previous.get(p['id']) or runtime_signature(p)!=runtime_signature(previous.get(p['id'],{})))}
     project_services = {
         p['id']: config['execution_profiles'][config['project_profiles'][p['id']]]['service']
@@ -393,16 +440,26 @@ def validate_candidate(plan,image,output,*,revision=None):
         row={'project_id':p['id'],'preflight':digest,'dag_ids':[d['dag_id'] for d in report['dags']]}
         if report.get('phase_seconds'):row['dag_parse_seconds']=report['phase_seconds']
         if p['environment']!='conformance' and any((snapshot/'airflow/tests/unit').rglob('test*.py')):
-            if isolated(snapshot,execution_image,UNIT,approved=Path(output)/'project-index.json').returncode:
-                reject('PRE-10','consumer unit tests failed or no runnable tests found',p)
-            row['unit']='isolated unittest'
+            try:
+                unit_failed=isolated(snapshot,execution_image,UNIT,approved=Path(output)/'project-index.json').returncode
+            except (OSError,subprocess.SubprocessError):
+                if p['environment']!='development':raise
+                unit_failed=True
+            if unit_failed:
+                if p['environment']!='development':
+                    reject('PRE-10','consumer unit tests failed or no runnable tests found',p)
+                row.setdefault('advisory_failures',[]).append('PRE-10')
+            else:
+                row['unit']='isolated unittest'
         reports.append(row)
         if 'dbt' in p['components']:
             from validation.dbt_parse import parse as parse_dbt
             try:
                 parse_dbt(snapshot,p,execution_image)
             except (OSError,ValueError,subprocess.SubprocessError):
-                reject('PRE-09','isolated dbt parse failed',p)
+                if p['environment']!='development':
+                    reject('PRE-09','isolated dbt parse failed',p)
+                row.setdefault('advisory_failures',[]).append('PRE-09')
         atomic_json(project_cache,row|{'validation_key':validation_key})
     result={'status':'PASS','preflight':digest,'projects':reports,'image':image,'fingerprint':plan['fingerprint']}
     atomic_json(Path(output)/'validation.json',result);atomic_json(cached,result)
@@ -537,21 +594,30 @@ def restore_pauses(values):
             api('/api/v2/dags/'+dag_id,{'is_paused':False},'PATCH')
 
 
-def verify_resources(project, states, identity=None):
+def verify_resources(project, states, identity=None, *, allow_pending=False):
+    gaps=[]
     for request in project['resource_requirements']:
         key = ':'.join((project['id'], request['kind'], request['id']))
         actual = states['resources'].get(key, {})
         if (actual.get('status') != 'VERIFIED' or actual.get('request_sha256') != request['request_sha256']
                 or actual.get('project_id') != project['id']
                 or actual.get('environment','conformance') != project['environment']):
-            raise RuntimeError('Unverified deployment resource: '+key)
-        for field in ('expires_at','verified_until'):
-            expiry = actual.get(field)
-            if expiry and datetime.fromisoformat(expiry) <= datetime.now(UTC):
-                raise RuntimeError('Expired deployment resource: '+key)
-        if identity and any(not identity[k] or actual.get(k) != identity[k]
-                            for k in ('worker_boot_id','network_namespace')):
-            raise RuntimeError('Stale worker authorization: '+key)
+            problem='Unverified deployment resource'
+        elif any(actual.get(field) and datetime.fromisoformat(actual[field]) <= datetime.now(UTC)
+                 for field in ('expires_at','verified_until')):
+            problem='Expired deployment resource'
+        elif identity and any(not identity[k] or actual.get(k) != identity[k]
+                              for k in ('worker_boot_id','network_namespace')):
+            problem='Stale worker authorization'
+        else:
+            continue
+        if not allow_pending:raise RuntimeError(problem+': '+key)
+        gaps.append(key)
+    return gaps
+
+
+def developer_rollout(project):
+    return project.get('environment')=='development' and 'deployment_resource_hashes' in project
 
 
 def refresh_control_endpoints(plan):
@@ -560,7 +626,7 @@ def refresh_control_endpoints(plan):
     from resource_provisioning import reconcile_network
     states=current_states()
     for project in plan['index']['projects']:
-        if not project['enabled']:continue
+        if not project['enabled'] or developer_rollout(project):continue
         verify_resources(project,states)
         network=reconcile_network(project['id'],project['resource_envelopes'])
         # This updates an existing endpoint proof, never grants or resource status.
@@ -571,7 +637,7 @@ def refresh_control_endpoints(plan):
     atomic_json(CATALOG,states)
 
 
-def verify_live(image,output,projects,*,worker_images=None,selected=None):
+def verify_live(image,output,projects,*,worker_images=None,selected=None,development_recovery=False):
     from resource_provisioning import inspect_worker, worker_identity
     services=live_services();workers=worker_images or {'worker':image}
     for service,obj in services.items():
@@ -587,7 +653,8 @@ def verify_live(image,output,projects,*,worker_images=None,selected=None):
     for project in projects:
         if not project['enabled'] or (selected is not None and project['id'] not in selected):continue
         _,worker=inspect_worker(project['id']);identity=worker_identity(worker['Id'])
-        verify_resources(project,states,identity)
+        verify_resources(project,states,identity,allow_pending=developer_rollout(project) or (
+            development_recovery and project['environment']=='development'))
         if worker_identity(worker['Id'])!=identity:raise RuntimeError('Worker changed during verification')
 
 
@@ -630,7 +697,17 @@ def matches_receipt(receipt, plan, api, output):
     # the release fingerprint. Obtain the missing PRE/POST evidence by applying
     # the reviewed plan again, with the live drift checks still enforced.
     checks = receipt.get('deployment_checks', {})
-    return all(checks.get(name, {}).get('status') == 'PASS' for name in plan.get('requests', {}))
+    states = current_states() if any(developer_rollout(p) for p in projects) else None
+    for p in projects:
+        if p['id'] not in plan.get('requests',{}):continue
+        check=checks.get(p['id'],{})
+        if check.get('status')=='PASS':continue
+        if not developer_rollout(p) or not check:return False
+        # A first admission with pending inputs lacks promotion evidence. If
+        # reconciliation completed those inputs, run the checks on this SHA again.
+        was_pending=any(row['id']=='PRE-11' and row['status']!='PASS' for row in check['checks'])
+        if was_pending and not verify_resources(p,states,allow_pending=True):return False
+    return True
 
 
 def rollout_checks(plan, validation, revision, output, *, observed=None, api=None, image=None):
@@ -665,7 +742,8 @@ def rollout_checks(plan, validation, revision, output, *, observed=None, api=Non
                 proofs.update(providers='SDK hooks '+digest,policy='Airflow policies '+digest)
             if rows[0].get('unit')=='isolated unittest':
                 proofs['unit']='validation.json'
-            if 'dbt' in request['components']:
+            failed.update(rows[0].get('advisory_failures',[]))
+            if 'dbt' in request['components'] and 'PRE-09' not in failed:
                 proofs['dbt_parse']='dbt parse'
         else:
             failed.add('PRE-07')
@@ -680,8 +758,10 @@ def rollout_checks(plan, validation, revision, output, *, observed=None, api=Non
             proofs['drain']='Airflow API; compatible native bundles or drained affected profiles'
         if post:
             # Reached only after worker GitDagBundle readback and reconciliation.
-            proofs.update(bundle='GitDagBundle',worker='validate_bundle',effective_resources='verify_resources',
+            proofs.update(bundle='GitDagBundle',worker='validate_bundle',
                           health='compose --wait',effective_isolation='resources.json')
+            if observation.get('status')=='VERIFIED' or project['environment']=='production':
+                proofs['effective_resources']='verify_resources'
             if parsed and parsed[0] and all(observed.get(k)==project['commit'] for k in parsed[0]):
                 proofs.update(observed='bundle_version',inventory='Airflow API')
             else:
@@ -714,7 +794,8 @@ def rollout_checks(plan, validation, revision, output, *, observed=None, api=Non
         path=output/'validation.json'
         prior=json.loads(path.read_text())
         atomic_json(path,prior|{'deployment_checks':matrices})
-        if any(not m['pre_ready'] or (post and m['status']!='PASS') for m in matrices.values()):
+        if any(m['environment']=='production' and (not m['pre_ready'] or (post and m['status']!='PASS'))
+               for m in matrices.values()):
             if os.environ.get('GITHUB_ACTIONS')=='true':
                 for name,matrix in matrices.items():
                     if plan['requests'][name].get('issue'):
@@ -739,13 +820,17 @@ def finish_publication(current, receipt, plan):
         request=requests[name]
         manifest=request['manifest']
         expected={'project':name,'environment':manifest['environment'],'branch':manifest['branch'],
-                  'sha':manifest['commit_sha'],'manager':receipt['manager_commit'],'status':'PASS'}
+                  'sha':manifest['commit_sha'],'manager':receipt['manager_commit']}
         if (issues[name]!=request['issue']
+                or (manifest['environment']=='production' and matrix.get('status')!='PASS')
                 or any(matrix.get(k)!=v for k,v in expected.items())):
             raise RuntimeError('Deployment report has a different scope')
     for name,matrix in checks.items():
         issue=requests[name]['issue']
         path=f'repos/{repo}/issues/{issue}'
+        if matrix['status']!='PASS':
+            publish_report(repo,issue,matrix,rollout={'status':'DEPLOYED_WITH_PENDING_CHECKS'})
+            continue
         publish_report(repo,issue,matrix)
         if gh('GET',path)['state']!='closed':
             gh('PATCH',path,{'state':'closed','state_reason':'completed'})
@@ -810,17 +895,20 @@ def stage_resources(plan,output,env,scope,revision):
                 # grant. Reconcile its existing approval before readback; never
                 # infer that a retained project still has effective controls.
                 refresh=True
+        development=developer_rollout(p)
         if refresh:
-            states=reconcile(p['id'],p['commit'],plan['snapshots'][p['id']],effective_project=p)
-        verify_resources(p,states,identity)
+            options={'require_network':True} if development else {}
+            states=reconcile(p['id'],p['commit'],plan['snapshots'][p['id']],effective_project=p,**options)
+        gaps=verify_resources(p,states,identity,allow_pending=development)
         if (worker['HostConfig']['NanoCpus']!=int(profile['max_cpu']*1e9)
             or worker['HostConfig']['Memory']!=profile['max_memory_mb']*1024**2
             or any(m['Destination'] in ['/','/var/run/docker.sock','/run/docker.sock','/run/airflow-secrets/database-uri'] for m in worker['Mounts'])):
             raise RuntimeError('Effective worker isolation differs from authorized profile')
-        observations[p['id']]={'status':'VERIFIED','environment':p['environment'],
+        observations[p['id']]={'status':'PENDING_RESOURCES' if gaps else 'VERIFIED','environment':p['environment'],
             'worker_image':worker['Image'],'worker_identity':identity,
             'resource_hashes':sorted(r['request_sha256'] for r in p['resource_requirements']),
             'volumes':{m['Destination']:m['Name'] for m in worker['Mounts'] if m['Type']=='volume'}}
+        if gaps:observations[p['id']]['pending_resources']=gaps
     atomic_json(output/'resources.json',{'schema':1,'projects':observations})
     plan['resource_observations']=observations
 
@@ -862,12 +950,14 @@ def verify_rolled_back_release(output, transition, failed, revision, api):
     admission = current_states().get('projects', {})
     if any(admission.get(pid, {}).get('enabled') is not False for pid in retired):
         raise RuntimeError('The reviewed disabled projects must already be blocked for recovery')
-    dags = verify_inventory(api, receipt['observed_versions'], receipt['projects'], ready_projects=ready)
+    development=environment()['id']=='dev'
+    fully_ready = ready - {p['id'] for p in receipt['projects'] if development and p['environment']=='development'}
+    dags = verify_inventory(api, receipt['observed_versions'], receipt['projects'], ready_projects=fully_ready)
     if any(dag['is_paused'] is not True for name, dag in dags.items()
            if name in pause_intent or name.split('.', 1)[0] in retired):
         raise RuntimeError('Affected DAGs must remain paused for recovery')
     verify_live(receipt['image'], previous, receipt['projects'],
-                worker_images=receipt.get('worker_images'), selected=ready)
+                worker_images=receipt.get('worker_images'), selected=ready,development_recovery=development)
     return receipt
 
 
@@ -882,6 +972,10 @@ def apply(output, *, recover_rolled_back=None):
         raise ValueError('Deployment requires an unmodified reviewed administrative tree')
     current=state/'deployments/current.json'
     initial=json.loads(current.read_text()) if current.exists() else {}
+    if (recover_rolled_back is None and environment()['id']=='dev'
+            and initial.get('status')=='ROLLED_BACK_PAUSED'
+            and initial.get('target_manager') and initial['target_manager']!=revision):
+        recover_rolled_back=initial['target_manager']
     if initial and initial.get('status') != 'PASS' and recover_rolled_back is None:
         raise RuntimeError('Incomplete deployment. Review previous snapshot and pause intent before retrying')
     os.environ.setdefault('AIRFLOW_MANAGEMENT_EXECUTION_ID','local-'+revision)
@@ -1017,12 +1111,23 @@ def apply(output, *, recover_rolled_back=None):
                 from resource_provisioning import inspect_worker, worker_identity
                 _,worker=inspect_worker(p['id']);identity=worker_identity(worker['Id'])
                 states=current_states()
-                try:verify_resources(p,states,identity)
-                except RuntimeError:
-                    # Only re-provision if native up replaced the staged worker
-                    # or its actual grant changed. Successful staging is not repeated.
-                    states=reconcile(p['id'],p['commit'],plan['snapshots'][p['id']],effective_project=p)
-                    verify_resources(p,states,identity)
+                if developer_rollout(p):
+                    observations=plan['resource_observations']
+                    observation=observations[p['id']]
+                    if observation['worker_identity']!=identity or scope['platform_change']:
+                        states=reconcile(p['id'],p['commit'],plan['snapshots'][p['id']],
+                                         effective_project=p,require_network=True)
+                    gaps=verify_resources(p,states,identity,allow_pending=True)
+                    observation.update(worker_identity=identity,status='PENDING_RESOURCES' if gaps else 'VERIFIED')
+                    if gaps:observation['pending_resources']=gaps
+                    else:observation.pop('pending_resources',None)
+                else:
+                    try:verify_resources(p,states,identity)
+                    except RuntimeError:
+                        # Only re-provision if native up replaced the staged worker
+                        # or its actual grant changed. Successful staging is not repeated.
+                        states=reconcile(p['id'],p['commit'],plan['snapshots'][p['id']],effective_project=p)
+                        verify_resources(p,states,identity)
         states=current_states()
         from reconcile_resources import CATALOG
         for p in plan['index']['projects']:
@@ -1031,7 +1136,11 @@ def apply(output, *, recover_rolled_back=None):
         atomic_json(CATALOG,states)
         ready={p['id'] for p in plan['index']['projects'] if p['enabled'] and p['id'] not in plan.get('deferred_projects',{})}
         for pid in sorted(ready & set(scope['changed_projects'])):refresh_bundle_ui(pid)
-        verify_inventory(api,expected,plan['index']['projects'],paused=True,paused_projects=affected,ready_projects=ready)
+        observations=plan.get('resource_observations',{})
+        if any(developer_rollout(p) for p in plan['index']['projects']):
+            atomic_json(output/'resources.json',{'schema':1,'projects':observations})
+        fully_ready={pid for pid in ready if observations.get(pid,{}).get('status')!='PENDING_RESOURCES'}
+        verify_inventory(api,expected,plan['index']['projects'],paused=True,paused_projects=affected,ready_projects=fully_ready)
         verify_live(image,output,plan['index']['projects'],worker_images=plan.get('worker_images'),selected=set(scope['changed_projects']))
         if active_runs(api,drain):raise RuntimeError('Affected DagRun appeared before release commit')
         if reviewed_main()!=revision:raise ValueError('Main changed before deployment commit')

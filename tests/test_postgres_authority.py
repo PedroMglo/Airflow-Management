@@ -52,29 +52,54 @@ class PostgresAuthorityTests(unittest.TestCase):
         with (patch.object(bridge.subprocess, 'check_output', side_effect=['a' * 40, b'']),
               patch.object(bridge.subprocess, 'run',
                            return_value=subprocess.CompletedProcess([], 0, json.dumps(proof).encode())) as verifier):
-            lease = bridge.postgres_connection_lease(self.item, self.policy, self.state)
-        self.assertEqual(lease, '2026-01-01T10:30:00+00:00')
+            verification = bridge.postgres_connection_verification(self.item, self.policy, self.state)
+        self.assertEqual(verification, bridge.ConnectionVerification('2026-01-01T10:30:00+00:00'))
         self.assertEqual(verifier.call_args.args[0][-2:], ['--environment', 'dev'])
 
     def test_wrong_role_environment_and_key_are_blocked_before_verifier(self):
         with patch.object(bridge.subprocess, 'run') as verifier:
             self.write_evidence(self.binding | {'resource': self.binding['resource'] | {'role': 'wrong'}})
             with self.assertRaisesRegex(ValueError, 'does not match'):
-                bridge.postgres_connection_lease(self.item, self.policy, self.state)
+                bridge.postgres_connection_verification(self.item, self.policy, self.state)
             self.write_evidence(self.binding)
             with self.assertRaisesRegex(ValueError, 'does not match'):
-                bridge.postgres_connection_lease(self.item | {'environment': 'production'}, self.policy, self.state)
+                bridge.postgres_connection_verification(self.item | {'environment': 'production'}, self.policy, self.state)
             self.registration['issuer_key_sha256'] = 'b' * 64
             with self.assertRaisesRegex(ValueError, 'issuer key differs'):
-                bridge.postgres_connection_lease(self.item, self.policy, self.state)
+                bridge.postgres_connection_verification(self.item, self.policy, self.state)
             verifier.assert_not_called()
 
     def test_existing_unregistered_connections_retain_their_native_verification(self):
         with patch.object(bridge.subprocess, 'run') as verifier:
-            self.assertIsNone(bridge.postgres_connection_lease(self.item, {}, self.state))
+            self.assertIsNone(bridge.postgres_connection_verification(self.item, {}, self.state))
             request = self.item['request'] | {'connection': {'conn_type': 'smtp'}}
-            self.assertIsNone(bridge.postgres_connection_lease(self.item | {'request': request}, self.policy, self.state))
+            self.assertIsNone(bridge.postgres_connection_verification(self.item | {'request': request}, self.policy, self.state))
             verifier.assert_not_called()
+
+    def test_public_report_keeps_the_recent_receipt_verifier(self):
+        self.registration['receipt_source'] = 'github'
+        result = subprocess.CompletedProcess([], 0, b'{"verified_at": "2026-01-01T10:00:00Z"}')
+        with (patch.object(bridge.subprocess, 'check_output', side_effect=['a' * 40, b'']),
+              patch.object(bridge, 'native_receipt', return_value=(self.binding, '{}')),
+              patch.object(bridge.subprocess, 'run', return_value=result) as verifier):
+            verification = bridge.postgres_connection_verification(self.item, self.policy, self.state)
+        self.assertEqual(verification, bridge.ConnectionVerification('2026-01-01T12:00:00+00:00'))
+        self.assertEqual(verifier.call_args.args[0][4], 'verify-receipt')
+
+    def test_selected_verifier_can_be_staged_without_replacing_the_legacy_checkout(self):
+        root = self.state / 'tools' / 'postgres-authority'
+        candidate = root / 'checkouts' / self.registration['manager_commit']
+        candidate.mkdir(parents=True)
+        proof = subprocess.CompletedProcess([], 0, b'{"verified_at": "2026-01-01T10:00:00Z"}')
+        with (patch.object(bridge.subprocess, 'check_output', side_effect=['a' * 40, b'']),
+              patch.object(bridge.subprocess, 'run', return_value=proof) as verifier):
+            bridge.postgres_connection_verification(self.item, self.policy, self.state)
+            self.assertEqual(verifier.call_args.kwargs['cwd'], candidate)
+        with (patch.object(bridge.subprocess, 'check_output', return_value='b' * 40),
+              patch.object(bridge.subprocess, 'run') as verifier,
+              self.assertRaisesRegex(ValueError, 'at the approved clean revision')):
+            bridge.postgres_connection_verification(self.item, self.policy, self.state)
+        verifier.assert_not_called()
 
     def test_connection_scoped_authorities_use_their_own_key_scope_and_revision(self):
         connections = {'fixture_db': self.registration.copy()}
@@ -113,9 +138,10 @@ class PostgresAuthorityTests(unittest.TestCase):
               patch.object(bridge, 'native_receipt', return_value=(other_binding, '{}')) as native,
               patch.object(bridge.subprocess, 'run',
                            return_value=subprocess.CompletedProcess([], 0, json.dumps(proof).encode())) as verifier):
-            for item in (self.item, other):
-                self.assertEqual(bridge.postgres_connection_lease(item, self.policy, self.state),
-                                 '2026-01-01T12:00:00+00:00')
+            self.assertEqual(bridge.postgres_connection_verification(self.item, self.policy, self.state),
+                             bridge.ConnectionVerification('2026-01-01T12:00:00+00:00'))
+            self.assertEqual(bridge.postgres_connection_verification(other, self.policy, self.state),
+                             bridge.ConnectionVerification(None))
         first, second = [call.args[0] for call in verifier.call_args_list]
         self.assertEqual(first[-4:], [str(first_key), 'a' * 40, '--environment', 'dev'])
         self.assertEqual(second[-4:], [str(other_key), 'b' * 40, '--environment', 'dev'])
@@ -139,14 +165,14 @@ class PostgresAuthorityTests(unittest.TestCase):
                   patch.object(bridge.subprocess, 'run') as verifier,
                   self.assertRaises((ValueError, TypeError))):
                 self.policy['postgres_authority']['fixture'] = registration
-                bridge.postgres_connection_lease(self.item, self.policy, self.state)
+                bridge.postgres_connection_verification(self.item, self.policy, self.state)
             verifier.assert_not_called()
 
     def test_connection_scope_does_not_reuse_the_legacy_key_or_a_different_scope(self):
         self.policy['postgres_authority']['fixture'] = {'connections': {'fixture_db': self.registration}}
         with (patch.object(bridge.subprocess, 'run') as verifier,
               self.assertRaises(FileNotFoundError)):
-            bridge.postgres_connection_lease(self.item, self.policy, self.state)
+            bridge.postgres_connection_verification(self.item, self.policy, self.state)
         verifier.assert_not_called()
         key = self.folder / 'fixture_db.issuer.pem'
         key.write_bytes(b'public fixture')
@@ -162,13 +188,13 @@ class PostgresAuthorityTests(unittest.TestCase):
             self.write_evidence(binding)
             with (self.subTest(binding=binding), patch.object(bridge.subprocess, 'run') as verifier,
                   self.assertRaisesRegex(ValueError, 'does not match')):
-                bridge.postgres_connection_lease(self.item, self.policy, self.state)
+                bridge.postgres_connection_verification(self.item, self.policy, self.state)
             verifier.assert_not_called()
 
     def test_connection_scope_keeps_other_providers_outside_the_postgres_gate(self):
         self.policy['postgres_authority']['fixture'] = {'connections': {}}
         request = self.item['request'] | {'connection': {'conn_type': 'smtp'}}
-        self.assertIsNone(bridge.postgres_connection_lease(
+        self.assertIsNone(bridge.postgres_connection_verification(
             self.item | {'request': request}, self.policy, self.state))
 
     def test_separate_authority_requires_explicit_connection_scope_and_private_identity(self):
@@ -191,7 +217,7 @@ class PostgresAuthorityTests(unittest.TestCase):
                 with (self.subTest(entry=entry),
                       self.assertRaisesRegex(ValueError, 'separate private PostgreSQL authority')):
                     self.policy['postgres_authority']['fixture'] = entry
-                    bridge.postgres_connection_lease(self.item, self.policy, self.state)
+                    bridge.postgres_connection_verification(self.item, self.policy, self.state)
             getter.assert_not_called()
 
         self.policy['postgres_authority']['fixture'] = {'connections': {'fixture_db': registration}}
@@ -218,8 +244,8 @@ class PostgresAuthorityTests(unittest.TestCase):
         with (patch.object(bridge.subprocess, 'check_output', side_effect=['a' * 40, b'']),
               patch.object(bridge.subprocess, 'run', return_value=proof) as verifier,
               patch.object(bridge, 'gh', side_effect=[metadata, ticket, [report]]) as getter):
-            self.assertEqual(bridge.postgres_connection_lease(self.item, self.policy, self.state),
-                             '2026-01-01T12:00:00+00:00')
+            self.assertEqual(bridge.postgres_connection_verification(self.item, self.policy, self.state),
+                             bridge.ConnectionVerification(None))
             self.assertEqual([call.args for call in getter.call_args_list],
                              [('GET', endpoint), ('GET', endpoint + '/issues/42'),
                               ('GET', endpoint + '/issues/42/comments?per_page=100&page=1')])
@@ -232,7 +258,7 @@ class PostgresAuthorityTests(unittest.TestCase):
                   patch.object(bridge.subprocess, 'run') as verifier,
                   patch.object(bridge, 'gh', return_value=metadata | delta) as getter,
                   self.assertRaisesRegex(ValueError, 'authority identity or visibility differs')):
-                bridge.postgres_connection_lease(self.item, self.policy, self.state)
+                bridge.postgres_connection_verification(self.item, self.policy, self.state)
             getter.assert_called_once_with('GET', endpoint, token='separate-reader')
             verifier.assert_not_called()
 
@@ -287,10 +313,21 @@ class PostgresAuthorityTests(unittest.TestCase):
                   ('GET', endpoint, 'private-reader'): ticket,
                   ('GET', endpoint + '/comments?per_page=100&page=1', 'private-reader'): [report],
               }[(method, path, token)]) as getter):
-            self.assertEqual(bridge.postgres_connection_lease(self.item, self.policy, self.state),
-                             '2026-01-01T12:00:00+00:00')
+            self.assertEqual(bridge.postgres_connection_verification(self.item, self.policy, self.state),
+                             bridge.ConnectionVerification(None))
             self.assertEqual(getter.call_count, 2)
             verifier.assert_called_once()
+
+        for expires_at, expected in ((None, None), ('2026-02-01T10:30:00Z', '2026-02-01T10:30:00+00:00')):
+            payload = proof if expires_at is None else proof | {'expires_at': expires_at}
+            result = subprocess.CompletedProcess([], 0, json.dumps(payload).encode())
+            with (self.subTest(expires_at=expires_at),
+                  patch.object(bridge.subprocess, 'check_output', side_effect=['a' * 40, b'']),
+                  patch.object(bridge.subprocess, 'run', return_value=result) as verifier,
+                  patch.object(bridge, 'gh', side_effect=[ticket, [report]])):
+                self.assertEqual(bridge.postgres_connection_verification(self.item, self.policy, self.state),
+                                 bridge.ConnectionVerification(expected))
+                self.assertEqual(verifier.call_args.args[0][4], 'verify-connect-receipt')
 
         ticket['state'] = 'open'
         with (patch.object(bridge, 'gh', return_value=ticket),
@@ -308,7 +345,7 @@ class PostgresAuthorityTests(unittest.TestCase):
                   patch.object(bridge, 'gh', return_value=ticket),
                   patch.object(bridge, 'pages') as pages,
                   self.assertRaisesRegex(ValueError, 'canonical issue')):
-                bridge.postgres_connection_lease(self.item, self.policy, self.state)
+                bridge.postgres_connection_verification(self.item, self.policy, self.state)
             verifier.assert_not_called()
             pages.assert_not_called()
 
@@ -319,14 +356,14 @@ class PostgresAuthorityTests(unittest.TestCase):
               patch.object(bridge, 'gh', return_value=ticket),
               patch.object(bridge, 'pages', return_value=[drift]),
               self.assertRaisesRegex(ValueError, 'withdrawn or not yet verified')):
-            bridge.postgres_connection_lease(self.item, self.policy, self.state)
+            bridge.postgres_connection_verification(self.item, self.policy, self.state)
         verifier.assert_not_called()
 
         self.registration['receipt_repository'] = 'PedroMglo/postgresql-prd-authority'
         with self.assertRaisesRegex(ValueError, 'Invalid PostgreSQL authority repository'):
-            bridge.postgres_connection_lease(self.item, self.policy, self.state)
+            bridge.postgres_connection_verification(self.item, self.policy, self.state)
 
         self.registration['receipt_repository'] = repository
         self.registration.pop('receipt_commit')
         with self.assertRaisesRegex(ValueError, 'receipt revision'):
-            bridge.postgres_connection_lease(self.item, self.policy, self.state)
+            bridge.postgres_connection_verification(self.item, self.policy, self.state)
