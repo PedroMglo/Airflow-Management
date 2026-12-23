@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 from validation.connections import POSTGRES_CLIENT_CERTIFICATE, certificate_only
+from validation.governance import volume_registration
 from validation.https_egress import private_endpoint_name
 
 if __package__:
@@ -154,13 +155,11 @@ def _group_overlay(projects, policy, *, target_environment=None):
                 name, target, mode = (
                     value[k] for k in ("volume", "mount_path", "mode")
                 )
-                allowed = policy["volumes"].get(pid, {}).get(name)
+                allowed = volume_registration(policy, pid, value)
                 physical=(allowed or {}).get("name",name)
                 local=physical.removeprefix(prefix)
                 if (
                     not allowed
-                    or allowed["mount_path"] != target
-                    or allowed["mode"] != mode
                     # Explicitly approved nested named volumes may shadow a
                     # directory in the same project's state (e.g. OAuth state).
                     # No path is inferred from a consumer or outside these roots.
