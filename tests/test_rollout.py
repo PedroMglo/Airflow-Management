@@ -40,9 +40,33 @@ class RolloutTests(unittest.TestCase):
             inspect[0]["State"]["Health"]["Status"] = "unhealthy"
             with (
                 patch.object(deployment_snapshot.subprocess, "check_output", side_effect=[lines, json.dumps(inspect)]),
-                self.assertRaisesRegex(RuntimeError, "Unhealthy or ambiguous"),
+                self.assertRaisesRegex(deployment_snapshot.UnhealthyServices, "Unhealthy Airflow services: api"),
             ):
                 deployment_snapshot.live_services(require_worker=False)
+
+    def test_snapshot_retries_transient_health_without_accepting_bad_topology(self):
+        healthy = {"triggerer": {"State": {"Health": {"Status": "healthy"}}}}
+        failure = deployment_snapshot.UnhealthyServices("Unhealthy Airflow services: triggerer")
+        with (
+            patch.object(deployment_snapshot, "live_services", side_effect=[failure, healthy]) as inspect,
+            patch.object(deployment_snapshot.time, "monotonic", side_effect=[0, 40]),
+            patch.object(deployment_snapshot.time, "sleep") as sleep,
+        ):
+            self.assertEqual(deployment_snapshot.snapshot_services(require_worker=False), healthy)
+            self.assertEqual(inspect.call_args_list, [call(require_worker=False)] * 2)
+            sleep.assert_called_once_with(5)
+        with (
+            patch.object(deployment_snapshot, "live_services", side_effect=failure),
+            patch.object(deployment_snapshot.time, "monotonic", side_effect=[0, 60]),
+            self.assertRaisesRegex(deployment_snapshot.UnhealthyServices, "triggerer"),
+        ):
+            deployment_snapshot.snapshot_services(require_worker=False)
+        with (
+            patch.object(deployment_snapshot, "live_services", side_effect=RuntimeError("ambiguous")) as inspect,
+            self.assertRaisesRegex(RuntimeError, "ambiguous"),
+        ):
+            deployment_snapshot.snapshot_services(require_worker=True)
+        inspect.assert_called_once_with(require_worker=True)
 
     def test_control_start_waits_for_api_and_uses_same_rollback_model(self):
         env = Path("release.env")
