@@ -127,9 +127,12 @@ no mesmo diretório privado do projeto. A chave é a chave pública do emissor d
 recibos; não substitui a CA de TLS do servidor nem a identidade TLS do cliente.
 Os nomes dos ficheiros de binding, recibo e issue permanecem os mesmos.
 
-O checkout do verificador continua único por ambiente, limpo e imutável. Todas
-as entradas têm de fixar o seu SHA aprovado em `manager_commit`; a admissão não
-instala ou troca código para satisfazer uma entrada. Os `receipt_commit` podem
+Cada entrada fixa o SHA aprovado do verificador em `manager_commit`. A árvore
+selecionada tem de estar limpa e nesse SHA exato. Em cada ambiente, prepare
+a nova árvore em `tools/postgres-authority/checkouts/<manager_commit>` antes
+de mudar a política. O caminho existente `tools/postgres-authority/checkout`
+serve os pins que ainda não têm árvore nesse diretório. A admissão não instala
+ou troca código para satisfazer uma entrada. Os `receipt_commit` podem
 diferir entre Connections, conforme a revisão aprovada de cada recibo. A
 allowlist de repositórios Mesh por ambiente e as permissões do leitor permanecem.
 
@@ -153,7 +156,7 @@ O checkout do verificador e a leitura do relatório atual seguem os mesmos
 guardas das autoridades Mesh.
 
 Na autoridade privada do runner, disponibilize a árvore PostgreSQL imutável
-desse commit em `tools/postgres-authority/checkout` e o Python com as
+desse commit num dos caminhos acima e o Python com as
 dependências fixadas em `tools/postgres-authority/bin/python`. Em
 `secrets/postgres-authority/<airflow-project>/`, entregue `issuer.pem` e
 `<conn_id>.binding.json` em modo `0600`. No modo de entrega por ficheiros,
@@ -176,11 +179,28 @@ role e a referência opaca à credencial. O verificador oficial confirma a
 assinatura, o `CONNECT` e a vigência antes de a reconciliação admitir a
 Connection. Operations mostra `Blocked` com a razão
 `PENDING_POSTGRES_AUTHORITY` quando a prova falta ou diverge. O estado só passa
-a `VERIFIED` após o teste do provider no worker. O gate Airflow aplica a
-expiração do recibo antes de admitir novas tasks. A equipa mantém a prova no
-canal privado e renova-a antes do limite de duas horas ou da expiração do grant.
+a `VERIFIED` após o teste do provider no worker.
 
-Uma lease verificada de uma Connection é apenas a prova PostgreSQL dessa
+Para grants verificados numa autoridade privada, selecione
+`receipt_mode: "current_authority"` com `receipt_source: "github"` e fixe um
+`manager_commit` que disponibilize `postgresctl admin verify-connect-receipt`.
+A reconciliação lê o relatório canónico atual e mantém a autorização sem
+prazo artificial quando o recibo assinado não tem `expires_at`. Quando o
+recibo tem uma data de expiração explícita, o Airflow aplica-a antes de
+admitir novas tasks. A compatibilidade com provas de ficheiro e verificadores
+anteriores usa `receipt_mode: "recent"` por omissão e conserva o limite de
+duas horas. Prepare o checkout do verificador e qualifique-o no ambiente
+isolado antes de atualizar os registos. Após a atualização, reconcilie o
+catálogo para substituir os estados antigos. O
+`receipt_commit` continua a identificar a revisão do recibo assinado.
+
+A autoridade PostgreSQL aplica a revogação na base e publica o novo estado
+no issue canónico. A reconciliação seguinte bloqueia a Connection no Airflow.
+O catálogo do worker serve para a admissão e o PostgreSQL continua a impor
+os privilégios de cada sessão. A manutenção do material TLS segue o seu
+ciclo próprio.
+
+Uma verificação de uma Connection é apenas a prova PostgreSQL dessa
 Connection. Não concede aprovação Airflow, rede, mounts, worker, acesso a outras
 Connections ou admissão do projeto completo. O fluxo existente continua a exigir
 os recursos de todo o worker e o teste real do provider; uma entrada em falta
@@ -201,4 +221,6 @@ Para um lote selado, a renovação é uma nova execução autorizada do workflow
 PostgreSQL com o manifesto previamente aprovado. O reconciliador revê os
 recursos no PRE e no POST e atualiza o relatório do mesmo issue. Se a nova
 assinatura citar outra revisão pública do Manager, aprove o novo
-`receipt_commit` no registo Airflow. O período de vigência mantém-se.
+`receipt_commit` no registo Airflow. Em `current_authority`, um grant sem
+expiração explícita pode continuar a usar o recibo atual enquanto a autoridade
+mantiver o pedido verificado.
