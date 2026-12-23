@@ -13,6 +13,15 @@ catalog=importlib.util.module_from_spec(spec);spec.loader.exec_module(catalog)
 
 
 class CatalogueTests(unittest.TestCase):
+    def test_production_ui_uses_browser_origin_and_internal_execution_api(self):
+        with tempfile.TemporaryDirectory() as temp:
+            output = pathlib.Path(temp) / 'airflow.cfg'
+            catalog.render({'projects': []}, output, production=True)
+            config = configparser.ConfigParser()
+            config.read(output)
+            self.assertEqual(config['api']['base_url'], '/')
+            self.assertEqual(config['core']['execution_api_server_url'], 'http://api:8080/execution/')
+
     def test_pinned_release_generates_native_bundle(self):
         data=catalog.load(ROOT/'projects')
         with tempfile.TemporaryDirectory() as temp:
