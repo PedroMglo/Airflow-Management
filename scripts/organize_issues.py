@@ -177,8 +177,12 @@ def deployment_evidence(repo, issue,*,comments=None):
             return 'Done'
         if actor == BOT:
             rollout = re.match(r'^<!-- deployment-matrix [^\n]+ -->\n<!-- deployment-rollout ([A-Z_]+) -->', body)
-            observed = ('Failed' if evidence['status'] == 'FAIL'
-                        else ROLLOUT_STATUS.get(rollout[1]) if rollout else None)
+            if (rollout and rollout[1]=='DEPLOYED_WITH_PENDING_CHECKS'
+                    and manifest['environment']=='development'):
+                observed = ROLLOUT_STATUS[rollout[1]]
+            else:
+                observed = ('Failed' if evidence['status'] == 'FAIL'
+                            else ROLLOUT_STATUS.get(rollout[1]) if rollout else None)
     return observed
 
 

@@ -447,18 +447,20 @@ def maintenance(summary, output=None):
             "Verificar validade e planear rotação se restarem até 30 dias",
         ),
         (
-            "backup",
-            lambda: backup_check(state),
-            "Comparar SHA-256 do ciphertext e ensaiar restauro separado",
-        ),
-        (
             "storage",
             lambda: storage_check(state),
             "Rever espaço livre (<5 GiB ou <10%); nunca eliminar automaticamente",
         ),
     ]
+    target = environment()["id"]
+    if target == "prd":
+        checks.insert(2, (
+            "backup",
+            lambda: backup_check(state),
+            "Comparar SHA-256 do ciphertext e ensaiar restauro separado",
+        ))
     report = [
-        "## Manutenção em leitura · " + environment()["id"],
+        "## Manutenção em leitura · " + target,
         "",
         "| Controlo | Estado | Seguimento |",
         "|---|---|---|",
@@ -483,12 +485,14 @@ def maintenance(summary, output=None):
         [
             "",
             disk,
-            "Sem alterações. O hash local não comprova cópia externa, decifragem ou restauro.",
+            ("DEV é descartável e não tem verificação de backups."
+             if target == "dev" else
+             "Sem alterações. O hash local não comprova cópia externa, decifragem ou restauro."),
         ]
     )
     with summary.open("a") as stream:
         stream.write("\n".join(report) + "\n")
-    print(json.dumps({'environment':environment()['id'],'maintenance_checks':observed},sort_keys=True))
+    print(json.dumps({'environment':target,'maintenance_checks':observed},sort_keys=True))
     if output:
         with Path(output).open("a") as stream:
             stream.write("result=" + (",".join(failed) or "PASS") + "\n")

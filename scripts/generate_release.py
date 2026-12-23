@@ -11,11 +11,12 @@ import subprocess
 from pathlib import Path
 
 from catalog import render
+from dbt_profiles import DbtPostgresMetadataNotProvisioned
 from dbt_profiles import write as write_dbt_profile
 from deployments import _read_json, load_manifests, project_binding, validate_manifest
 from platform_environment import environment, state_root
 from resource_requests import authority, envelope, fetch_request, git_file, source
-from workload import groups, overlay
+from workload import deployment_envelopes, groups, overlay
 
 from validation.governance import discover_security, fingerprint, load
 
@@ -113,7 +114,17 @@ def write_artifacts(projects,sources,output,*,index_only=False):
     for p in projects:
         if p['enabled'] and 'dbt' in p['components']:
             os.environ['RESOURCE_SOURCE_REPOSITORY']=str(Path(sources[p['id']]).resolve())
-            write_dbt_profile(p,git_file(p,p['commit'],'airflow/dbt/dbt_project.yml'),authority(),target/'dbt-profiles')
+            if 'deployment_resource_hashes' in p:
+                public=deployment_envelopes(p)
+                p['dbt_profile_ready']=any(item['kind']=='connection' and item['id']==p.get('dbt_connection_id')
+                                           for item in public)
+                if not p['dbt_profile_ready']:continue
+                try:
+                    write_dbt_profile(p,git_file(p,p['commit'],'airflow/dbt/dbt_project.yml'),authority(),target/'dbt-profiles')
+                except DbtPostgresMetadataNotProvisioned:
+                    p['dbt_profile_ready']=False
+            else:
+                write_dbt_profile(p,git_file(p,p['commit'],'airflow/dbt/dbt_project.yml'),authority(),target/'dbt-profiles')
     (target/'project-index.json').write_text(json.dumps(result,indent=2)+'\n')
     (target/'workloads.json').write_text(json.dumps(overlay(projects,authority()),indent=2)+'\n')
     render(result,target/'airflow.cfg',production=environment()['id']=='prd')

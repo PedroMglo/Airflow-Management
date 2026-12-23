@@ -162,7 +162,7 @@ class DependencyAuditExceptionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Uncovered'):
             checked_runtime(self.project(old, 'production'), self.config, self.audits)
 
-    def test_gitops_defers_an_exact_exception_without_a_merged_approval(self):
+    def test_gitops_keeps_unapproved_exception_out_of_dev_resource_layout(self):
         item = self.exception()
         project = self.project(item)
         manifest = {'project_id': PROJECT, 'enabled': True}
@@ -177,9 +177,11 @@ class DependencyAuditExceptionTests(unittest.TestCase):
         }
         with patch.multiple(deploy, **workflow), patch('deployment_requests.verify_promotion', return_value=None):
             result = deploy.prepare(self.root / 'preview', receipt={})
-        self.assertFalse(result['index']['projects'][0]['enabled'])
-        self.assertEqual(result['deferred_projects'][PROJECT]['status'], 'PENDING_APPROVAL')
-        self.assertEqual(result['deferred_projects'][PROJECT]['check'], 'PRE-11')
+        selected=result['index']['projects'][0]
+        self.assertTrue(selected['enabled'])
+        self.assertNotIn(item['request_sha256'], selected['deployment_resource_hashes'])
+        self.assertIn(item, selected['resource_envelopes'])
+        self.assertEqual(result['deferred_projects'], {})
 
     def test_dev_tasks_require_exact_grant_expiry_and_dag_scope(self):
         item = self.exception()

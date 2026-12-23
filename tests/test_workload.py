@@ -88,6 +88,23 @@ class WorkloadTests(unittest.TestCase):
         self.assertEqual(variables(both), variables([self.beta]))
         self.assertNotIn("alpha", json.dumps(overlay(both, self.policy)))
 
+    def test_development_layout_withholds_unapproved_volumes_and_credentials(self):
+        access, connection = self.alpha["resource_envelopes"]
+        access["request_sha256"] = "a" * 64
+        connection["request_sha256"] = "b" * 64
+        self.alpha["deployment_resource_hashes"] = [access["request_sha256"]]
+        self.alpha["dbt_profile_ready"] = False
+        worker = overlay([self.alpha], self.policy)["services"]["worker"]
+        mounts = {mount["target"] for mount in worker["volumes"]}
+        self.assertIn(self.alpha["dlt_state_dir"], mounts)
+        self.assertFalse(any(path.startswith("/run/project-secrets/") for path in mounts))
+        self.assertNotIn("/opt/airflow/dbt-profiles/alpha", mounts)
+        self.assertNotIn("AIRFLOW_CONN_ALPHA_RAW", worker["environment"])
+        self.assertEqual(self.alpha["resource_envelopes"], [access, connection])
+        self.alpha["environment"] = "production"
+        with self.assertRaisesRegex(ValueError, "only allowed in development"):
+            overlay([self.alpha], self.policy, target_environment="prd")
+
     def test_volume_initialization_uses_runtime_uid(self):
         with patch.dict("os.environ", {"AIRFLOW_RUNTIME_UID": "999"}):
             init = overlay([self.alpha], self.policy)["services"]["volume-init"]

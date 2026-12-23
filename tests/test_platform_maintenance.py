@@ -78,10 +78,20 @@ class MaintenanceTests(unittest.TestCase):
             ):
                 report = root / "summary"
                 output = root / "github_output"
-                self.assertFalse(monitor.maintenance(report, output))
-                self.assertEqual(
-                    output.read_text(), "result=health,certificates,backup\n"
-                )
+                for target, expected in {
+                    "dev": "result=health,certificates\n",
+                    "prd": "result=health,certificates,backup\n",
+                }.items():
+                    with (self.subTest(target=target),
+                          patch.dict("os.environ", {"AIRFLOW_MANAGEMENT_ENVIRONMENT": target}),
+                          patch.object(monitor, "backup_check", return_value="NOT_VERIFIED") as probe):
+                        output.write_text("")
+                        self.assertFalse(monitor.maintenance(report, output))
+                        self.assertEqual(output.read_text(), expected)
+                        if target == "dev":
+                            probe.assert_not_called()
+                        else:
+                            probe.assert_called_once_with(state / "environments/prd")
                 self.assertIn("NOT_VERIFIED", report.read_text())
                 self.assertNotIn("private", report.read_text())
                 gh.assert_not_called()
