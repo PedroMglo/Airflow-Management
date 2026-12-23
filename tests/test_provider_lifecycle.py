@@ -281,7 +281,7 @@ class WorkerTests(unittest.TestCase):
     def test_missing_postgres_receipt_blocks_connection_before_network_or_provider(self):
         coordinator, project, _ = self.setup_reconciliation("approve")
         check_receipt = self.enterContext(patch.object(
-            coordinator, "postgres_connection_lease", side_effect=ValueError("no matching receipt")
+            coordinator, "postgres_connection_verification", side_effect=ValueError("no matching receipt")
         ))
         grant = self.enterContext(patch.object(driver, "provision_connection"))
         states = coordinator.reconcile(
@@ -293,6 +293,38 @@ class WorkerTests(unittest.TestCase):
         check_receipt.assert_called_once()
         coordinator.reconcile_network.assert_called_once_with("test", [])
         grant.assert_not_called()
+
+    def test_permanent_postgres_verification_survives_without_deadline_and_can_be_withdrawn(self):
+        from postgres_authority import ConnectionVerification
+
+        coordinator, project, item = self.setup_reconciliation("approve")
+        key = "test:connection:test_example"
+        state = self.root / "state.json"
+        old_fields = {field: item[field] for field in ("project_id", "id", "kind", "request_sha256")}
+        old_fields.update(status="VERIFIED", verified_until="2026-01-01T12:00:00+00:00")
+        state.write_text(json.dumps({"schema": 1, "resources": {key: old_fields}}))
+        network = coordinator.reconcile_network
+        network.side_effect = None
+        network.return_value = None
+        check_receipt = self.enterContext(patch.object(
+            coordinator, "postgres_connection_verification",
+            return_value=ConnectionVerification(None),
+        ))
+        grant = self.enterContext(patch.object(driver, "provision_connection", return_value=("VERIFIED", {})))
+
+        def apply():
+            return coordinator.reconcile(
+                "test", project["commit"], self.root, state_path=state, effective_project=project
+            )["resources"][key]
+
+        self.assertEqual(apply()["status"], "VERIFIED")
+        self.assertNotIn("verified_until", json.loads(state.read_text())["resources"][key])
+
+        check_receipt.side_effect = ValueError("canonical report withdrawn")
+        self.assertEqual(apply()["status"], "PENDING_POSTGRES_AUTHORITY")
+        self.assertEqual(json.loads(state.read_text())["resources"][key]["status"], "PENDING_POSTGRES_AUTHORITY")
+        network.assert_called_with("test", [])
+        grant.assert_called_once()
 
     def test_reject_only_withdraws_matching_effective_entry_and_retries_drift(self):
         coordinator, project, item = self.setup_reconciliation("reject")
