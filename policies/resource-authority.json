@@ -699,7 +699,7 @@
         "pdkp": {
           "instance": "postgres-mesh-dev",
           "issuer_key_sha256": "1348a20c559958c44fb8688d6cd9a61985f43151979398cfc7b1e0bc40b68fa4",
-          "manager_commit": "c599b7dd8ad1ec6ed251bb72b19e484debca1fe9",
+          "manager_commit": "14801cf52cbe766ad428ebae0731ec0223ef7164",
           "project": "pdkp",
           "receipt_commit": "15d37078826f0091ab941653375bd229fcadc4d6",
           "receipt_repository": "PedroMglo/postgresql-dev-authority",
@@ -711,7 +711,7 @@
             "home_telemetry_postgres_raw": {
               "instance": "postgres-mesh-dev",
               "issuer_key_sha256": "1348a20c559958c44fb8688d6cd9a61985f43151979398cfc7b1e0bc40b68fa4",
-              "manager_commit": "c599b7dd8ad1ec6ed251bb72b19e484debca1fe9",
+              "manager_commit": "14801cf52cbe766ad428ebae0731ec0223ef7164",
               "project": "hometelemetry",
               "receipt_commit": "efe56d31aaf5c5157d63a361cc6a463e16430ed1",
               "receipt_repository": "PedroMglo/postgresql-dev-authority",
@@ -721,7 +721,7 @@
             "home_telemetry_postgres_dbt": {
               "instance": "postgres-mesh-dev",
               "issuer_key_sha256": "1348a20c559958c44fb8688d6cd9a61985f43151979398cfc7b1e0bc40b68fa4",
-              "manager_commit": "c599b7dd8ad1ec6ed251bb72b19e484debca1fe9",
+              "manager_commit": "14801cf52cbe766ad428ebae0731ec0223ef7164",
               "project": "hometelemetry",
               "receipt_commit": "efe56d31aaf5c5157d63a361cc6a463e16430ed1",
               "receipt_repository": "PedroMglo/postgresql-dev-authority",
@@ -1110,7 +1110,7 @@
         "pdkp": {
           "project": "pdkp",
           "instance": "postgres-airflow-prd",
-          "manager_commit": "736144278dda1c21b1cdd11db9ae88f72e5589d8",
+          "manager_commit": "14801cf52cbe766ad428ebae0731ec0223ef7164",
           "receipt_commit": "15d37078826f0091ab941653375bd229fcadc4d6",
           "receipt_source": "github",
           "receipt_repository": "PedroMglo/postgresql-prd-authority",
