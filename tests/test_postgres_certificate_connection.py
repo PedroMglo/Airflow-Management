@@ -133,9 +133,9 @@ class CertificateConnectionTests(unittest.TestCase):
             self.assertEqual(native_connection.verify_worker(self.contract), {'status': 'PENDING_WORKER_BACKEND'})
 
     def test_certificate_mode_keeps_the_lease_and_backend_as_gates(self):
-        with self.assertRaisesRegex(ValueError, 'requires an authority lease'):
-            postgres_authority.postgres_connection_lease(self.item, self.policy, Path('/fixture'))
-        self.assertIsNone(postgres_authority.postgres_connection_lease(
+        with self.assertRaisesRegex(ValueError, 'requires an authority verification'):
+            postgres_authority.postgres_connection_verification(self.item, self.policy, Path('/fixture'))
+        self.assertIsNone(postgres_authority.postgres_connection_verification(
             self.item | {'bindings': {}}, self.default, Path('/fixture')
         ))
         project = {'id': 'fixture', 'environment': 'production', 'components': ['airflow'],

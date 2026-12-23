@@ -174,6 +174,32 @@ substitui o isolamento e a confiança dos autores.
 A análise da Casa em `docs/CASA-CANDIDATE-READINESS.md` mostra uma preparação sem
 ativação, distinguindo aprovações administrativas de recursos entregues.
 
+## Iteração em DEV
+
+Um manifesto DEV integrado continua a selecionar um SHA imutável da fonte registada.
+O GitOps publica os DAGs importáveis mesmo quando uma ligação, credencial ou outra
+autorização ainda está pendente. Os DAGs que declaram essa dependência continuam
+sinalizados e bloqueados no respetivo pool. O worker recebe apenas os volumes,
+credenciais e rotas com autorização efetiva para DEV. Ao aparecer a autorização ou
+o input necessário, a reconciliação do GitOps atualiza a configuração no mesmo SHA.
+
+As verificações dos ficheiros auxiliares do repositório, os testes unitários, o
+`dbt parse` e a matriz PRE/POST são informação de revisão em DEV. Uma falha fica no
+relatório e não impede o deploy. A promoção continua a exigir evidências de
+qualidade válidas. As fronteiras da fonte, a ausência de segredos no bundle, os
+imports Airflow, a compatibilidade do runtime e o isolamento do worker são
+requisitos de funcionamento também em DEV.
+
+Quando uma revisão nova chega depois de um rollback DEV concluído, o GitOps
+confirma o recibo, o inventário e as pausas, e tenta aplicar a nova revisão
+automaticamente. Uma transação interrompida durante aplicação ou retoma exige
+revisão dos seus registos. O GitOps guarda a configuração da transação para
+restaurar os serviços e as pausas em caso de falha. DEV é descartável e o
+Manager não captura backups de bases, volumes, dados ou credenciais de DEV.
+
+Em PROD, recursos, qualidade, evidência DEV e a matriz PRE/POST continuam a
+condicionar a promoção e o rollout.
+
 ## Aprovação única dos novos deployments
 
 ```mermaid

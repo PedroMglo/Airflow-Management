@@ -413,7 +413,7 @@ class EvidenceTests(unittest.TestCase):
                 requests.publish_report("team/manager", 42, self.matrix(), rollout=rollout | {"reason": "arbitrary text"})
             self.assertEqual(gh.call_count, 2)
 
-    def test_missing_evidence_stops_rollout_and_persists_result(self):
+    def test_missing_evidence_is_advisory_in_dev_but_blocks_production(self):
         folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (folder / "validation.json").write_text('{"image":"id"}')
         request = {
@@ -432,7 +432,14 @@ class EvidenceTests(unittest.TestCase):
             "pending": [],
             "fingerprint": "plan",
         }
-        with self.assertRaisesRegex(RuntimeError, "Incomplete mandatory"):
+        matrix = deploy.rollout_checks(plan, [], self.inputs["revision"], folder)["wave"]
+        self.assertEqual(matrix["status"], "FAIL")
+        request["manifest"] = self.manifest | {"environment": "production", "branch": "main"}
+        plan["index"]["projects"][0]["environment"] = "production"
+        with (
+            patch("promotion_checks.observe_dev_proofs", return_value={}),
+            self.assertRaisesRegex(RuntimeError, "Incomplete mandatory"),
+        ):
             deploy.rollout_checks(plan, [], self.inputs["revision"], folder)
         result = json.loads((folder / "validation.json").read_text())
         self.assertEqual(result["image"], "id")
@@ -724,6 +731,44 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "PRE-05"):
             deploy.validate_candidate(plan, "other-image", directory)
 
+    def test_unit_and_dbt_failures_are_advisory_only_for_dev(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(deploy, "ROOT", folder))
+        self.enterContext(patch.object(deploy, "inputs_digest", return_value="inputs"))
+        self.enterContext(patch.object(deploy, "scan_bundle", return_value=True))
+        self.enterContext(patch.object(deploy, "parse", return_value={
+            "status": "PASS", "dags": [{"dag_id": "wave.test.run"}]
+        }))
+        check = self.enterContext(patch("validation.dags.parse.isolated"))
+        parse_dbt = self.enterContext(patch("validation.dbt_parse.parse", side_effect=ValueError("private")))
+        units = folder / "airflow/tests/unit"
+        units.mkdir(parents=True)
+        (units / "test_wave.py").touch()
+        project = {
+            "id": "wave", "enabled": True, "environment": "development",
+            "components": ["airflow", "dbt"], "resource_envelopes": [],
+        }
+        index = {"schema": 1, "projects": [project]}
+        plan = {"index": index, "snapshots": {"wave": str(folder)}, "fingerprint": "plan"}
+
+        def probe(_, image, command, **kwargs):
+            digest = hashlib.sha256(json.dumps(index, sort_keys=True).encode()).hexdigest()
+            if command.endswith(" --preflight"):
+                return SimpleNamespace(returncode=0, stdout="CANDIDATE_PREFLIGHT " + digest)
+            return SimpleNamespace(returncode=int(unit_fails))
+
+        check.side_effect = probe
+        unit_fails = True
+        rows = deploy.validate_candidate(plan, "image", folder)
+        self.assertEqual(rows[0]["advisory_failures"], ["PRE-10", "PRE-09"])
+        parse_dbt.assert_called_once()
+        project["environment"] = "production"
+        with self.assertRaisesRegex(ValueError, "PRE-10"):
+            deploy.validate_candidate(plan, "image", folder)
+        unit_fails = False
+        with self.assertRaisesRegex(ValueError, "PRE-09"):
+            deploy.validate_candidate(plan, "image", folder)
+
     def test_only_matching_candidate_proves_provider_and_policy(self):
         folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (folder / "validation.json").write_text("{}")
@@ -751,10 +796,7 @@ class EvidenceTests(unittest.TestCase):
             rows = [
                 {"project_id": "wave", "dag_ids": ["wave.test.run"], "preflight": value}
             ]
-            with self.assertRaisesRegex(RuntimeError, "Incomplete mandatory"):
-                deploy.rollout_checks(
-                    plan, rows, self.inputs["revision"], folder, image="candidate"
-                )
+            deploy.rollout_checks(plan, rows, self.inputs["revision"], folder, image="candidate")
             matrix = json.loads((folder / "validation.json").read_text())[
                 "deployment_checks"
             ]["wave"]

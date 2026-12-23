@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from platform_environment import state_root, worker_backend
-from postgres_authority import postgres_connection_lease
+from postgres_authority import postgres_connection_verification
 from provision_connections import atomic_json, revoke_backend
 from resource_provisioning import (
     provision_access,
@@ -188,7 +188,8 @@ def link_deployment_resources(number,p,requested,states,known):
     ensure_native_dependencies(repo,number,resources,api=gh,paginate=pages)
 
 
-def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None,deployment_issue=None):
+def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None,deployment_issue=None,
+              require_network=False):
     p=effective_project or project(project_id)
     if commit!=p['commit']:raise ValueError('Only the desired immutable deployment commit may be reconciled')
     if effective_project:
@@ -197,13 +198,16 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
         records=[{'kind':v['kind'],'id':v['id'],'path':v['path'],'contract':v['request'],
             'request_sha256':v['request_sha256'],'source_commit':v['commit']} for v in p['resource_envelopes']]
     else:records=discover(root,project_id,manager=True,environment=p['environment'])
+    selected=p.get('deployment_resource_hashes')
+    if selected is not None and p['environment']!='development':
+        raise ValueError('Partial resources are only allowed in development')
     now=datetime.now(UTC)
     states=expire_and_revoke(current_states(state_path),now)
     previous=states['resources'].copy()
     requested=[]
     known={}
     policy=authority()
-    leases={}
+    postgres_verifications={}
     inventory=issue_inventory() if records else []
     for record in records:
         source_commit=record.get('source_commit') or (subprocess.check_output(['git','-C',str(ROOT),'rev-parse','origin/main'],text=True).strip() if record['kind']=='security_exception' else commit)
@@ -232,10 +236,13 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
             if record:
                 state['approval']=record;state['issue']=issue['number']
                 state['status']='PENDING_PROVISIONING' if record['decision']=='approve' else 'REJECTED'
+        if state['status']=='PENDING_PROVISIONING' and selected is not None and item['request_sha256'] not in selected:
+            state['status']='PENDING_RESOURCE_DEPLOYMENT'
         if state['status']=='PENDING_PROVISIONING' and item['kind']=='connection':
             try:
-                lease=postgres_connection_lease(item,policy,state_root(root=ROOT))
-                if lease:leases[key]=lease
+                verification=postgres_connection_verification(item,policy,state_root(root=ROOT))
+                if verification is not None:
+                    postgres_verifications[key]=verification
             except (OSError,ValueError,TypeError,KeyError,AttributeError,RuntimeError,subprocess.SubprocessError):
                 state['status']='PENDING_POSTGRES_AUTHORITY'
         withdraw_rejected(item,state,previous.get(key,{}))
@@ -251,7 +258,8 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
         if (value['status']=='PENDING_PROVISIONING' and before.get('status')=='VERIFIED'
             and before.get('request_sha256')==value['request_sha256']
             and before.get('environment','conformance')==value['environment']
-            and (key not in leases or before.get('verified_until')==leases[key])
+            and (key not in postgres_verifications
+                 or before.get('verified_until')==postgres_verifications[key].verified_until)
             and (not before.get('expires_at') or datetime.fromisoformat(before['expires_at'])>now)):
             # Routine verification must not temporarily fail already admitted
             # tasks. A changed, revoked or expired authorization never takes this path.
@@ -260,12 +268,20 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
     approved=[item for item,key in requested if states['resources'][key]['status']=='PENDING_PROVISIONING']
     # Establish the worker ACL before any provider can open a connection.
     network=None
-    if requested:
+    if requested or require_network:
         try:
             network=reconcile_network(project_id,approved)
         except (OSError,ValueError,RuntimeError,subprocess.SubprocessError):
+            unavailable=approved
+            if require_network:
+                # Keep the verified baseline ACL even when an approved
+                # optional destination is unavailable.
+                network=reconcile_network(project_id,[])
+                unavailable=[item for item in approved if item['kind']=='connection'
+                             or (item['kind']=='access' and item['request']['access']['type']=='network')]
+                approved=[item for item in approved if item not in unavailable]
             for item,key in requested:
-                if item in approved:
+                if item in unavailable:
                     states['resources'][key]['status']='PENDING_NETWORK_POLICY'
     # Native resource operations are invoked only after explicit approval.
     for item,key in requested:
@@ -290,7 +306,9 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
                 from resource_connection import provision_connection
                 status,effective=provision_connection(item,network=network)
             state.update(status=status,effective=effective)
-            if status=='VERIFIED' and key in leases:state['verified_until']=leases[key]
+            verification=postgres_verifications.get(key)
+            if status=='VERIFIED' and verification is not None and verification.verified_until is not None:
+                state['verified_until']=verification.verified_until
             if 'worker_hostname' in effective:state['worker_hostname']=effective['worker_hostname']
             if kind=='security_exception':state['expires_at']=item['request'][kind]['expires_at']
             state['verified_at']=now.isoformat()
