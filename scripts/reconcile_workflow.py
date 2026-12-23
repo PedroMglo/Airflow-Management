@@ -223,7 +223,8 @@ def reconcile_project(manifest,revision,receipt,published,dry_run):
         return {'project_id':p['id'],'status':'AWAITING_ROLLOUT',
                 'effective_commit':effective['commit'] if effective else None,'desired_commit':p['commit']},False
     source=prepare_source(p);before=admission_state(current_states(),p['id'])
-    states=reconcile(p['id'],p['commit'],source,deployment_issue=deployment_issue)
+    layout={'effective_project':effective,'require_network':True} if 'deployment_resource_hashes' in effective else {}
+    states=reconcile(p['id'],p['commit'],source,deployment_issue=deployment_issue,**layout)
     states.setdefault('projects',{})[p['id']]={'enabled':True,'manager_commit':revision}
     atomic_json(CATALOG,states)
     changed=before!=admission_state(states,p['id'])

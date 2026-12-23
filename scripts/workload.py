@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 from validation.connections import POSTGRES_CLIENT_CERTIFICATE, certificate_only
+from validation.governance import volume_registration
 from validation.https_egress import private_endpoint_name
 
 if __package__:
@@ -26,7 +27,17 @@ else:
     from runtime_parameters import normalized_parameters
 
 
-def public_connections(projects,*,compose=False,include_certificate_only=True):
+def deployment_envelopes(project):
+    """The DEV catalog may declare more resources than the worker can receive."""
+    selected=project.get('deployment_resource_hashes')
+    envelopes=project.get('resource_envelopes',[])
+    if selected is None:return envelopes
+    if project['environment']!='development':
+        raise ValueError('Partial resource layouts are only allowed in development')
+    return [item for item in envelopes if item['request_sha256'] in selected]
+
+
+def public_connections(projects,*,compose=False,include_certificate_only=True,operational=False):
     """Native AIRFLOW_CONN JSON for pure metadata parsing; never include credentials.
 
     The approved LocalFilesystemBackend remains first for actual secret lookup.
@@ -35,7 +46,7 @@ def public_connections(projects,*,compose=False,include_certificate_only=True):
     result={}
     for project in projects:
         if not project['enabled']:continue
-        for item in project.get('resource_envelopes',[]):
+        for item in deployment_envelopes(project) if operational else project.get('resource_envelopes',[]):
             if item['kind']!='connection':continue
             bindings = item.get('bindings', {})
             if not include_certificate_only and bindings.get('authentication') == POSTGRES_CLIENT_CERTIFICATE:
@@ -123,7 +134,7 @@ def _group_overlay(projects, policy, *, target_environment=None):
         environments.add(env)
         if not re.fullmatch("[a-z][a-z0-9-]{2,47}", pid) or env not in selected["manifest_environments"]:
             raise ValueError("Unexpected deployment environment or project identity")
-        if 'dbt' in project['components']:
+        if 'dbt' in project['components'] and project.get('dbt_profile_ready',True):
             worker.append({'type':'bind','source':state+'/generated/dbt-profiles/'+pid,
                            'target':'/opt/airflow/dbt-profiles/'+pid,'read_only':True,
                            'bind':{'create_host_path':False,'selinux':'z'}})
@@ -132,7 +143,7 @@ def _group_overlay(projects, policy, *, target_environment=None):
         else:
             key = pid + "-git"
             bind(key, "/run/airflow-secrets/" + key)
-        for item in project["resource_envelopes"]:
+        for item in deployment_envelopes(project):
             if (
                 item["project_id"] != pid
                 or item.get("environment", "conformance") != env
@@ -144,13 +155,11 @@ def _group_overlay(projects, policy, *, target_environment=None):
                 name, target, mode = (
                     value[k] for k in ("volume", "mount_path", "mode")
                 )
-                allowed = policy["volumes"].get(pid, {}).get(name)
+                allowed = volume_registration(policy, pid, value)
                 physical=(allowed or {}).get("name",name)
                 local=physical.removeprefix(prefix)
                 if (
                     not allowed
-                    or allowed["mount_path"] != target
-                    or allowed["mode"] != mode
                     # Explicitly approved nested named volumes may shadow a
                     # directory in the same project's state (e.g. OAuth state).
                     # No path is inferred from a consumer or outside these roots.
@@ -223,7 +232,7 @@ def _group_overlay(projects, policy, *, target_environment=None):
     services = {
         "worker": {
             "volumes": worker,
-            "environment": {**public_connections(projects,compose=True,include_certificate_only=False),"OPENLINEAGE_NAMESPACE": "data-platform-" + env,"AIRFLOW_MANAGEMENT_ENVIRONMENT":selected["id"]},
+            "environment": {**public_connections(projects,compose=True,include_certificate_only=False,operational=True),"OPENLINEAGE_NAMESPACE": "data-platform-" + env,"AIRFLOW_MANAGEMENT_ENVIRONMENT":selected["id"]},
         }
     }
     if init:
@@ -295,8 +304,8 @@ def overlay(projects,policy,*,target_environment=None):
         worker=part['services'].pop('worker')
         backend=state+'/'+worker_backend(group['projects'][0]['id'],policy).relative_to(state_root(selected['id'])).as_posix()
         routes = [item['bindings']['https_proxy'] for project in group['projects']
-                  for item in project['resource_envelopes'] if 'https_proxy' in item.get('bindings', {})]
-        endpoints = [item for project in group['projects'] for item in project['resource_envelopes']
+                  for item in deployment_envelopes(project) if 'https_proxy' in item.get('bindings', {})]
+        endpoints = [item for project in group['projects'] for item in deployment_envelopes(project)
                      if 'private_endpoint' in item.get('bindings', {})]
         if routes or endpoints:
             if profile['scope'] != 'project':
