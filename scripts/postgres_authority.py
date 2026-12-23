@@ -5,6 +5,7 @@ import json
 import re
 import stat
 import subprocess
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -20,6 +21,11 @@ PRIVATE_AUTHORITIES = {
 }
 STANDARD_AUTHORITIES = {name.lower() for name in (PUBLIC_MANAGER, *PRIVATE_AUTHORITIES.values())}
 REPOSITORY_NAME = re.compile(r'[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?/[A-Za-z0-9_.-]{1,100}')
+
+
+@dataclass(frozen=True)
+class ConnectionVerification:
+    verified_until: str | None
 
 
 def private_evidence(folder, name, limit):
@@ -83,12 +89,12 @@ def native_receipt(folder, connection_id, binding, repository=PUBLIC_MANAGER, *,
     return binding | {'receipt_sha256': match[1]}, match[2]
 
 
-def postgres_connection_lease(item, policy, state):
+def postgres_connection_verification(item, policy, state):
     """The registry opts in per project or exact Connection, within one environment."""
     requests = policy.get('postgres_authority', {})
     if item['project_id'] not in requests or item['kind'] != 'connection':
         if item.get('bindings', {}).get('authentication') == POSTGRES_CLIENT_CERTIFICATE:
-            raise ValueError('PostgreSQL certificate authentication requires an authority lease')
+            raise ValueError('PostgreSQL certificate authentication requires an authority verification')
         return None
     contract = item['request']
     if contract['connection']['conn_type'] != 'postgres':
@@ -121,6 +127,8 @@ def postgres_connection_lease(item, policy, state):
             raise ValueError('Invalid Connection registration for a separate private PostgreSQL authority')
     elif repository != PUBLIC_MANAGER and (repository != PRIVATE_AUTHORITIES[environment] or source != 'github'):
         raise ValueError('Invalid PostgreSQL authority repository for this environment')
+    private_current_report = source == 'github' and repository != PUBLIC_MANAGER
+    verification_command = 'verify-connect-receipt' if private_current_report else 'verify-receipt'
     verifier_commit = registration.get('manager_commit', '')
     receipt_commit = registration.get('receipt_commit', verifier_commit if repository == PUBLIC_MANAGER else '')
     if any(not isinstance(sha, str) or not re.fullmatch(r'[0-9a-f]{40}', sha)
@@ -145,7 +153,12 @@ def postgres_connection_lease(item, policy, state):
         raise ValueError('PostgreSQL evidence does not match the authorized Airflow Connection')
 
     tools = state / 'tools' / 'postgres-authority'
-    checkout = tools / 'checkout'
+    # Stage a reviewed verifier alongside the active one before changing the
+    # policy. Rollback can select its previous pin without changing the host.
+    pinned_checkout = tools / 'checkouts' / verifier_commit
+    if pinned_checkout.parent.is_symlink() or pinned_checkout.is_symlink():
+        raise ValueError('PostgreSQL verifier checkout must not be a symbolic link')
+    checkout = pinned_checkout if pinned_checkout.exists() else tools / 'checkout'
     git = ['git', '-C', str(checkout)]
     status = ['status', '--porcelain', '--untracked-files=all']
     if repository != PUBLIC_MANAGER:
@@ -155,7 +168,7 @@ def postgres_connection_lease(item, policy, state):
         raise ValueError('PostgreSQL verifier must be at the approved clean revision')
 
     def verify(receipt_path, binding_path):
-        command = [str(tools / 'bin' / 'python'), '-IB', str(checkout / 'postgresctl'), 'admin', 'verify-receipt',
+        command = [str(tools / 'bin' / 'python'), '-IB', str(checkout / 'postgresctl'), 'admin', verification_command,
                    str(receipt_path), str(binding_path), str(key_path), receipt_commit, '--environment', environment]
         return subprocess.run(command, cwd=checkout, capture_output=True, check=True, timeout=25)
 
@@ -173,9 +186,13 @@ def postgres_connection_lease(item, policy, state):
     else:
         raise ValueError('Unknown PostgreSQL receipt source')
     proof = json.loads(result.stdout)
-    # The verifier rejects receipts older than two hours. Keep the same upper
-    # bound at task admission and preserve any earlier expiry in the receipt.
+    expires_at = datetime.fromisoformat(proof['expires_at']) if proof.get('expires_at') else None
+    if private_current_report:
+        return ConnectionVerification(expires_at.isoformat() if expires_at is not None else None)
+
+    # The legacy verifier requires a recent observation as well as respecting
+    # any explicit expiry. Retain the same limit at task admission in this mode.
     deadline = datetime.fromisoformat(proof['verified_at']) + timedelta(hours=2)
-    if proof.get('expires_at'):
-        deadline = min(deadline, datetime.fromisoformat(proof['expires_at']))
-    return deadline.isoformat()
+    if expires_at is not None:
+        deadline = min(deadline, expires_at)
+    return ConnectionVerification(deadline.isoformat())

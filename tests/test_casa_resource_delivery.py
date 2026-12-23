@@ -18,7 +18,7 @@ from scripts.workload import overlay
 
 
 class ResourceDeliveryTests(unittest.TestCase):
-    def test_prepare_retains_operational_version_until_credential_inputs_exist(self):
+    def test_dev_publishes_bundle_without_mounting_pending_credentials(self):
         import gitops_deploy as deploy
         for ready in [False,True]:
             with self.subTest(ready=ready),tempfile.TemporaryDirectory() as temp,ExitStack() as stack:
@@ -48,12 +48,11 @@ class ResourceDeliveryTests(unittest.TestCase):
                 stack.enter_context(patch.object(deploy,'generate',side_effect=lambda *a,old=old,new=new,**k:{'projects':[
                     old if k['manifests'][0].get('commit_sha')=='a'*40 else new]}))
                 plan=deploy.prepare(root/'output')
-                self.assertEqual(plan['index']['projects'][0]['commit'],('b' if ready else 'a')*40)
-                if ready:self.assertEqual(plan['deferred_projects'],{})
-                else:
-                    pending=plan['deferred_projects']['alpha']
-                    self.assertEqual(pending['status'],'PENDING_CREDENTIALS')
-                    self.assertEqual(pending['resources'],['credentials:alpha_raw'])
+                project=plan['index']['projects'][0]
+                self.assertEqual(project['commit'],'b'*40)
+                self.assertEqual(project['deployment_resource_hashes'],['approved'] if ready else [])
+                self.assertEqual(project['resource_envelopes'],[declaration])
+                self.assertEqual(plan['deferred_projects'],{})
 
     def test_missing_credential_or_certificate_defers_before_worker_staging(self):
         with tempfile.TemporaryDirectory() as temp,patch('resource_connection.state_root',return_value=Path(temp)):

@@ -22,6 +22,7 @@ from runtime_policy import (
 )
 
 from validation.connections import public_connection
+from validation.governance import volume_registration
 from validation.https_egress import (
     https_proxy_binding,
     private_endpoint_binding,
@@ -142,8 +143,8 @@ def provision_resource(item):
 def provision_access(item):
     value=item['request']['access'];profile,worker=inspect_worker(item['project_id'])
     if value['type']=='network':return 'PENDING_NETWORK_POLICY',{'reason':'Network access must be reconciled with all approved endpoint requests in the native kernel ACL'}
-    allowed=authority()['volumes'].get(item['project_id'],{}).get(value['volume'])
-    if not allowed or any(allowed[k]!=value[k] for k in ['mount_path','mode']):
+    allowed=volume_registration(authority(),item['project_id'],value)
+    if not allowed:
         return 'PENDING_CONTROL',{'reason':'Named volume/path/mode not centrally enabled'}
     mounts=[m for m in worker['Mounts'] if m.get('Name')==allowed.get('name',value['volume']) and m['Destination']==value['mount_path']]
     if len(mounts)!=1 or mounts[0]['RW']!=(value['mode']=='rw'):
