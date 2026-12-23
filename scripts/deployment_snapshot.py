@@ -6,12 +6,17 @@ All existing networks and durable volumes remain external; nothing is deleted.
 import json
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 from platform_environment import compose_project, state_root
 from resource_requests import ROOT
 
 SERVICES=['api','scheduler','dag-processor','worker','triggerer']
+
+
+class UnhealthyServices(RuntimeError):
+    pass
 
 
 def live_services(*, require_worker=True, expected_services=None):
@@ -37,17 +42,33 @@ def live_services(*, require_worker=True, expected_services=None):
     if not required<=services.keys() or missing_worker or len(services)!=len(selected) or any(
         obj['Config']['Labels']['com.docker.compose.project'] != project
         or not obj['State']['Running'] or obj['State'].get('Paused')
-        or obj['State'].get('Health', {}).get('Status') != 'healthy'
         for obj in inspected
     ):
         raise RuntimeError('Unhealthy or ambiguous Airflow installation')
+    unhealthy = sorted(name for name, obj in services.items()
+                       if obj['State'].get('Health', {}).get('Status') != 'healthy')
+    if unhealthy:
+        raise UnhealthyServices('Unhealthy Airflow services: ' + ', '.join(unhealthy))
     return services
 
 
+def snapshot_services(*, require_worker):
+    deadline = time.monotonic() + 60
+    while True:
+        try:
+            return live_services(require_worker=require_worker)
+        except UnhealthyServices:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise
+            time.sleep(min(5, remaining))
+
+
 def capture(folder, *, require_worker=True):
+    live = snapshot_services(require_worker=require_worker)
     folder=Path(folder);folder.mkdir(parents=True,mode=0o700,exist_ok=True)
     services={};networks={};volumes={}
-    for service,info in live_services(require_worker=require_worker).items():
+    for service,info in live.items():
         cfg=info['Config'];host=info['HostConfig']
         value={'image':info['Image'],'entrypoint':cfg['Entrypoint'],'command':cfg['Cmd'],'user':cfg['User'],
             'working_dir':cfg['WorkingDir'],'hostname':cfg['Hostname'],'environment':cfg['Env'],
