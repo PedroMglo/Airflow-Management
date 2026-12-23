@@ -1111,7 +1111,7 @@
           "project": "pdkp",
           "instance": "postgres-airflow-prd",
           "manager_commit": "14801cf52cbe766ad428ebae0731ec0223ef7164",
-          "receipt_commit": "47d07cd0266eb3fa5cdd9aef3f061e2253b49d22",
+          "receipt_commit": "15d37078826f0091ab941653375bd229fcadc4d6",
           "receipt_source": "github",
           "receipt_repository": "PedroMglo/postgresql-prd-authority",
           "issuer_key_sha256": "20287f480232df7b82a810af6536ec5b56a4e7d67a3ba446d93b6b921c04298c",
