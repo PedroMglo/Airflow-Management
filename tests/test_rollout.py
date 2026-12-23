@@ -494,7 +494,10 @@ class RolloutTests(unittest.TestCase):
                 self.assertEqual(deploy.apply(target, recover_rolled_back=failed)['status'], 'PENDING_APPROVAL')
                 prepare.assert_called_once_with(target, receipt=receipt)
                 verify_live.assert_called_once_with('img', previous, receipt['projects'],
-                                                    worker_images=None, selected={'beta'})
+                                                    worker_images=None, selected={'beta'}, development_recovery=True)
+                prepare.reset_mock()
+                self.assertEqual(deploy.apply(target)['status'], 'PENDING_APPROVAL')
+                prepare.assert_called_once_with(target, receipt=receipt)
                 states.return_value['projects']['alpha']['enabled'] = True
                 with self.assertRaisesRegex(RuntimeError, 'already be blocked'):
                     deploy.apply(target, recover_rolled_back=failed)

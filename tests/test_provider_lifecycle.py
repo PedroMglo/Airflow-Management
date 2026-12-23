@@ -278,6 +278,38 @@ class WorkerTests(unittest.TestCase):
         )
         grant.assert_not_called()
 
+    def test_dev_reconciles_base_network_when_an_approved_endpoint_is_unavailable(self):
+        coordinator, project, item = self.setup_reconciliation("approve")
+        project["environment"] = "development"
+        project["deployment_resource_hashes"] = [item["request_sha256"]]
+        network = coordinator.reconcile_network
+        network.side_effect = [RuntimeError("optional endpoint unavailable"), {"default_policy": "drop"}]
+        grant = self.enterContext(patch.object(driver, "provision_connection"))
+        self.enterContext(patch.object(coordinator, "postgres_connection_verification", return_value=None))
+        states = coordinator.reconcile(
+            "test", project["commit"], self.root, state_path=self.root / "state.json",
+            effective_project=project, require_network=True,
+        )
+        self.assertEqual(states["resources"]["test:connection:test_example"]["status"], "PENDING_NETWORK_POLICY")
+        self.assertEqual(network.call_args_list[-1].args, ("test", []))
+        grant.assert_not_called()
+
+    def test_dev_new_approval_waits_for_the_scoped_worker_layout(self):
+        coordinator, project, _ = self.setup_reconciliation("approve")
+        project["environment"] = "development"
+        project["deployment_resource_hashes"] = []
+        network = coordinator.reconcile_network
+        network.side_effect = None
+        network.return_value = {"default_policy": "drop"}
+        grant = self.enterContext(patch.object(driver, "provision_connection"))
+        states = coordinator.reconcile(
+            "test", project["commit"], self.root, state_path=self.root / "state.json",
+            effective_project=project, require_network=True,
+        )
+        self.assertEqual(states["resources"]["test:connection:test_example"]["status"], "PENDING_RESOURCE_DEPLOYMENT")
+        network.assert_called_once_with("test", [])
+        grant.assert_not_called()
+
     def test_missing_postgres_receipt_blocks_connection_before_network_or_provider(self):
         coordinator, project, _ = self.setup_reconciliation("approve")
         check_receipt = self.enterContext(patch.object(
