@@ -76,15 +76,15 @@ class PostgresAuthorityTests(unittest.TestCase):
             self.assertIsNone(bridge.postgres_connection_verification(self.item | {'request': request}, self.policy, self.state))
             verifier.assert_not_called()
 
-    def test_durable_mode_rejects_receipts_without_a_private_current_report(self):
-        self.registration['receipt_mode'] = 'current_authority'
-        for source in ('file', 'github'):
-            with (self.subTest(source=source),
-                  patch.object(bridge.subprocess, 'run') as verifier,
-                  self.assertRaisesRegex(ValueError, 'requires a current private authority report')):
-                self.registration['receipt_source'] = source
-                bridge.postgres_connection_verification(self.item, self.policy, self.state)
-            verifier.assert_not_called()
+    def test_public_report_keeps_the_recent_receipt_verifier(self):
+        self.registration['receipt_source'] = 'github'
+        result = subprocess.CompletedProcess([], 0, b'{"verified_at": "2026-01-01T10:00:00Z"}')
+        with (patch.object(bridge.subprocess, 'check_output', side_effect=['a' * 40, b'']),
+              patch.object(bridge, 'native_receipt', return_value=(self.binding, '{}')),
+              patch.object(bridge.subprocess, 'run', return_value=result) as verifier):
+            verification = bridge.postgres_connection_verification(self.item, self.policy, self.state)
+        self.assertEqual(verification, bridge.ConnectionVerification('2026-01-01T12:00:00+00:00'))
+        self.assertEqual(verifier.call_args.args[0][4], 'verify-receipt')
 
     def test_selected_verifier_can_be_staged_without_replacing_the_legacy_checkout(self):
         root = self.state / 'tools' / 'postgres-authority'
@@ -138,9 +138,10 @@ class PostgresAuthorityTests(unittest.TestCase):
               patch.object(bridge, 'native_receipt', return_value=(other_binding, '{}')) as native,
               patch.object(bridge.subprocess, 'run',
                            return_value=subprocess.CompletedProcess([], 0, json.dumps(proof).encode())) as verifier):
-            for item in (self.item, other):
-                self.assertEqual(bridge.postgres_connection_verification(item, self.policy, self.state),
-                                 bridge.ConnectionVerification('2026-01-01T12:00:00+00:00'))
+            self.assertEqual(bridge.postgres_connection_verification(self.item, self.policy, self.state),
+                             bridge.ConnectionVerification('2026-01-01T12:00:00+00:00'))
+            self.assertEqual(bridge.postgres_connection_verification(other, self.policy, self.state),
+                             bridge.ConnectionVerification(None))
         first, second = [call.args[0] for call in verifier.call_args_list]
         self.assertEqual(first[-4:], [str(first_key), 'a' * 40, '--environment', 'dev'])
         self.assertEqual(second[-4:], [str(other_key), 'b' * 40, '--environment', 'dev'])
@@ -244,7 +245,7 @@ class PostgresAuthorityTests(unittest.TestCase):
               patch.object(bridge.subprocess, 'run', return_value=proof) as verifier,
               patch.object(bridge, 'gh', side_effect=[metadata, ticket, [report]]) as getter):
             self.assertEqual(bridge.postgres_connection_verification(self.item, self.policy, self.state),
-                             bridge.ConnectionVerification('2026-01-01T12:00:00+00:00'))
+                             bridge.ConnectionVerification(None))
             self.assertEqual([call.args for call in getter.call_args_list],
                              [('GET', endpoint), ('GET', endpoint + '/issues/42'),
                               ('GET', endpoint + '/issues/42/comments?per_page=100&page=1')])
@@ -313,11 +314,10 @@ class PostgresAuthorityTests(unittest.TestCase):
                   ('GET', endpoint + '/comments?per_page=100&page=1', 'private-reader'): [report],
               }[(method, path, token)]) as getter):
             self.assertEqual(bridge.postgres_connection_verification(self.item, self.policy, self.state),
-                             bridge.ConnectionVerification('2026-01-01T12:00:00+00:00'))
+                             bridge.ConnectionVerification(None))
             self.assertEqual(getter.call_count, 2)
             verifier.assert_called_once()
 
-        self.registration['receipt_mode'] = 'current_authority'
         for expires_at, expected in ((None, None), ('2026-02-01T10:30:00Z', '2026-02-01T10:30:00+00:00')):
             payload = proof if expires_at is None else proof | {'expires_at': expires_at}
             result = subprocess.CompletedProcess([], 0, json.dumps(payload).encode())

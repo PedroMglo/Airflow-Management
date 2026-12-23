@@ -181,15 +181,14 @@ Connection. Operations mostra `Blocked` com a razão
 `PENDING_POSTGRES_AUTHORITY` quando a prova falta ou diverge. O estado só passa
 a `VERIFIED` após o teste do provider no worker.
 
-Para grants verificados numa autoridade privada, selecione
-`receipt_mode: "current_authority"` com `receipt_source: "github"` e fixe um
-`manager_commit` que disponibilize `postgresctl admin verify-connect-receipt`.
+Para grants verificados numa autoridade privada com `receipt_source: "github"`,
+fixe um `manager_commit` que disponibilize `postgresctl admin verify-connect-receipt`.
 A reconciliação lê o relatório canónico atual e mantém a autorização sem
 prazo artificial quando o recibo assinado não tem `expires_at`. Quando o
 recibo tem uma data de expiração explícita, o Airflow aplica-a antes de
-admitir novas tasks. A compatibilidade com provas de ficheiro e verificadores
-anteriores usa `receipt_mode: "recent"` por omissão e conserva o limite de
-duas horas. Prepare o checkout do verificador e qualifique-o no ambiente
+admitir novas tasks. A compatibilidade com provas de ficheiro e relatórios
+legados do repositório público conserva o limite de duas horas. Prepare o
+checkout do verificador e qualifique-o no ambiente
 isolado antes de atualizar os registos. Após a atualização, reconcilie o
 catálogo para substituir os estados antigos. O
 `receipt_commit` continua a identificar a revisão do recibo assinado.
@@ -221,6 +220,6 @@ Para um lote selado, a renovação é uma nova execução autorizada do workflow
 PostgreSQL com o manifesto previamente aprovado. O reconciliador revê os
 recursos no PRE e no POST e atualiza o relatório do mesmo issue. Se a nova
 assinatura citar outra revisão pública do Manager, aprove o novo
-`receipt_commit` no registo Airflow. Em `current_authority`, um grant sem
-expiração explícita pode continuar a usar o recibo atual enquanto a autoridade
-mantiver o pedido verificado.
+`receipt_commit` no registo Airflow. Um grant sem expiração explícita pode
+continuar a usar o recibo atual enquanto a autoridade privada mantiver o
+pedido verificado.

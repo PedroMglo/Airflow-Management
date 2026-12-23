@@ -127,15 +127,8 @@ def postgres_connection_verification(item, policy, state):
             raise ValueError('Invalid Connection registration for a separate private PostgreSQL authority')
     elif repository != PUBLIC_MANAGER and (repository != PRIVATE_AUTHORITIES[environment] or source != 'github'):
         raise ValueError('Invalid PostgreSQL authority repository for this environment')
-    receipt_mode = registration.get('receipt_mode', 'recent')
-    if receipt_mode == 'current_authority':
-        if source != 'github' or repository == PUBLIC_MANAGER:
-            raise ValueError('Durable PostgreSQL verification requires a current private authority report')
-        verification_command = 'verify-connect-receipt'
-    elif receipt_mode == 'recent':
-        verification_command = 'verify-receipt'
-    else:
-        raise ValueError('Invalid PostgreSQL receipt mode')
+    private_current_report = source == 'github' and repository != PUBLIC_MANAGER
+    verification_command = 'verify-connect-receipt' if private_current_report else 'verify-receipt'
     verifier_commit = registration.get('manager_commit', '')
     receipt_commit = registration.get('receipt_commit', verifier_commit if repository == PUBLIC_MANAGER else '')
     if any(not isinstance(sha, str) or not re.fullmatch(r'[0-9a-f]{40}', sha)
@@ -194,7 +187,7 @@ def postgres_connection_verification(item, policy, state):
         raise ValueError('Unknown PostgreSQL receipt source')
     proof = json.loads(result.stdout)
     expires_at = datetime.fromisoformat(proof['expires_at']) if proof.get('expires_at') else None
-    if receipt_mode == 'current_authority':
+    if private_current_report:
         return ConnectionVerification(expires_at.isoformat() if expires_at is not None else None)
 
     # The legacy verifier requires a recent observation as well as respecting
