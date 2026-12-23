@@ -45,7 +45,8 @@ def render(data, output, *, production=False):
         'workers': {'secrets_backend':'airflow.secrets.local_filesystem.LocalFilesystemBackend',
                     'secrets_backend_kwargs':json.dumps({'connections_file_path':'/run/airflow-connections/connections.json','variables_file_path':'/run/airflow-connections/variables.json'})},
         'api_auth': {'jwt_secret_cmd':'cat /run/airflow-secrets/jwt-secret'},
-        'api': {'secret_key_cmd':'cat /run/airflow-secrets/api-secret', 'base_url':'http://localhost:19880' if production else 'http://localhost:18880', 'workers':'1'},
+        # A relative URL keeps PRD browser redirects on the HTTPS ingress origin.
+        'api': {'secret_key_cmd':'cat /run/airflow-secrets/api-secret', 'base_url':'/' if production else 'http://localhost:18880', 'workers':'1'},
         'logging': {'logging_level':'INFO'},
         'openlineage': {'config_path':'/run/openlineage/config.yml',
                         'namespace':namespace,
