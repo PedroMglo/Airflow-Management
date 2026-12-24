@@ -503,6 +503,24 @@
           "schema": "home_telemetry",
           "login": "home_telemetry_postgres_raw",
           "authentication": "postgres_client_certificate"
+        },
+        "pdkp_home_mcp_eval_writer": {
+          "project_id": "pdkp",
+          "conn_id": "pdkp_home_mcp_eval_writer",
+          "host": "postgres-mesh-dev",
+          "port": 5432,
+          "schema": "pdkp_home_dev",
+          "login": "pdkp_home_mcp_eval_writer_dev",
+          "authentication": "postgres_client_certificate"
+        },
+        "pdkp_personal_mcp_eval_writer": {
+          "project_id": "pdkp",
+          "conn_id": "pdkp_personal_mcp_eval_writer",
+          "host": "postgres-mesh-dev",
+          "port": 5432,
+          "schema": "pdkp_personal_dev",
+          "login": "pdkp_personal_mcp_eval_writer_dev",
+          "authentication": "postgres_client_certificate"
         }
       },
       "project_profiles": {
@@ -615,6 +633,38 @@
             "mount_path": "/opt/airflow/project-state/pdkp/personal_state",
             "mode": "rw",
             "directory_mode": "0700"
+          },
+          "pdkp_home_document_source": {
+            "name": "airflow-management_pdkp-dev-home-document-source",
+            "mount_path": "/opt/airflow/project-state/pdkp/home_document_source",
+            "mode": "ro"
+          },
+          "pdkp_home_document_state": {
+            "name": "airflow-management_pdkp-dev-home-document-state",
+            "mount_path": "/opt/airflow/project-state/pdkp/home_document_state",
+            "mode": "rw",
+            "directory_mode": "0700"
+          },
+          "pdkp_home_mcp_eval_transport": {
+            "name": "airflow-management_pdkp-dev-home-mcp-eval-transport",
+            "mount_path": "/opt/airflow/project-state/pdkp/home_mcp_eval_transport",
+            "mode": "ro"
+          },
+          "pdkp_personal_document_source": {
+            "name": "airflow-management_pdkp-dev-personal-document-source",
+            "mount_path": "/opt/airflow/project-state/pdkp/personal_document_source",
+            "mode": "ro"
+          },
+          "pdkp_personal_document_state": {
+            "name": "airflow-management_pdkp-dev-personal-document-state",
+            "mount_path": "/opt/airflow/project-state/pdkp/personal_document_state",
+            "mode": "rw",
+            "directory_mode": "0700"
+          },
+          "pdkp_personal_mcp_eval_transport": {
+            "name": "airflow-management_pdkp-dev-personal-mcp-eval-transport",
+            "mount_path": "/opt/airflow/project-state/pdkp/personal_mcp_eval_transport",
+            "mode": "ro"
           }
         },
         "home-water": {
