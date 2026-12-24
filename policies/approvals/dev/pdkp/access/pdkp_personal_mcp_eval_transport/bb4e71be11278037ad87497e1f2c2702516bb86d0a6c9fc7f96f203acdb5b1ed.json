@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "pdkp_personal_mcp_eval_transport",
+  "issue_number": 1046,
+  "kind": "access",
+  "project_id": "pdkp",
+  "request_sha256": "bb4e71be11278037ad87497e1f2c2702516bb86d0a6c9fc7f96f203acdb5b1ed",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "a2148548850cee615996871ee1c05d1c309d4ef2",
+    "path": "airflow/contracts/access/pdkp_personal_mcp_eval_transport.yml",
+    "repository": "PedroMglo-Labs/knowledge-base"
+  }
+}
