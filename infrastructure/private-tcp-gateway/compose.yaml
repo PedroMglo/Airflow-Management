@@ -1,0 +1,26 @@
+services:
+  gateway:
+    image: ${PROJECT_TCP_GATEWAY_IMAGE:?Set the reviewed gateway image ID or immutable digest}
+    pull_policy: never
+    container_name: ${PROJECT_TCP_GATEWAY_CONTAINER:?Set the registered container name}
+    user: "101:101"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=8m,mode=1777"]
+    pids_limit: 64
+    mem_limit: 64m
+    restart: unless-stopped
+    extra_hosts:
+      reviewed-ssh-peer: ${PROJECT_TCP_GATEWAY_PEER_IP:?Set the reviewed private SSH endpoint address}
+    networks:
+      frontend:
+        aliases: ["${PROJECT_TCP_GATEWAY_HOST:?Set the registered worker hostname}"]
+      outbound: {}
+networks:
+  frontend:
+    name: ${PROJECT_TCP_GATEWAY_NETWORK:?Set the registered private project network}
+    internal: true
+  outbound:
+    external: true
+    name: ${PROJECT_TCP_GATEWAY_OUTBOUND_NETWORK:?Set the reviewed outbound network}
