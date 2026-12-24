@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "pdkp_personal_document_source",
+  "issue_number": 1044,
+  "kind": "access",
+  "project_id": "pdkp",
+  "request_sha256": "cb6121b8f5525b7f851ca5e39e5054525d79ee1b46eb6cd746a306fe7c7493fa",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "a2148548850cee615996871ee1c05d1c309d4ef2",
+    "path": "airflow/contracts/access/pdkp_personal_document_source.yml",
+    "repository": "PedroMglo-Labs/knowledge-base"
+  }
+}
