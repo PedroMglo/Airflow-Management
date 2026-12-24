@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "pdkp_document_google_oauth",
+  "issue_number": 1039,
+  "kind": "access",
+  "project_id": "pdkp",
+  "request_sha256": "0a25f759664ee17c85dc010ae49e37b9b271882356b5b0d2481ba10d54cd100d",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "a2148548850cee615996871ee1c05d1c309d4ef2",
+    "path": "airflow/contracts/access/pdkp_document_google_oauth.yml",
+    "repository": "PedroMglo-Labs/knowledge-base"
+  }
+}
