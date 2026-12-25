@@ -326,7 +326,7 @@ def retire_unapproved_deployments(repo, target, manifest, current_issue=None):
     return closed
 
 
-def retire_applied_predecessors(repo, manifest, current_issue):
+def retire_applied_predecessors(repo, manifest, current_issue, *, pulls=None):
     """Only invoked after a native PASS receipt for the selected manifest.
 
     Historical merged promotions can never become current by replaying the old
@@ -348,9 +348,15 @@ def retire_applied_predecessors(repo, manifest, current_issue):
         raise ValueError("Verified deployment receipt differs from current administrative promotion")
     older = set(history[1:])
     candidates = {}
-    for pr in pages(prefix + "/pulls?state=all&base=main"):
+    scope = f"{MARKER}{manifest['project_id']} {manifest['environment']} "
+    if pulls is None:
+        pulls = pages(prefix + "/pulls?state=all&base=main")
+    for pr in pulls:
+        body = pr.get("body") or ""
+        if not body.startswith(scope):
+            continue
         if pr["state"] == "open" or (pr.get("merged_at") and pr.get("merge_commit_sha") in older):
-            match = re.match(r"^<!-- platform-deployment [^\n]+ -->\n\nRefs #([1-9][0-9]*) ", pr.get("body") or "")
+            match = re.match(r"^<!-- platform-deployment [^\n]+ -->\n\nRefs #([1-9][0-9]*) ", body)
             if match:
                 candidates[int(match[1])] = pr
     closed = []
