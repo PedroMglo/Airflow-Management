@@ -284,6 +284,24 @@ def verified_private_endpoint(item, profile, worker, policy):
     return str(ipaddress.IPv4Address(attachment['IPAddress'])), target['port']
 
 
+def available_private_requests(project_id, approved_items):
+    """Select approved routes with an independently verified dedicated bridge."""
+    candidates = [item for item in approved_items if item.get('bindings', {}).get('private_endpoint')]
+    if not candidates:
+        return []
+    profile, worker = inspect_worker(project_id)
+    policy = authority()
+    available = []
+    for item in candidates:
+        try:
+            endpoint = verified_private_endpoint(item, profile, worker, policy)
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+            continue
+        if endpoint is not None:
+            available.append(item)
+    return available
+
+
 def reconcile_network(project_id,approved_items):
     profile,worker=inspect_worker(project_id)
     policy=authority()
