@@ -16,6 +16,7 @@ from platform_environment import state_root, worker_backend
 from postgres_authority import postgres_connection_verification
 from provision_connections import atomic_json, revoke_backend
 from resource_provisioning import (
+    available_private_requests,
     provision_access,
     provision_exception,
     provision_resource,
@@ -274,11 +275,22 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
         except (OSError,ValueError,RuntimeError,subprocess.SubprocessError):
             unavailable=approved
             if require_network:
-                # Keep the verified baseline ACL even when an approved
-                # optional destination is unavailable.
-                network=reconcile_network(project_id,[])
-                unavailable=[item for item in approved if item['kind']=='connection'
-                             or (item['kind']=='access' and item['request']['access']['type']=='network')]
+                # DEV can retain separately verified private bridges when
+                # an optional peer fails. Recheck them when applying the ACL.
+                available = []
+                if p['environment'] == 'development':
+                    available = available_private_requests(project_id, approved)
+                try:
+                    network = reconcile_network(project_id, available)
+                except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+                    if not available:
+                        raise
+                    available = []
+                    network = reconcile_network(project_id, [])
+                unavailable = [item for item in approved if item not in available and (
+                    item['kind'] == 'connection'
+                    or (item['kind'] == 'access' and item['request']['access']['type'] == 'network')
+                )]
                 approved=[item for item in approved if item not in unavailable]
             for item,key in requested:
                 if item in unavailable:
