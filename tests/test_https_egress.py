@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from resource_provisioning import (
+    available_private_requests,
     reconcile_network,
     verified_https_proxy,
     verified_private_endpoint,
@@ -248,6 +249,11 @@ class PrivateEndpointTests(unittest.TestCase):
             reconcile_network(PROJECT, [item])
             self.assertEqual({entry for entry in apply.call_args.args[2] if entry[1] == 5432}, {("172.20.3.9", 5432)})
             apply.reset_mock()
+            invalid = deepcopy(item)
+            invalid["bindings"]["private_endpoint"]["image"] = "sha256:" + "0" * 64
+            shared = item | {"bindings": {}}
+            self.assertEqual(available_private_requests(PROJECT, [invalid, shared, item]), [item])
+            apply.assert_not_called()
             for entry, key, wrong in (
                 (peer, "Image", "sha256:" + "0" * 64),
                 (peer["HostConfig"], "PortBindings", {"5432/tcp": [{}]}),
