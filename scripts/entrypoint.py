@@ -2,6 +2,10 @@
 import os
 from pathlib import Path
 
+if (os.sys.argv[1:2] == ['dag-processor']
+        and os.environ.get('AIRFLOW_MANAGEMENT_DAG_GIT_SSH_DEADLINE') == '1'):
+    os.environ['PATH'] = '/opt/airflow/management/git-ssh-deadline:' + os.environ['PATH']
+
 root = Path('/run/airflow-secrets')
 for key, name in {
     'AIRFLOW__DATABASE__SQL_ALCHEMY_CONN': 'database-uri',
