@@ -107,7 +107,7 @@ def provision_runtime(item):
     if actual['RootFS']['Layers'][:len(base_layers)]!=base_layers:
         return 'DRIFT',{'reason':'Worker does not inherit the approved immutable dependency image'}
     for path,expected in attestation['locks'].items():
-        if path not in ['/tmp/airflow.lock','/tmp/dbt.lock','/tmp/dlt.lock']:
+        if path not in ['/tmp/airflow.lock','/tmp/dbt.lock','/tmp/dlt.lock','/tmp/mcp.lock']:
             return 'PENDING_AUDIT',{'reason':'Unrecognized runtime lock attestation'}
         installed='/opt/airflow/runtime-locks/'+Path(path).name
         observed=docker('exec',worker['Id'],'sha256sum',installed).split()[0]

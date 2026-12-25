@@ -161,6 +161,25 @@ class ImageSecurityExceptionTests(unittest.TestCase):
             with patch('resource_provisioning.production_image_accepted',return_value=False):
                 self.assertEqual(provision_runtime(item)[0],'PENDING_SECURITY')
 
+    def test_isolated_mcp_runtime_lock_must_match_the_reviewed_digest(self):
+        item={'kind':'runtime','id':RUNTIME,'project_id':PID,'environment':'development',
+              'request':{'runtime':{'type':'docker','image':IMAGE}},'bindings':{'dependencies_sha256':LOCK}}
+        worker={'Id':'synthetic-worker','Image':'derived','Config':{'Hostname':'synthetic'}}
+        lock_hash='a'*64
+        image_state=json.dumps([{'RootFS':{'Layers':['base']}}])
+        with tempfile.TemporaryDirectory() as area:
+            path=Path(area)/'policies/runtime-images.json'
+            path.parent.mkdir()
+            path.write_text(json.dumps({'images':{IMAGE:{'dependencies_sha256':LOCK,
+                'locks':{'/tmp/mcp.lock':lock_hash}}}}))
+            with patch('resource_provisioning.ROOT',Path(area)), \
+                    patch('resource_provisioning.inspect_worker',return_value=({'scope':'project'},worker)), \
+                    patch('resource_provisioning.docker',side_effect=[image_state,image_state,lock_hash]) as docker:
+                self.assertEqual(provision_runtime(item)[0],'VERIFIED')
+                docker.assert_called_with('exec',worker['Id'],'sha256sum','/opt/airflow/runtime-locks/mcp.lock')
+                docker.side_effect=[image_state,image_state,'b'*64]
+                self.assertEqual(provision_runtime(item)[0],'DRIFT')
+
     def test_image_binding_cannot_be_supplied_by_consumer_without_trusted_audit(self):
         request=load((ROOT/'policies/security-exceptions/casa_image_production_v2.yml').read_text())
         with self.assertRaises(ValueError):

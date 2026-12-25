@@ -194,6 +194,21 @@
         "findings_sha256": "345dd324674237cb08fb8b3bb4bcd4799aa0f62e2692e8c2635a52a4b8092d31",
         "matches": 1
       }
+    },
+    "sha256:c982f8dff5e09be778357d20ebe7d78dfb47d75cf53c3c1f0e92bcda88b217a6": {
+      "dependencies_sha256": "10b65bc1359ba1a5629b7a35e5939f217046985bc0f54a9da7be92d6a28fc204",
+      "locks": {
+        "/tmp/airflow.lock": "fcc4152933393ab92c4c48ca3b67a8d6a670d78f10579a2aaa158499439a6ffd",
+        "/tmp/dbt.lock": "c57ed39c1db9224e9874e6bc56a6c8d1915faa6f079bc0eef49e8cc5c8270933",
+        "/tmp/dlt.lock": "10b65bc1359ba1a5629b7a35e5939f217046985bc0f54a9da7be92d6a28fc204",
+        "/tmp/mcp.lock": "01ff75e244b0e2bd6142ea51857af37a7272f0d92ca1d30fcb6bfb927d8945e8"
+      },
+      "audit_findings": [],
+      "image_audit_matches": 315,
+      "audit_date": "2026-12-25",
+      "production_allowed": false,
+      "validation": "docs/evidence/PDKP-MCP-DEV-RUNTIME-VALIDATION.json",
+      "image_audit": "docs/evidence/PDKP-MCP-DEV-RUNTIME-VALIDATION.json"
     }
   }
 }
