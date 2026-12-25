@@ -53,6 +53,9 @@ services:
   dag-processor:
     <<: *control
     extends: {file: compose.airflow.yaml, service: dag-processor}
+    environment:
+      <<: *environment
+      AIRFLOW_MANAGEMENT_DAG_GIT_SSH_DEADLINE: '0'
   triggerer:
     <<: *control
     extends: {file: compose.airflow.yaml, service: triggerer}
