@@ -9,10 +9,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import yaml
+
 ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT),str(ROOT/'scripts'),str(ROOT/'infrastructure/airflow')]
 from resource_gate import apply_gate, pending_resources
-from resource_requests import decision_comment
+from resource_requests import decision_comment, fetch_request, publish
 
 from validation.governance import bindings, discover, fingerprint, load, validate
 
@@ -80,6 +82,27 @@ class GovernanceTests(unittest.TestCase):
             self.assertTrue(validate(kind,contract,'fixture.yml','example',manager=True))
         self.assertTrue(validate('security_exception',sample('security_exception'),'example_exception.yml','example'))
 
+    def test_discovery_ignores_only_valid_expired_manager_exceptions(self):
+        value=sample('security_exception')
+        value['security_exception']['expires_at']='2020-01-01T00:00:00Z'
+        path='policies/security-exceptions/example_exception.yml'
+        commit='a'*40
+        project={'id':'example','branch':'main','commit':commit,'environment':'conformance'}
+        runtime=b'resources: {runtime: example_runtime}'
+        with patch('resource_requests.manager_file',side_effect=lambda *_: yaml.safe_dump(value).encode()), \
+             patch('resource_requests.git_file',return_value=runtime), \
+             patch('resource_requests.source',side_effect=[commit,'']), \
+             patch('resource_requests.subprocess.check_output',side_effect=[commit,path]), \
+             patch('resource_requests.envelope') as envelope, \
+             patch('resource_requests.link_discovered_resources'):
+            self.assertEqual(publish(project,commit),[])
+            envelope.assert_not_called()
+            with self.assertRaisesRegex(ValueError,'Security exception has expired'):
+                fetch_request(project,commit,path)
+            value['request']['required_by']=['different.domain.test']
+            with self.assertRaisesRegex(ValueError,'required_by must contain only this project DAG IDs'):
+                fetch_request(project,commit,path,skip_expired=True)
+
     def test_duplicate_yaml_keys_rejected(self):
         with self.assertRaises(ValueError):load('contract_version: 1\ncontract_version: 2\n')
 
@@ -126,7 +149,6 @@ class GovernanceTests(unittest.TestCase):
         self.assertEqual(dag.tasks[0].pool,'example_resources_pending')
 
     def test_connection_migration_preserves_hash_and_rejects_conflicting_alias(self):
-        import yaml
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp)/'airflow';legacy=root/'connections';modern=root/'contracts/connections'
             legacy.mkdir(parents=True);modern.mkdir(parents=True)
