@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "decision": "approve",
+  "environment": "development",
+  "id": "pdkp-py312-v1",
+  "issue_number": 1070,
+  "kind": "runtime",
+  "project_id": "pdkp",
+  "request_sha256": "4eb33b002c9cd56bcabb59c89991cd02a34e726db455fba293b3c2036065263e",
+  "source": {
+    "branch": "air-dev",
+    "commit_sha": "357b704c48346b51ff2e35559a9e622ee884636d",
+    "path": "airflow/contracts/runtimes/pdkp-py312-v1.yml",
+    "repository": "PedroMglo-Labs/knowledge-base"
+  }
+}
