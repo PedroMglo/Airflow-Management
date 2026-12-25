@@ -738,6 +738,7 @@ class RolloutTests(unittest.TestCase):
         with (
             tempfile.TemporaryDirectory() as temp,
             patch.object(deploy, "gh") as gh,
+            patch("deployment_requests.pages", return_value=[]) as pulls,
             patch("deployment_requests.publish_report") as report,
             patch("deployment_requests.retire_applied_predecessors") as retire,
         ):
@@ -765,11 +766,40 @@ class RolloutTests(unittest.TestCase):
                     current, json.loads(current.read_text()), plan
                 )
             self.assertNotIn("publication_pending", json.loads(current.read_text()))
-            retire.assert_called_once_with(deploy.authority()['repository'],manifest,10)
+            retire.assert_called_once_with(deploy.authority()['repository'],manifest,10,pulls=[])
+            pulls.assert_called_once()
             self.assertEqual(
                 [call.args[0] for call in gh.call_args_list],
                 ["GET", "PATCH", "GET", "POST"],
             )
+
+    def test_dev_publication_reads_open_and_historical_pull_requests_once(self):
+        projects = {"alpha": 10, "beta": 11}
+        manifests = {
+            project: {"project_id": project, "environment": "development", "branch": "air-dev", "commit_sha": "a" * 40}
+            for project in projects
+        }
+        receipt = {
+            "status": "PASS", "manager_commit": "head", "publication_pending": {"issues": projects},
+            "deployment_checks": {
+                project: {"status": "PASS", "project": project, "environment": "development", "branch": "air-dev",
+                          "sha": "a" * 40, "manager": "head"}
+                for project in projects
+            },
+        }
+        plan = {"requests": {project: {"issue": issue, "manifest": manifests[project]} for project, issue in projects.items()}}
+        with (
+            tempfile.TemporaryDirectory() as temp,
+            patch.object(deploy, "gh", return_value={"state": "closed"}),
+            patch("deployment_requests.pages", return_value=[]) as pulls,
+            patch("deployment_requests.publish_report"),
+            patch("deployment_requests.retire_applied_predecessors") as retire,
+        ):
+            current = Path(temp) / "current.json"
+            deploy.finish_publication(current, receipt, plan)
+        pulls.assert_called_once_with(f"repos/{deploy.authority()['repository']}/pulls?state=all&base=main")
+        self.assertEqual(retire.call_count, 2)
+        self.assertIs(retire.call_args_list[0].kwargs["pulls"], retire.call_args_list[1].kwargs["pulls"])
 
     def test_source_fetch_failure_has_a_fixed_reason_without_transport_details(self):
         import reconcile_workflow as workflow
