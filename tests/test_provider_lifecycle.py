@@ -302,7 +302,7 @@ class WorkerTests(unittest.TestCase):
         proof = {"default_policy": "drop", "network_namespace": "net", "worker_boot_id": "boot",
                  "worker_hostname": "worker"}
         network.side_effect = [RuntimeError("optional endpoint unavailable"), proof]
-        select = self.enterContext(patch.object(coordinator, "available_private_requests", return_value=[item]))
+        select = self.enterContext(patch.object(coordinator, "available_isolated_requests", return_value=[item]))
         grant = self.enterContext(patch.object(driver, "provision_connection", return_value=("VERIFIED", {})))
         self.enterContext(patch.object(coordinator, "postgres_connection_verification", return_value=None))
 

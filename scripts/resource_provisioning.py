@@ -284,17 +284,21 @@ def verified_private_endpoint(item, profile, worker, policy):
     return str(ipaddress.IPv4Address(attachment['IPAddress'])), target['port']
 
 
-def available_private_requests(project_id, approved_items):
-    """Select approved routes with an independently verified dedicated bridge."""
-    candidates = [item for item in approved_items if item.get('bindings', {}).get('private_endpoint')]
+def available_isolated_requests(project_id, approved_items):
+    """Select approved private bridges and dedicated HTTPS proxy listeners."""
+    candidates = [
+        item for item in approved_items
+        if item.get('bindings', {}).get('https_proxy') or item.get('bindings', {}).get('private_endpoint')
+    ]
     if not candidates:
         return []
     profile, worker = inspect_worker(project_id)
     policy = authority()
     available = []
     for item in candidates:
+        verify = verified_https_proxy if item['bindings'].get('https_proxy') else verified_private_endpoint
         try:
-            endpoint = verified_private_endpoint(item, profile, worker, policy)
+            endpoint = verify(item, profile, worker, policy)
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
             continue
         if endpoint is not None:
