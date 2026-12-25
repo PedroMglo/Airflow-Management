@@ -25,6 +25,7 @@ ROOT=Path(__file__).resolve().parents[1]
 FOLDERS={'connections':'connection','runtimes':'runtime','resources':'resource','access':'access'}
 KINDS=(*FOLDERS.values(),'security_exception')
 DEPENDENCY_AUDIT_EVIDENCE=re.compile(r'docs/evidence/DEPENDENCY-AUDIT-[A-Z0-9_-]+\.json')
+EXPIRED_SECURITY_EXCEPTION='Security exception has expired'
 
 
 class StrictLoader(yaml.SafeLoader):
@@ -67,7 +68,7 @@ def validate(kind,value,filename,project_id,*,manager=False,now=None):
     elif kind=='security_exception':
         if not manager:errors.append('Security exceptions are manager-only')
         expires=datetime.fromisoformat(item['expires_at'])
-        if expires <= (now or datetime.now(UTC)):errors.append('Security exception has expired')
+        if expires <= (now or datetime.now(UTC)):errors.append(EXPIRED_SECURITY_EXCEPTION)
     elif kind=='resource' and not item['pool'].startswith(project_id.replace('-','_')+'_'):
         errors.append('Pool must belong to this project namespace')
     return errors
