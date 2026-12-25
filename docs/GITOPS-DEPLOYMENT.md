@@ -319,6 +319,11 @@ aprovação nativa desse hash. O worker verifica a bridge e permite TCP apenas
 para o IP do serviço nessa rede. As Connections sem binding privado continuam
 a usar os destinos registados nas redes já partilhadas.
 
+Se uma rota falhar durante a reconciliação DEV, o Manager pode admitir as
+rotas aprovadas em bridges privadas que consiga verificar separadamente. A
+ACL mantém a política de rejeição por omissão e os restantes recursos de
+rede ficam pendentes até à próxima verificação.
+
 ## Medição dos automatismos
 
 O inventário Actions em UTC de 15-12-2026, 10:38–11:38, é a referência anterior
