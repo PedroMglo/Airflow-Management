@@ -16,7 +16,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [dev, prd]
+        # A reviewed DEV rollout verifies its own resources. Starting a second
+        # job for the same release can occupy the sole DEV runner before rollout.
+        target: ${{ fromJSON(github.event_name == 'workflow_run' && '["prd"]' || '["dev", "prd"]') }}
     env:
       AIRFLOW_MANAGEMENT_ENVIRONMENT: ${{ matrix.target }}
     if: >-
@@ -34,7 +36,8 @@ jobs:
       queue: single
     environment: ${{ matrix.target == 'prd' && 'production' || 'development' }}
     runs-on: ["${{ matrix.target == 'prd' && 'airflow-production-vps' || 'airflow-production' }}"]
-    timeout-minutes: 10
+    # DEV uses the default GitHub Actions job budget for a full reconciliation.
+    timeout-minutes: ${{ matrix.target == 'prd' && 10 || 360 }}
     steps:
       - name: Checkout protected administrative main only
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
