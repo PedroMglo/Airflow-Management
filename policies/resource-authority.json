@@ -743,18 +743,164 @@
               "worker_network": "airflow-management_home-telemetry-private-postgres-mesh-dev"
             }
           }
+        },
+        "pdkp-model-pool-dev": {
+          "ports": [
+            2222
+          ],
+          "private_endpoints": {
+            "pdkp": {
+              "container": "pdkp-dev-model-pool-gateway",
+              "image": "sha256:df98faaa8cbc612c7dc5d9d67207aabe254d1821a012fc123c660dbd9830c0d9",
+              "worker_network": "airflow-management_pdkp-private-pdkp-model-pool-dev"
+            }
+          }
         }
       },
       "postgres_authority": {
         "pdkp": {
-          "instance": "postgres-mesh-dev",
-          "issuer_key_sha256": "1348a20c559958c44fb8688d6cd9a61985f43151979398cfc7b1e0bc40b68fa4",
-          "manager_commit": "14801cf52cbe766ad428ebae0731ec0223ef7164",
-          "project": "pdkp",
-          "receipt_commit": "15d37078826f0091ab941653375bd229fcadc4d6",
-          "receipt_repository": "PedroMglo/postgresql-dev-authority",
-          "receipt_source": "github",
-          "system_identifier_sha256": "c9b374b283f207a2f5741b21c0cbbcb553db3ea259c63d390dbce0e13768e121"
+          "connections": {
+            "pdkp_home_activate": {
+              "instance": "postgres-mesh-dev",
+              "issuer_key_sha256": "1348a20c559958c44fb8688d6cd9a61985f43151979398cfc7b1e0bc40b68fa4",
+              "manager_commit": "14801cf52cbe766ad428ebae0731ec0223ef7164",
+              "project": "pdkp",
+              "receipt_commit": "15d37078826f0091ab941653375bd229fcadc4d6",
+              "receipt_repository": "PedroMglo/postgresql-dev-authority",
+              "receipt_source": "github",
+              "system_identifier_sha256": "c9b374b283f207a2f5741b21c0cbbcb553db3ea259c63d390dbce0e13768e121"
+            },
+            "pdkp_home_dbt": {
+              "instance": "postgres-mesh-dev",
+              "issuer_key_sha256": "1348a20c559958c44fb8688d6cd9a61985f43151979398cfc7b1e0bc40b68fa4",
+              "manager_commit": "14801cf52cbe766ad428ebae0731ec0223ef7164",
+              "project": "pdkp",
+              "receipt_commit": "15d37078826f0091ab941653375bd229fcadc4d6",
+              "receipt_repository": "PedroMglo/postgresql-dev-authority",
+              "receipt_source": "github",
+              "system_identifier_sha256": "c9b374b283f207a2f5741b21c0cbbcb553db3ea259c63d390dbce0e13768e121"
+            },
+            "pdkp_home_index_control": {
+              "instance": "postgres-mesh-dev",
+              "issuer_key_sha256": "1348a20c559958c44fb8688d6cd9a61985f43151979398cfc7b1e0bc40b68fa4",
+              "manager_commit": "14801cf52cbe766ad428ebae0731ec0223ef7164",
+              "project": "pdkp",
+              "receipt_commit": "15d37078826f0091ab941653375bd229fcadc4d6",
+              "receipt_repository": "PedroMglo/postgresql-dev-authority",
+              "receipt_source": "github",
+              "system_identifier_sha256": "c9b374b283f207a2f5741b21c0cbbcb553db3ea259c63d390dbce0e13768e121"
+            },
+            "pdkp_home_index_writer": {
+              "instance": "postgres-mesh-dev",
+              "issuer_key_sha256": "1348a20c559958c44fb8688d6cd9a61985f43151979398cfc7b1e0bc40b68fa4",
+              "manager_commit": "14801cf52cbe766ad428ebae0731ec0223ef7164",
+              "project": "pdkp",
+              "receipt_commit": "15d37078826f0091ab941653375bd229fcadc4d6",
+              "receipt_repository": "PedroMglo/postgresql-dev-authority",
+              "receipt_source": "github",
+              "system_identifier_sha256": "c9b374b283f207a2f5741b21c0cbbcb553db3ea259c63d390dbce0e13768e121"
+            },
+            "pdkp_home_inventory": {
+              "instance": "postgres-mesh-dev",
+              "issuer_key_sha256": "1348a20c559958c44fb8688d6cd9a61985f43151979398cfc7b1e0bc40b68fa4",
+              "manager_commit": "14801cf52cbe766ad428ebae0731ec0223ef7164",
+              "project": "pdkp",
+              "receipt_commit": "15d37078826f0091ab941653375bd229fcadc4d6",
+              "receipt_repository": "PedroMglo/postgresql-dev-authority",
+              "receipt_source": "github",
+              "system_identifier_sha256": "c9b374b283f207a2f5741b21c0cbbcb553db3ea259c63d390dbce0e13768e121"
+            },
+            "pdkp_personal_activate": {
+              "instance": "postgres-mesh-dev",
+              "issuer_key_sha256": "1348a20c559958c44fb8688d6cd9a61985f43151979398cfc7b1e0bc40b68fa4",
+              "manager_commit": "14801cf52cbe766ad428ebae0731ec0223ef7164",
+              "project": "pdkp",
+              "receipt_commit": "15d37078826f0091ab941653375bd229fcadc4d6",
+              "receipt_repository": "PedroMglo/postgresql-dev-authority",
+              "receipt_source": "github",
+              "system_identifier_sha256": "c9b374b283f207a2f5741b21c0cbbcb553db3ea259c63d390dbce0e13768e121"
+            },
+            "pdkp_personal_dbt": {
+              "instance": "postgres-mesh-dev",
+              "issuer_key_sha256": "1348a20c559958c44fb8688d6cd9a61985f43151979398cfc7b1e0bc40b68fa4",
+              "manager_commit": "14801cf52cbe766ad428ebae0731ec0223ef7164",
+              "project": "pdkp",
+              "receipt_commit": "15d37078826f0091ab941653375bd229fcadc4d6",
+              "receipt_repository": "PedroMglo/postgresql-dev-authority",
+              "receipt_source": "github",
+              "system_identifier_sha256": "c9b374b283f207a2f5741b21c0cbbcb553db3ea259c63d390dbce0e13768e121"
+            },
+            "pdkp_personal_index_control": {
+              "instance": "postgres-mesh-dev",
+              "issuer_key_sha256": "1348a20c559958c44fb8688d6cd9a61985f43151979398cfc7b1e0bc40b68fa4",
+              "manager_commit": "14801cf52cbe766ad428ebae0731ec0223ef7164",
+              "project": "pdkp",
+              "receipt_commit": "15d37078826f0091ab941653375bd229fcadc4d6",
+              "receipt_repository": "PedroMglo/postgresql-dev-authority",
+              "receipt_source": "github",
+              "system_identifier_sha256": "c9b374b283f207a2f5741b21c0cbbcb553db3ea259c63d390dbce0e13768e121"
+            },
+            "pdkp_personal_index_writer": {
+              "instance": "postgres-mesh-dev",
+              "issuer_key_sha256": "1348a20c559958c44fb8688d6cd9a61985f43151979398cfc7b1e0bc40b68fa4",
+              "manager_commit": "14801cf52cbe766ad428ebae0731ec0223ef7164",
+              "project": "pdkp",
+              "receipt_commit": "15d37078826f0091ab941653375bd229fcadc4d6",
+              "receipt_repository": "PedroMglo/postgresql-dev-authority",
+              "receipt_source": "github",
+              "system_identifier_sha256": "c9b374b283f207a2f5741b21c0cbbcb553db3ea259c63d390dbce0e13768e121"
+            },
+            "pdkp_personal_inventory": {
+              "instance": "postgres-mesh-dev",
+              "issuer_key_sha256": "1348a20c559958c44fb8688d6cd9a61985f43151979398cfc7b1e0bc40b68fa4",
+              "manager_commit": "14801cf52cbe766ad428ebae0731ec0223ef7164",
+              "project": "pdkp",
+              "receipt_commit": "15d37078826f0091ab941653375bd229fcadc4d6",
+              "receipt_repository": "PedroMglo/postgresql-dev-authority",
+              "receipt_source": "github",
+              "system_identifier_sha256": "c9b374b283f207a2f5741b21c0cbbcb553db3ea259c63d390dbce0e13768e121"
+            },
+            "pdkp_postgres_archive": {
+              "instance": "postgres-mesh-dev",
+              "issuer_key_sha256": "1348a20c559958c44fb8688d6cd9a61985f43151979398cfc7b1e0bc40b68fa4",
+              "manager_commit": "14801cf52cbe766ad428ebae0731ec0223ef7164",
+              "project": "pdkp",
+              "receipt_commit": "15d37078826f0091ab941653375bd229fcadc4d6",
+              "receipt_repository": "PedroMglo/postgresql-dev-authority",
+              "receipt_source": "github",
+              "system_identifier_sha256": "c9b374b283f207a2f5741b21c0cbbcb553db3ea259c63d390dbce0e13768e121"
+            },
+            "pdkp_postgres_raw": {
+              "instance": "postgres-mesh-dev",
+              "issuer_key_sha256": "1348a20c559958c44fb8688d6cd9a61985f43151979398cfc7b1e0bc40b68fa4",
+              "manager_commit": "14801cf52cbe766ad428ebae0731ec0223ef7164",
+              "project": "pdkp",
+              "receipt_commit": "15d37078826f0091ab941653375bd229fcadc4d6",
+              "receipt_repository": "PedroMglo/postgresql-dev-authority",
+              "receipt_source": "github",
+              "system_identifier_sha256": "c9b374b283f207a2f5741b21c0cbbcb553db3ea259c63d390dbce0e13768e121"
+            },
+            "pdkp_home_mcp_eval_writer": {
+              "instance": "postgres-mesh-dev",
+              "issuer_key_sha256": "1348a20c559958c44fb8688d6cd9a61985f43151979398cfc7b1e0bc40b68fa4",
+              "manager_commit": "14801cf52cbe766ad428ebae0731ec0223ef7164",
+              "project": "pdkp",
+              "receipt_commit": "306833b1cdeadeadd8f366fc7f8889c7fdd8a8d7",
+              "receipt_repository": "PedroMglo/postgresql-dev-authority",
+              "receipt_source": "github",
+              "system_identifier_sha256": "c9b374b283f207a2f5741b21c0cbbcb553db3ea259c63d390dbce0e13768e121"
+            },
+            "pdkp_personal_mcp_eval_writer": {
+              "instance": "postgres-mesh-dev",
+              "issuer_key_sha256": "1348a20c559958c44fb8688d6cd9a61985f43151979398cfc7b1e0bc40b68fa4",
+              "manager_commit": "14801cf52cbe766ad428ebae0731ec0223ef7164",
+              "project": "pdkp",
+              "receipt_commit": "306833b1cdeadeadd8f366fc7f8889c7fdd8a8d7",
+              "receipt_repository": "PedroMglo/postgresql-dev-authority",
+              "receipt_source": "github",
+              "system_identifier_sha256": "c9b374b283f207a2f5741b21c0cbbcb553db3ea259c63d390dbce0e13768e121"
+            }
+          }
         },
         "home-telemetry": {
           "connections": {
