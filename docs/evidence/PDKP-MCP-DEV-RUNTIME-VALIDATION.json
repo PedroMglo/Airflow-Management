@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "observed_at": "2026-12-25",
+  "scope": "Managed DEV worker candidate and synthetic validation",
+  "image": "sha256:c982f8dff5e09be778357d20ebe7d78dfb47d75cf53c3c1f0e92bcda88b217a6",
+  "image_manifest_linux_amd64": "sha256:1f51d76af9bb686efd9077cafb9a2267a130d56d577d3e2014647225fb673522",
+  "base_image": "sha256:7947dca4f75a61a17b13873e88c93afbe80dbf6dc163008f30dbf82ef9db5785",
+  "recipe": "infrastructure/runtime/extend-dlt.Dockerfile",
+  "build_network": "none",
+  "components": {
+    "mcp": "1.30.0",
+    "pypdf": "7.2.0"
+  },
+  "locks_sha256": {
+    "airflow": "fcc4152933393ab92c4c48ca3b67a8d6a670d78f10579a2aaa158499439a6ffd",
+    "dbt": "c57ed39c1db9224e9874e6bc56a6c8d1915faa6f079bc0eef49e8cc5c8270933",
+    "dlt": "10b65bc1359ba1a5629b7a35e5939f217046985bc0f54a9da7be92d6a28fc204",
+    "mcp": "01ff75e244b0e2bd6142ea51857af37a7272f0d92ca1d30fcb6bfb927d8945e8"
+  },
+  "airflow_smoke": {
+    "consumer_commit": "a2148548850cee615996871ee1c05d1c309d4ef2",
+    "dags_parsed": 9,
+    "import_errors": 0,
+    "synthetic_pdf_read_write": "PASS",
+    "pip_check_dlt_mcp": "PASS",
+    "log_sha256": "43fb1cad99b59a053f0465ce562e1215244d36ae876df551d3a2c8214906ccc5"
+  },
+  "python_audit": {
+    "tool": "pip-audit",
+    "results": {
+      "airflow": {
+        "dependencies": 184,
+        "findings": 0,
+        "report_sha256": "643ea121f194a1e52dbc438246ffb097d0ff870b6990d85bb953eee16a5c66ac"
+      },
+      "dbt": {
+        "dependencies": 70,
+        "findings": 0,
+        "report_sha256": "25a5bc7faa0ffdf69863081278142207f88bc4473be788cffe4d29520a8cada1"
+      },
+      "mcp": {
+        "dependencies": 31,
+        "findings": 0,
+        "report_sha256": "a2218b59d62b613d6c39b5a66e75fd4f3257a0c7a19caa8d4a5f848dd054f2bb"
+      },
+      "dlt-upstream": {
+        "dependencies": 49,
+        "findings": 0,
+        "report_sha256": "ea257b58a49c2898d70d6277b2549538272edf8608cf4da7f0980372d01443ef"
+      }
+    },
+    "dlt_note": "PyPI audited the same upstream dlt version; the image contains the existing Manager-patched simplejson build."
+  },
+  "image_audit": {
+    "tool": "Grype 0.122.1",
+    "database_built_at": "2026-12-24T06:22:58Z",
+    "report_sha256": "7c840e3b8862ba57a3266062f55f3f7625f0e8939b9c935399b75e5d9a49ffbb",
+    "verified_layers": 55,
+    "matches": 315,
+    "ignored_findings": 0,
+    "by_severity": {
+      "Medium": 200,
+      "High": 79,
+      "Critical": 2,
+      "Low": 25,
+      "Negligible": 7,
+      "Unknown": 2
+    },
+    "python_matches": 0
+  },
+  "production_allowed": false,
+  "managed_dev_end_to_end": "PENDING"
+}
