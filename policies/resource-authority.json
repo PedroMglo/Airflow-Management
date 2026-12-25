@@ -743,6 +743,18 @@
               "worker_network": "airflow-management_home-telemetry-private-postgres-mesh-dev"
             }
           }
+        },
+        "pdkp-model-pool-dev": {
+          "ports": [
+            2222
+          ],
+          "private_endpoints": {
+            "pdkp": {
+              "container": "pdkp-dev-model-pool-gateway",
+              "image": "sha256:df98faaa8cbc612c7dc5d9d67207aabe254d1821a012fc123c660dbd9830c0d9",
+              "worker_network": "airflow-management_pdkp-private-pdkp-model-pool-dev"
+            }
+          }
         }
       },
       "postgres_authority": {
