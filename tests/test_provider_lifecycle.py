@@ -294,6 +294,28 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(network.call_args_list[-1].args, ("test", []))
         grant.assert_not_called()
 
+    def test_dev_keeps_a_verified_private_connection_when_full_egress_fails(self):
+        coordinator, project, item = self.setup_reconciliation("approve")
+        project["environment"] = "development"
+        project["deployment_resource_hashes"] = [item["request_sha256"]]
+        network = coordinator.reconcile_network
+        proof = {"default_policy": "drop", "network_namespace": "net", "worker_boot_id": "boot",
+                 "worker_hostname": "worker"}
+        network.side_effect = [RuntimeError("optional endpoint unavailable"), proof]
+        select = self.enterContext(patch.object(coordinator, "available_private_requests", return_value=[item]))
+        grant = self.enterContext(patch.object(driver, "provision_connection", return_value=("VERIFIED", {})))
+        self.enterContext(patch.object(coordinator, "postgres_connection_verification", return_value=None))
+
+        states = coordinator.reconcile(
+            "test", project["commit"], self.root, state_path=self.root / "state.json",
+            effective_project=project, require_network=True,
+        )
+
+        select.assert_called_once_with("test", [item])
+        self.assertEqual(network.call_args_list[-1].args, ("test", [item]))
+        grant.assert_called_once_with(item, network=proof)
+        self.assertEqual(states["resources"]["test:connection:test_example"]["status"], "VERIFIED")
+
     def test_dev_new_approval_waits_for_the_scoped_worker_layout(self):
         coordinator, project, _ = self.setup_reconciliation("approve")
         project["environment"] = "development"
