@@ -268,14 +268,18 @@ def security_bindings(p,commit,value):
 
 
 
-def fetch_request(p,commit,path,*,skip_expired=False):
+class ExpiredSecurityException(ValueError):
+    """The manager exception is valid apart from its expiry."""
+
+
+def fetch_request(p,commit,path):
     kind=kind_for_path(path)
     content=manager_file(commit,path) if kind=='security_exception' else git_file(p,commit,path)
     if len(content)>32768:raise ValueError('Contract exceeds32KiB')
     value=load(content.decode())
     errors=validate(kind,value,Path(path).name,p['id'],manager=kind=='security_exception')
-    if skip_expired and kind=='security_exception' and errors==[EXPIRED_SECURITY_EXCEPTION]:
-        return None
+    if kind=='security_exception' and errors==[EXPIRED_SECURITY_EXCEPTION]:
+        raise ExpiredSecurityException(EXPIRED_SECURITY_EXCEPTION)
     if errors:raise ValueError('; '.join(errors))
     return value
 
@@ -565,9 +569,11 @@ def publish(p,commit):
         if selected_runtime is None:
             selected_runtime=load(git_file(p,p['commit'],'airflow/project.yml'))['resources']['runtime']
         if value['security_exception']['runtime_id']!=selected_runtime:continue
-        # An expired approval remains invalid without blocking other requests.
-        value=fetch_request(p,manager_commit,path,skip_expired=True)
-        if value is None:continue
+        try:
+            value=fetch_request(p,manager_commit,path)
+        except ExpiredSecurityException:
+            # An expired approval remains invalid without blocking other requests.
+            continue
         item=envelope(p,manager_commit,path,value)
         found[(item['kind'],item['id'])]=item
     result=[]

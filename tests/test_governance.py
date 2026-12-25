@@ -101,7 +101,7 @@ class GovernanceTests(unittest.TestCase):
                 fetch_request(project,commit,path)
             value['request']['required_by']=['different.domain.test']
             with self.assertRaisesRegex(ValueError,'required_by must contain only this project DAG IDs'):
-                fetch_request(project,commit,path,skip_expired=True)
+                fetch_request(project,commit,path)
 
     def test_duplicate_yaml_keys_rejected(self):
         with self.assertRaises(ValueError):load('contract_version: 1\ncontract_version: 2\n')
