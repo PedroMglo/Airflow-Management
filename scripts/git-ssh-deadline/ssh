@@ -1,0 +1,4 @@
+#!/bin/sh
+# Keep the Git provider's arguments, including its host-key and identity settings.
+exec /usr/bin/timeout --kill-after=5s 90s /usr/bin/ssh \
+    -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=2 "$@"

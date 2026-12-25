@@ -1,2 +1,9 @@
 [extend]
 useDefault = true
+
+[[allowlists]]
+description = "Pinned SHA-256 of the existing PDKP DEV PostgreSQL issuer public key"
+condition = "AND"
+paths = ['^policies/resource-authority\.json$']
+regexTarget = "match"
+regexes = ['^issuer_key_sha256": "1348a20c559958c44fb8688d6cd9a61985f43151979398cfc7b1e0bc40b68fa4"$']
