@@ -240,6 +240,9 @@ class EvidenceTests(unittest.TestCase):
             "wave.raw.ingest": {
                 "run_key": "uuid", "tasks": {"dlt": "ingestion.load"}, "state_subdir": "recorder",
             },
+            "wave.raw.snapshot": {
+                "run_key": "uuid", "tasks": {"dlt": "ingestion.snapshot"}, "dlt_evidence": "load",
+            },
             "wave.marts.build": {"run_key": "hex", "tasks": {"dbt": "transformation.build_models"}},
         }
         dev = {
@@ -271,6 +274,10 @@ class EvidenceTests(unittest.TestCase):
             "pipeline": {"pipeline_name": "wave"},
             "load_packages": [{"state": "loaded", "jobs": [{"state": "completed_jobs"}]}],
         })
+        snapshot_load = place_artifact("wave.raw.snapshot", "dlt", 1, "load_info.json", {
+            "pipeline": {"pipeline_name": "snapshot_without_cursor"},
+            "load_packages": [{"state": "loaded", "jobs": [{"state": "completed_jobs"}]}],
+        })
         checkpoint = Path(dev["dlt_state_dir"]) / "development/recorder/wave/state.json"
         checkpoint.parent.mkdir(parents=True)
         checkpoint.write_text(json.dumps({
@@ -290,7 +297,7 @@ class EvidenceTests(unittest.TestCase):
             dag = path.split("/")[4]
             if "?state=success" in path:
                 return {"dag_runs": [{"dag_run_id": "shared-run-id", "bundle_version": dev["commit"], "dag_versions": []}]}
-            number = 1 if dag == "wave.raw.ingest" else 2
+            number = 2 if dag == "wave.marts.build" else 1
             return {"task_instances": [{
                 "state": "success", "hostname": "dev-worker", "map_index": -1,
                 "task_id": next(iter(bindings[dag]["tasks"].values())), "try_number": number,
@@ -308,29 +315,113 @@ class EvidenceTests(unittest.TestCase):
             patch.object(promotion, "state_root", return_value=state),
             patch.object(promotion, "validation_tree", return_value="same-tree"),
             patch.object(promotion, "authority", return_value=config),
-            patch.object(promotion, "docker", side_effect=(responses + [layers, layers]) * 2),
+            patch.object(promotion, "docker", side_effect=(responses + [layers, layers]) * 4),
             patch.object(promotion, "client", return_value=api),
             patch.object(promotion.subprocess, "run", side_effect=read_artifact),
         ):
             self.assertEqual(promotion.missing_dev_checks(dev["components"], promotion.dev_proofs(candidate, self.inputs["runtime"])), [])
+            snapshot_load.unlink()
+            self.assertEqual(promotion.observe_dev_proofs(candidate, self.inputs["runtime"]), {})
+            snapshot_load.write_text(json.dumps({
+                "pipeline": {"pipeline_name": "snapshot_without_cursor"},
+                "load_packages": [{"state": "loaded", "jobs": [{"state": "completed_jobs"}]}],
+            }))
+            checkpoint.unlink()
+            self.assertEqual(promotion.observe_dev_proofs(candidate, self.inputs["runtime"]), {})
+            checkpoint.write_text(json.dumps({
+                "pipeline_name": "wave", "_state_version": 2,
+                "sources": {"source": {"resources": {"stream": {
+                    "incremental": {"cursor": {"initial_value": 0, "last_value": 1}},
+                }}}},
+            }))
             results.unlink()
             self.assertEqual(promotion.observe_dev_proofs(candidate, self.inputs["runtime"]), {})
 
+    def test_dlt_evidence_modes_are_explicit_and_keep_legacy_bindings_unchanged(self):
+        bindings = {
+            "wave.raw.ingest": {"run_key": "uuid", "tasks": {"dlt": "ingestion.load"}},
+            "wave.marts.build": {"run_key": "uuid", "tasks": {"dbt": "transformation.build_models"}},
+        }
+        project = {"components": ["airflow", "dbt", "dlt"], "promotion_artifact_tasks": bindings}
+        serialized = json.dumps(bindings)
+        self.assertIs(promotion.promotion_tasks(project, bindings), bindings)
+        self.assertEqual(json.dumps(bindings), serialized)
+        self.assertNotIn("dlt_evidence", bindings["wave.raw.ingest"])
+        explicit = bindings | {
+            "wave.raw.ingest": bindings["wave.raw.ingest"] | {"dlt_evidence": "incremental"},
+        }
+        self.assertIs(promotion.promotion_tasks(project | {"promotion_artifact_tasks": explicit}, bindings), explicit)
+        for mode in ("load", "invalid", None, False, [], {}):
+            with self.subTest(mode=mode), self.assertRaises(ValueError):
+                promotion.promotion_tasks(project | {"promotion_artifact_tasks": bindings | {
+                    "wave.raw.ingest": bindings["wave.raw.ingest"] | {"dlt_evidence": mode},
+                }}, bindings)
+        with self.assertRaisesRegex(ValueError, "Invalid dlt evidence mode"):
+            promotion.promotion_tasks(project | {"promotion_artifact_tasks": bindings | {
+                "wave.marts.build": bindings["wave.marts.build"] | {"dlt_evidence": "load"},
+            }}, bindings)
+        with self.assertRaisesRegex(ValueError, "do not match"):
+            promotion.promotion_tasks(project, [*bindings, "wave.raw.snapshot"])
+
         with self.assertRaisesRegex(ValueError, "omit a project component"):
-            promotion.promotion_tasks(dev | {"promotion_artifact_tasks": {
+            promotion.promotion_tasks(project | {"promotion_artifact_tasks": {
                 dag: {"run_key": "uuid", "tasks": {"dbt": "transformation.build_models"}} for dag in bindings
             }}, bindings)
         with self.assertRaisesRegex(ValueError, "Invalid native run key"):
-            promotion.promotion_tasks(dev | {"promotion_artifact_tasks": {
+            promotion.promotion_tasks(project | {"promotion_artifact_tasks": {
                 dag: binding | {"run_key": "auto"} for dag, binding in bindings.items()
             }}, bindings)
         with self.assertRaisesRegex(ValueError, "Invalid dlt state subdirectory"):
-            promotion.promotion_tasks(dev | {"promotion_artifact_tasks": bindings | {
+            promotion.promotion_tasks(project | {"promotion_artifact_tasks": bindings | {
                 "wave.marts.build": bindings["wave.marts.build"] | {"state_subdir": "recorder"},
             }}, bindings)
         self.assertIsNone(promotion.artifact_attempts({"dbt": "build"}, [{
             "task_id": "build", "state": "skipped", "map_index": -1, "try_number": 1,
         }]))
+
+    def test_native_snapshot_load_never_claims_incremental_progress(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        folder = root / "ingestion.snapshot/2/dlt"
+        folder.mkdir(parents=True)
+        path = folder / "load_info.json"
+        load = {"pipeline": {"pipeline_name": "snapshot"}, "load_packages": [{
+            "state": "loaded", "jobs": [{"state": "completed_jobs"}],
+        }]}
+        payload = {"artifacts": str(root), "components": ["dlt"], "state": str(root / "state"),
+                   "attempts": {"dlt": ["ingestion.snapshot", "2"]}, "dlt_evidence": "load"}
+
+        def observe(value):
+            return subprocess.run([sys.executable, "-B", "-c", promotion.ARTIFACTS],
+                                  input=json.dumps(value), text=True, capture_output=True, check=False)
+
+        path.write_text(json.dumps(load))
+        result = observe(payload)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout.removeprefix("NATIVE_OBSERVATION ")), {"load": True})
+        # Omitting the opt-in still requires a genuine checkpoint, even for a loaded package.
+        self.assertNotEqual(observe({k: v for k, v in payload.items() if k != "dlt_evidence"}).returncode, 0)
+        state = root / "state/snapshot/state.json"
+        state.parent.mkdir(parents=True)
+        state.write_text(json.dumps({
+            "pipeline_name": "snapshot", "_state_version": 2,
+            "sources": {"source": {"resources": {"stream": {
+                "incremental": {"cursor": {"initial_value": 0, "last_value": 1}},
+            }}}},
+        }))
+        self.assertEqual(observe(payload | {"dlt_evidence": "incremental"}).returncode, 0)
+        self.assertEqual(json.loads(observe(payload).stdout.removeprefix("NATIVE_OBSERVATION ")), {"load": True})
+        for change in ({"load_packages": []}, {"pipeline": {"pipeline_name": ""}},
+                       {"load_packages": [{"state": "loaded", "jobs": []}]},
+                       {"load_packages": [{"state": "loaded", "has_pending_transitions": True,
+                                           "jobs": [{"state": "completed_jobs"}]}]},
+                       {"load_packages": [{"state": "aborted", "jobs": [{"state": "completed_jobs"}]}]},
+                       {"load_packages": [{"state": "loaded", "jobs": [{"state": "failed_jobs"}]}]},
+                       {"load_packages": [{"state": "loaded", "jobs": [{"state": "completed_jobs", "failed_message": "failure"}]}]}):
+            with self.subTest(change=change):
+                path.write_text(json.dumps(load | change))
+                self.assertNotEqual(observe(payload).returncode, 0)
+        path.write_text(json.dumps(load))
+        self.assertNotEqual(observe(payload | {"attempts": {"dlt": ["ingestion.snapshot", "1"]}}).returncode, 0)
 
     def test_consumers_profiles_and_post(self):
         dev = self.matrix()
