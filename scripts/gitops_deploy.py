@@ -1120,6 +1120,7 @@ def apply(output, *, recover_rolled_back=None):
             time.sleep(3)
         else:raise RuntimeError('Native Airflow API did not expose the selected bundle versions')
         if active_runs(client(),drain):raise RuntimeError('Affected DagRun created during maintenance')
+        issue_snapshot = None
         for p in plan['index']['projects']:
             if p['enabled'] and p['id'] not in plan.get('deferred_projects',{}):
                 os.environ['RESOURCE_SOURCE_REPOSITORY']=str(Path(plan['snapshots'][p['id']]).parent/'repository.git')
@@ -1130,8 +1131,11 @@ def apply(output, *, recover_rolled_back=None):
                     observations=plan['resource_observations']
                     observation=observations[p['id']]
                     if observation['worker_identity']!=identity or scope['platform_change']:
+                        # Refresh issue metadata after startup and share it across DEV projects.
+                        if issue_snapshot is None and p.get('resource_envelopes'):
+                            issue_snapshot = issue_inventory()
                         states=reconcile(p['id'],p['commit'],plan['snapshots'][p['id']],
-                                         effective_project=p,require_network=True)
+                                         effective_project=p,require_network=True,issue_snapshot=issue_snapshot)
                     gaps=verify_resources(p,states,identity,allow_pending=True)
                     observation.update(worker_identity=identity,status='PENDING_RESOURCES' if gaps else 'VERIFIED')
                     if gaps:observation['pending_resources']=gaps
