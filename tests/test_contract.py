@@ -1,5 +1,4 @@
 """Adversarial administrative-boundary checks, not a sandbox claim."""
-import os
 import shutil
 import tempfile
 import unittest
@@ -10,27 +9,30 @@ import yaml
 from validation.project import check_project
 
 ROOT=Path(__file__).resolve().parents[1]
-REFERENCE=Path(os.environ.get('PLATFORM_REFERENCE_ROOT',str(ROOT/'.local/reference')))
 
 
 class ContractTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory(prefix='platform-contract-')
         self.path=Path(self.temp.name)
-        source=REFERENCE/'airflow' if REFERENCE.exists() else ROOT/'templates/project/airflow'
-        shutil.copytree(source,self.path/'airflow')
-        from scripts.deployments import get_project
-        self.approval=get_project('casa-inteligente')
-        if not REFERENCE.exists():
-            manifest=yaml.safe_load((self.path/'airflow/project.yml').read_text())
-            manifest.update(project_id=self.approval['id'],environment=self.approval['environment'],components=self.approval['components'])
-            manifest['ownership']={'owner':'PedroMglo','repository':self.approval['repository_slug']}
-            manifest['resources'].update(runtime=self.approval['runtime_id'],connections=self.approval['allowed_connections'],pools=self.approval['allowed_pools'])
-            (self.path/'airflow/project.yml').write_text(yaml.safe_dump(manifest))
-            folder=self.path/'airflow/contracts/connections';folder.mkdir(parents=True,exist_ok=True)
-            for conn_id in self.approval['allowed_connections']:
-                value={'contract_version':1,'connection':{'conn_id':conn_id,'conn_type':'postgres','description':'Synthetic unit-test metadata fixture','host':'postgres','port':5432,'schema':'fixture','login':None,'password':None,'extra':{'sslmode':'verify-full'}},'credentials':{'secret_ref':None},'request':{'project_id':self.approval['id'],'required_by':[self.approval['id']+'.domain.fixture'],'justification':'Teste sintético da fronteira administrativa do contrato'}}
-                (folder/(conn_id+'.yml')).write_text(yaml.safe_dump(value))
+        # Contract validation must not require a live or retired consumer.
+        shutil.copytree(ROOT/'templates/project/airflow',self.path/'airflow')
+        self.approval={
+            'id':'contract-fixture','repository_slug':'fixture/contract-fixture',
+            'environment':'conformance','components':['airflow','dlt','dbt','openlineage'],
+            'runtime_id':'fixture-py312-v1','allowed_connections':['contract_fixture_test_raw','contract_fixture_test_dbt'],
+            'allowed_pools':['fixture_dlt','fixture_tasks'],'max_state_mib':512,
+            'max_artifact_retention_days':30,
+        }
+        manifest=yaml.safe_load((self.path/'airflow/project.yml').read_text())
+        manifest.update(project_id=self.approval['id'],environment=self.approval['environment'],components=self.approval['components'])
+        manifest['ownership']={'owner':'fixture','repository':self.approval['repository_slug']}
+        manifest['resources'].update(runtime=self.approval['runtime_id'],connections=self.approval['allowed_connections'],pools=self.approval['allowed_pools'])
+        (self.path/'airflow/project.yml').write_text(yaml.safe_dump(manifest))
+        folder=self.path/'airflow/contracts/connections';folder.mkdir(parents=True,exist_ok=True)
+        for conn_id in self.approval['allowed_connections']:
+            value={'contract_version':1,'connection':{'conn_id':conn_id,'conn_type':'postgres','description':'Synthetic unit-test metadata fixture','host':'postgres','port':5432,'schema':'fixture','login':None,'password':None,'extra':{'sslmode':'verify-full'}},'credentials':{'secret_ref':None},'request':{'project_id':self.approval['id'],'required_by':[self.approval['id']+'.domain.fixture'],'justification':'Teste sintético da fronteira administrativa do contrato'}}
+            (folder/(conn_id+'.yml')).write_text(yaml.safe_dump(value))
 
         import hashlib
         self.approval['requirements_lock_sha256']=hashlib.sha256((self.path/'airflow/requirements.lock').read_bytes()).hexdigest()
