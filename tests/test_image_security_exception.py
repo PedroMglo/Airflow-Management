@@ -180,6 +180,27 @@ class ImageSecurityExceptionTests(unittest.TestCase):
                 docker.side_effect=[image_state,image_state,'b'*64]
                 self.assertEqual(provision_runtime(item)[0],'DRIFT')
 
+    def test_catalog_runtime_lock_keys_are_supported_by_provisioning(self):
+        worker = {'Id': 'worker', 'Image': 'derived', 'Config': {'Hostname': 'worker'}}
+        image_state = json.dumps([{'RootFS': {'Layers': ['base']}}])
+        for image, audit in self.audits.items():
+            item = {
+                'id': RUNTIME, 'project_id': PID, 'environment': 'development',
+                'request': {'runtime': {'type': 'docker', 'image': image}},
+                'bindings': {'dependencies_sha256': audit['dependencies_sha256']},
+            }
+            def docker(*args, locks=audit['locks']):
+                if args[:2] == ('image', 'inspect'):
+                    return image_state
+                return locks['/tmp/' + Path(args[-1]).name]
+
+            with (
+                self.subTest(image=image),
+                patch('resource_provisioning.inspect_worker', return_value=({'scope': 'project'}, worker)),
+                patch('resource_provisioning.docker', side_effect=docker),
+            ):
+                self.assertEqual(provision_runtime(item)[0], 'VERIFIED')
+
     def test_image_binding_cannot_be_supplied_by_consumer_without_trusted_audit(self):
         request=load((ROOT/'policies/security-exceptions/casa_image_production_v2.yml').read_text())
         with self.assertRaises(ValueError):

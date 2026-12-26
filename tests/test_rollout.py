@@ -18,6 +18,52 @@ import resource_provisioning
 
 
 class RolloutTests(unittest.TestCase):
+    def test_dev_staging_fetches_one_issue_inventory_for_refreshed_projects(self):
+        projects = [
+            {"id": name, "enabled": True, "environment": "development", "commit": "a" * 40,
+             "resource_requirements": [], "resource_envelopes": [{"id": "runtime"}],
+             "deployment_resource_hashes": []}
+            for name in ("alpha", "beta")
+        ]
+        worker = {
+            "Id": "worker", "Image": "image", "Mounts": [],
+            "HostConfig": {"NanoCpus": 10**9, "Memory": 512 * 1024**2},
+        }
+        profile = {"max_cpu": 1, "max_memory_mb": 512}
+        issue_snapshot = [{"number": 5}]
+        with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
+            state = Path(directory)
+            output = state / "candidate"
+            generated = state / "generated"
+            generated.mkdir()
+            (output / "runtime-config").mkdir(parents=True)
+            previous = output / "previous"
+            previous.mkdir()
+            (previous / "receipt.json").write_text(json.dumps({"projects": projects}))
+            (output / "workloads.json").write_text('{}')
+            (output / "openlineage.yml").write_text('{}')
+            snapshots = {project["id"]: state / project["id"] / "snapshot" for project in projects}
+            plan = {"index": {"projects": projects}, "snapshots": snapshots}
+            scope = {"worker_services": [], "platform_change": True, "changed_projects": []}
+            stack.enter_context(patch.dict(deploy.os.environ))
+            stack.enter_context(patch.object(deploy, "state_root", return_value=state))
+            stack.enter_context(patch("reconcile_resources.CATALOG", generated / "resources.json"))
+            stack.enter_context(patch.object(deploy, "publish_runtime_configuration"))
+            stack.enter_context(patch.object(deploy, "current_states", return_value={"resources": {}}))
+            stack.enter_context(patch.object(deploy, "verify_resources", return_value=[]))
+            stack.enter_context(patch.object(resource_provisioning, "inspect_worker", return_value=(profile, worker)))
+            stack.enter_context(patch.object(resource_provisioning, "worker_identity", return_value={}))
+            inventory = stack.enter_context(patch.object(deploy, "issue_inventory", return_value=issue_snapshot))
+            reconcile = stack.enter_context(patch.object(deploy, "reconcile", return_value={"resources": {}}))
+            deploy.stage_resources(plan, output, "dev", scope, "b" * 40)
+
+        inventory.assert_called_once_with()
+        self.assertEqual(reconcile.call_count, 2)
+        for observed, project in zip(reconcile.call_args_list, projects, strict=True):
+            self.assertIs(observed.kwargs["issue_snapshot"], issue_snapshot)
+            self.assertIs(observed.kwargs["effective_project"], project)
+            self.assertTrue(observed.kwargs["require_network"])
+
     def test_dev_readiness_withholds_approved_volume_until_registered(self):
         project = {"id": "alpha", "environment": "development"}
         volume = {
