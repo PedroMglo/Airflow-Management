@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 import uuid
+from itertools import cycle
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -236,6 +237,7 @@ class EvidenceTests(unittest.TestCase):
         state = Path(self.enterContext(tempfile.TemporaryDirectory()))
         deployments = state / "deployments"
         deployments.mkdir()
+        verification_dag = "wave.marts.verify"
         bindings = {
             "wave.raw.ingest": {
                 "run_key": "uuid", "tasks": {"dlt": "ingestion.load"}, "state_subdir": "recorder",
@@ -244,6 +246,7 @@ class EvidenceTests(unittest.TestCase):
                 "run_key": "uuid", "tasks": {"dlt": "ingestion.snapshot"}, "dlt_evidence": "load",
             },
             "wave.marts.build": {"run_key": "hex", "tasks": {"dbt": "transformation.build_models"}},
+            verification_dag: {"verify_tasks": ["qualify", "check.replay"]},
         }
         dev = {
             "id": "wave", "environment": "development", "enabled": True,
@@ -293,10 +296,22 @@ class EvidenceTests(unittest.TestCase):
                 "results": [{"unique_id": "test.wave.rows", "status": "pass"}],
             })
 
+        success = {"state": "success", "hostname": "dev-worker", "map_index": -1, "try_number": 1}
+        verification_run = {
+            "dag_run_id": "shared-run-id", "bundle_version": dev["commit"], "dag_versions": [], "state": "success",
+        }
+        verification_tasks = [success | {"task_id": task} for task in bindings[verification_dag]["verify_tasks"]]
+        verification_page = {"task_instances": verification_tasks, "total_entries": len(verification_tasks)}
+
         def api(path):
             dag = path.split("/")[4]
             if "?state=success" in path:
-                return {"dag_runs": [{"dag_run_id": "shared-run-id", "bundle_version": dev["commit"], "dag_versions": []}]}
+                run = verification_run if dag == verification_dag else {
+                    "dag_run_id": "shared-run-id", "bundle_version": dev["commit"], "dag_versions": [],
+                }
+                return {"dag_runs": [run]}
+            if dag == verification_dag:
+                return verification_page
             number = 2 if dag == "wave.marts.build" else 1
             return {"task_instances": [{
                 "state": "success", "hostname": "dev-worker", "map_index": -1,
@@ -315,11 +330,24 @@ class EvidenceTests(unittest.TestCase):
             patch.object(promotion, "state_root", return_value=state),
             patch.object(promotion, "validation_tree", return_value="same-tree"),
             patch.object(promotion, "authority", return_value=config),
-            patch.object(promotion, "docker", side_effect=(responses + [layers, layers]) * 4),
+            patch.object(promotion, "docker", side_effect=cycle(responses + [layers, layers])),
             patch.object(promotion, "client", return_value=api),
-            patch.object(promotion.subprocess, "run", side_effect=read_artifact),
+            patch.object(promotion.subprocess, "run", side_effect=read_artifact) as native,
         ):
-            self.assertEqual(promotion.missing_dev_checks(dev["components"], promotion.dev_proofs(candidate, self.inputs["runtime"])), [])
+            proofs = promotion.dev_proofs(candidate, self.inputs["runtime"])
+            self.assertEqual(promotion.missing_dev_checks(dev["components"], proofs), [])
+            self.assertIn(f"{verification_dag}/shared-run-id", proofs["integration"])
+            self.assertEqual(native.call_count, 3)  # Only the three producer DAGs contribute artifacts.
+            for change in (
+                {"state": "skipped"}, {"state": "failed"}, {"task_id": "unrelated"}, {"hostname": "foreign-worker"},
+            ):
+                with self.subTest(change=change), patch.dict(verification_page, {
+                    "task_instances": [verification_tasks[0], verification_tasks[1] | change],
+                }):
+                    self.assertEqual(promotion.observe_dev_proofs(candidate, self.inputs["runtime"]), {})
+            for change in ({"bundle_version": "f" * 40}, {"state": "failed"}):
+                with self.subTest(change=change), patch.dict(verification_run, change):
+                    self.assertEqual(promotion.observe_dev_proofs(candidate, self.inputs["runtime"]), {})
             snapshot_load.unlink()
             self.assertEqual(promotion.observe_dev_proofs(candidate, self.inputs["runtime"]), {})
             snapshot_load.write_text(json.dumps({
@@ -336,6 +364,23 @@ class EvidenceTests(unittest.TestCase):
             }))
             results.unlink()
             self.assertEqual(promotion.observe_dev_proofs(candidate, self.inputs["runtime"]), {})
+
+    def test_verification_bindings_require_explicit_tasks_without_replacing_producers(self):
+        dag = "wave.marts.verify"
+        bindings = {dag: {"verify_tasks": ["qualify", "check.replay"]}}
+        project = {"components": ["airflow"], "promotion_artifact_tasks": bindings}
+        self.assertIs(promotion.promotion_tasks(project, [dag]), bindings)
+        for invalid in ([], "qualify", ["invalid/id"], ["qualify", "qualify"], [{"task": "qualify"}]):
+            with (
+                self.subTest(invalid=invalid),
+                patch.dict(bindings, {dag: {"verify_tasks": invalid}}),
+                self.assertRaisesRegex(ValueError, "Invalid verification"),
+            ):
+                promotion.promotion_tasks(project, [dag])
+        with patch.dict(bindings[dag], {"run_key": "uuid"}), self.assertRaisesRegex(ValueError, "Invalid verification"):
+            promotion.promotion_tasks(project, [dag])
+        with self.assertRaisesRegex(ValueError, "omit a project component"):
+            promotion.promotion_tasks(project | {"components": ["airflow", "dbt", "dlt"]}, [dag])
 
     def test_dlt_evidence_modes_are_explicit_and_keep_legacy_bindings_unchanged(self):
         bindings = {
