@@ -42,6 +42,7 @@ from resource_requests import (
     fetch_request,
     gh,
     git_file,
+    issue_inventory,
     source,
 )
 from runtime_parameters import normalized_parameters
@@ -889,6 +890,7 @@ def stage_resources(plan,output,env,scope,revision):
             compose(env,'run','--rm','--no-deps','volume-init')
         compose(env,'up','-d','--no-deps','--wait','--wait-timeout','180',*scope['worker_services'])
     observations={}
+    issue_snapshot = None
     for p in plan['index']['projects']:
         if not p['enabled']:continue
         os.environ['RESOURCE_SOURCE_REPOSITORY']=str(Path(plan['snapshots'][p['id']]).parent/'repository.git')
@@ -905,6 +907,12 @@ def stage_resources(plan,output,env,scope,revision):
         development=developer_rollout(p)
         if refresh:
             options={'require_network':True} if development else {}
+            if development and p.get('resource_envelopes'):
+                # Issue metadata can be shared within a rollout. Each grant
+                # still requires its own live protected-main approval checks.
+                if issue_snapshot is None:
+                    issue_snapshot = issue_inventory()
+                options['issue_snapshot'] = issue_snapshot
             states=reconcile(p['id'],p['commit'],plan['snapshots'][p['id']],effective_project=p,**options)
         gaps=verify_resources(p,states,identity,allow_pending=development)
         if (worker['HostConfig']['NanoCpus']!=int(profile['max_cpu']*1e9)

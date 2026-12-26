@@ -26,6 +26,7 @@ from resource_requests import ROOT, authority
 from validation.evidence import requirements
 
 TASK_INSTANCE_RUN_KEY = 'sha256-task-instance'
+TASK_ID = re.compile(r'[\w-]+(?:\.[\w-]+)*', re.ASCII)
 
 ARTIFACTS = r'''
 import json,sys
@@ -223,7 +224,7 @@ def transferred_dev_proofs(project, runtime, *, preparation_started_at=None):
 
 
 def promotion_tasks(project, dags):
-    """Use explicit manager bindings for projects with split artifact producers."""
+    """Require a reviewed evidence binding for each effective DAG."""
     if 'promotion_artifact_tasks' not in project:
         return None
     tasks = project['promotion_artifact_tasks']
@@ -231,7 +232,7 @@ def promotion_tasks(project, dags):
         raise ValueError('Artifact producer bindings do not match the effective DEV DAGs')
     # The task artifact layout concatenates the DAG ID and run ID before hashing.
     legacy_dags = [dag for dag, binding in tasks.items()
-                   if not isinstance(binding, dict) or binding.get('run_key') != TASK_INSTANCE_RUN_KEY]
+                   if isinstance(binding, dict) and binding.get('run_key') in ('uuid', 'hex')]
     if any(following.startswith(previous) for previous, following in pairwise(sorted(legacy_dags))):
         raise ValueError('Artifact producer DAG IDs overlap')
     components = set(project['components']) & {'dbt', 'dlt'}
@@ -239,6 +240,13 @@ def promotion_tasks(project, dags):
     explicit_dlt_mode = False
     incremental_producer = False
     for binding in tasks.values():
+        if isinstance(binding, dict) and 'verify_tasks' in binding:
+            steps = binding['verify_tasks']
+            if (binding.keys() != {'verify_tasks'} or not isinstance(steps, list) or not steps
+                    or any(not isinstance(step, str) or not TASK_ID.fullmatch(step) for step in steps)
+                    or len(set(steps)) != len(steps)):
+                raise ValueError('Invalid verification task IDs in promotion bindings')
+            continue
         if not isinstance(binding, dict) or binding.get('run_key') not in ('uuid', 'hex', TASK_INSTANCE_RUN_KEY):
             raise ValueError('Invalid native run key in artifact producer bindings')
         mapped = binding.get('run_key') == TASK_INSTANCE_RUN_KEY
@@ -250,7 +258,7 @@ def promotion_tasks(project, dags):
         producers = binding.get('tasks')
         if not isinstance(producers, dict) or not producers or not producers.keys() <= components:
             raise ValueError('Invalid component in artifact producer bindings')
-        if any(not isinstance(task, str) or not re.fullmatch(r'[\w-]+(?:\.[\w-]+)*', task, re.ASCII)
+        if any(not isinstance(task, str) or not TASK_ID.fullmatch(task)
                for task in producers.values()):
             raise ValueError('Invalid task ID in artifact producer bindings')
         if 'dlt_evidence' in binding:
@@ -413,7 +421,8 @@ def dev_proofs(project,runtime):
     bindings = promotion_tasks(current_dev, dags)
     for dag in dags:
         binding = bindings[dag] if bindings is not None else None
-        mapped = binding is not None and binding['run_key'] == TASK_INSTANCE_RUN_KEY
+        verification = {task: task for task in binding.get('verify_tasks', ())} if binding is not None else {}
+        mapped = binding is not None and binding.get('run_key') == TASK_INSTANCE_RUN_KEY
         if mapped:
             mount = evidence_mount(current_dev, dag, binding['volume'], config, worker)
         runs=api('/api/v2/dags/'+dag+'/dagRuns?state=success&limit=100')['dag_runs']
@@ -421,13 +430,18 @@ def dev_proofs(project,runtime):
         attempts = {}
         for run in sorted(runs,key=lambda r:r.get('end_date') or '',reverse=True):
             if run['bundle_version']!=project['commit'] or any(v['bundle_version']!=project['commit'] for v in run['dag_versions']):continue
+            if verification and run.get('state') != 'success':
+                continue
             endpoint='/api/v2/dags/'+dag+'/dagRuns/'+quote(run['dag_run_id'],safe='')
             page=api(endpoint+'/taskInstances?limit=1000');tasks=page['task_instances']
             executed=[task for task in tasks if task['state']=='success']
             if (len(tasks)!=page['total_entries'] or not executed
                 or any(task['state'] not in ['success','skipped'] for task in tasks)
                 or any(task['hostname'] not in compatible for task in executed)):continue
-            if mapped:
+            if verification:
+                if task_instance_attempts(verification, tasks) is None:
+                    continue
+            elif mapped:
                 attempts = task_instance_attempts(binding['tasks'], tasks)
                 if attempts is None:
                     continue
@@ -441,8 +455,9 @@ def dev_proofs(project,runtime):
             selected=run;break
         if selected is None:raise ValueError('No successful run with a proved runtime')
         run_id = selected['dag_run_id']
-        if mapped:
-            observations.append({key: value for key, value in observed.items() if value})
+        if verification or mapped:
+            if mapped:
+                observations.append({key: value for key, value in observed.items() if value})
             refs.append(f'{dag}/{run_id}')
             continue
         namespace_key = dag + run_id if binding is not None else run_id
@@ -464,7 +479,8 @@ def dev_proofs(project,runtime):
             raise ValueError('Native observation does not cover the required components')
         observations.append(observed)
         refs.append(f'{dag}/{run_id}' if bindings is not None else run_id)
-    ref='DEV API + native artifacts: '+', '.join(refs)
+    source = 'DEV API + native artifacts' if observations else 'DEV API'
+    ref = source + ': ' + ', '.join(refs)
     proofs={'integration':ref,'regression':'DEV unit validation + '+ref,'quality':ref}
     if 'dbt' in project['components'] and any('dbt' in observed for observed in observations):
         proofs['dbt_quality'] = ref
