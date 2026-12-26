@@ -1,0 +1,10 @@
+{
+  "branch": "main",
+  "bundle_path": "airflow",
+  "commit_sha": "b88950320925ffce81e5b6c0a62da88ae991011a",
+  "contract_version": 1,
+  "enabled": true,
+  "environment": "production",
+  "project_id": "home-device-health",
+  "repository": "PedroMglo-Labs/home-device-health"
+}
