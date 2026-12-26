@@ -16,7 +16,7 @@ from platform_environment import state_root, worker_backend
 from postgres_authority import postgres_connection_verification
 from provision_connections import atomic_json, revoke_backend
 from resource_provisioning import (
-    available_private_requests,
+    available_isolated_requests,
     provision_access,
     provision_exception,
     provision_resource,
@@ -275,11 +275,11 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
         except (OSError,ValueError,RuntimeError,subprocess.SubprocessError):
             unavailable=approved
             if require_network:
-                # DEV can retain separately verified private bridges when
+                # DEV can retain separately verified isolated routes when
                 # an optional peer fails. Recheck them when applying the ACL.
                 available = []
                 if p['environment'] == 'development':
-                    available = available_private_requests(project_id, approved)
+                    available = available_isolated_requests(project_id, approved)
                 try:
                     network = reconcile_network(project_id, available)
                 except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
