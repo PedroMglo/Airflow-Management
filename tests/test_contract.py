@@ -20,7 +20,7 @@ class ContractTests(unittest.TestCase):
         self.approval={
             'id':'contract-fixture','repository_slug':'fixture/contract-fixture',
             'environment':'conformance','components':['airflow','dlt','dbt','openlineage'],
-            'runtime_id':'fixture-py312-v1','allowed_connections':['fixture_test_raw','fixture_test_dbt'],
+            'runtime_id':'fixture-py312-v1','allowed_connections':['contract_fixture_test_raw','contract_fixture_test_dbt'],
             'allowed_pools':['fixture_dlt','fixture_tasks'],'max_state_mib':512,
             'max_artifact_retention_days':30,
         }
