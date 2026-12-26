@@ -18,7 +18,7 @@ from validation.governance import bindings, fingerprint, load, validate
 IMAGE = "sha256:e873bf1173b10742ac88dce714282566af49cc740daaad1b3e280661e7447965"
 LOCK = "c5c4b68adad785a33ef8dba06bdae081bea00c0666f87a4dc7498bbb74bfdb4c"
 REQUEST = "a54a88b6c48f84873da0c59eded8d67c51eeea719a76821ab74f26340bd2fab9"
-CONTRACT = ROOT / "policies/security-exceptions/casa_orjson_production_v2.yml"
+CONTRACT = ROOT / "fixtures/legacy-conformance/security-exceptions/casa_orjson_production_v2.yml"
 REVIEW_TIME = datetime(2026, 12, 14, tzinfo=UTC)
 
 

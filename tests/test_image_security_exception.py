@@ -2,6 +2,7 @@
 
 import copy
 import json
+import shutil
 import sys
 import tempfile
 import unittest
@@ -43,7 +44,16 @@ class ImageSecurityExceptionTests(unittest.TestCase):
         self.audits=json.loads((ROOT/'policies/runtime-images.json').read_text())['images']
         self.audit=self.audits[IMAGE]
         self.envelopes=[]
-        records=discover_security(PID,{RUNTIME:{'image':IMAGE,'dependencies_sha256':LOCK}},environment='production')
+        # Reconstruct the historical policy in an isolated test root only.
+        area=self.enterContext(tempfile.TemporaryDirectory())
+        root=Path(area)
+        shutil.copytree(ROOT/'fixtures/legacy-conformance/security-exceptions',root/'policies/security-exceptions')
+        for relative in ('contracts/v1/security_exception.schema.json','policies/runtime-images.json',self.audit['validation']):
+            destination=root/relative
+            destination.parent.mkdir(parents=True,exist_ok=True)
+            shutil.copyfile(ROOT/relative,destination)
+        with patch('validation.governance.ROOT',root):
+            records=discover_security(PID,{RUNTIME:{'image':IMAGE,'dependencies_sha256':LOCK}},environment='production')
         for r in records:
             self.envelopes.append({'kind':'security_exception','id':r['id'],'environment':'production',
                 'project_id':PID,'request':r['contract'],'bindings':r['bindings'],'request_sha256':r['request_sha256']})
@@ -54,6 +64,10 @@ class ImageSecurityExceptionTests(unittest.TestCase):
                                    'bindings':{'dependencies_sha256':LOCK}},*self.envelopes]}
         self.config={'project_profiles':{PID:'dedicated'},'execution_profiles':{
             'dedicated':{'trusted_projects':[PID],'production_enabled':True}}}
+
+    def test_retired_exceptions_are_not_discovered_from_active_policy(self):
+        self.assertEqual(discover_security(PID,{RUNTIME:{'image':IMAGE,'dependencies_sha256':LOCK}},
+                                           environment='production'),[])
 
     def test_exact_published_image_and_dependency_exceptions_pass_without_cleaning_findings(self):
         self.assertEqual(self.image['request_sha256'],self.audit['production_image_exception_sha256'])
@@ -181,6 +195,6 @@ class ImageSecurityExceptionTests(unittest.TestCase):
                 self.assertEqual(provision_runtime(item)[0],'DRIFT')
 
     def test_image_binding_cannot_be_supplied_by_consumer_without_trusted_audit(self):
-        request=load((ROOT/'policies/security-exceptions/casa_image_production_v2.yml').read_text())
+        request=load((ROOT/'fixtures/legacy-conformance/security-exceptions/casa_image_production_v2.yml').read_text())
         with self.assertRaises(ValueError):
             bindings('security_exception',request,None,{RUNTIME:{'image':IMAGE,'dependencies_sha256':LOCK}})

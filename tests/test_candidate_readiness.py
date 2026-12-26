@@ -77,7 +77,7 @@ class CandidateReadinessTests(unittest.TestCase):
             self.assertEqual({p.name for p in Path(tmp).iterdir()},{'airflow.cfg','project-index.json'})
 
     def test_old_exception_never_transfers_to_new_runtime_or_environment(self):
-        value=yaml.safe_load((ROOT/'policies/security-exceptions/dlt_orjson_conformance_001.yml').read_text())
+        value=yaml.safe_load((ROOT/'fixtures/legacy-conformance/security-exceptions/dlt_orjson_conformance_001.yml').read_text())
         pid=value['request']['project_id'];rid=value['security_exception']['runtime_id']
         with tempfile.TemporaryDirectory() as tmp:
             folder=Path(tmp)/'policies/security-exceptions';folder.mkdir(parents=True)

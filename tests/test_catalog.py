@@ -33,17 +33,17 @@ class CatalogueTests(unittest.TestCase):
             self.assertTrue(all(b['classpath']=='airflow.providers.git.bundles.git.GitDagBundle' for b in bundles))
 
     def test_eight_fields_only_and_disabled_bundle_omitted(self):
-        value=json.loads((ROOT/'projects/dev/casa-inteligente.json').read_text())
+        value=json.loads((ROOT/'projects/dev/conformance-files.json').read_text())
         self.assertEqual(len(value),8)
         for field,invalid in [('commit_sha','airflow'),('bundle_path','airflow/dags'),('repository','https://user:token@github.com/x/y'),('enabled','yes')]:
             with tempfile.TemporaryDirectory() as temp:
                 root=pathlib.Path(temp);changed=value|{field:invalid}
-                (root/'casa-inteligente.json').write_text(json.dumps(changed))
+                (root/(value['project_id']+'.json')).write_text(json.dumps(changed))
                 with self.assertRaises(ValueError):catalog.load(root)
         with tempfile.TemporaryDirectory() as temp:
             root=pathlib.Path(temp)
-            (root/'casa-inteligente.json').write_text(json.dumps(value|{'schedules':[]}))
+            (root/(value['project_id']+'.json')).write_text(json.dumps(value|{'schedules':[]}))
             with self.assertRaises(ValueError):catalog.load(root)
-            (root/'casa-inteligente.json').write_text(json.dumps(value|{'enabled':False}))
+            (root/(value['project_id']+'.json')).write_text(json.dumps(value|{'enabled':False}))
             data=catalog.load(root);catalog.render(data,root/'airflow.cfg')
             self.assertNotIn('GitDagBundle',(root/'airflow.cfg').read_text())
