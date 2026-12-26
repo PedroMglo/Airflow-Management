@@ -587,9 +587,12 @@ class RolloutTests(unittest.TestCase):
                 self.assertEqual(json.loads(current.read_text()), transition)
 
     def test_failed_rollout_vs_post_commit_failure(self):
-        for failure in ("worker", "checks", "resume", "notification"):
+        for failure, development in (
+            ("worker", False), ("checks", False), ("resume", False),
+            ("notification", False), ("notification", True),
+        ):
             with (
-                self.subTest(failure=failure),
+                self.subTest(failure=failure, development=development),
                 tempfile.TemporaryDirectory() as temp,
                 ExitStack() as stack,
             ):
@@ -608,16 +611,24 @@ class RolloutTests(unittest.TestCase):
                 stack.enter_context(patch("reconcile_resources.CATALOG",local/"generated/authorization/resources.json"))
                 current = local / "deployments/current.json"
                 current.write_text('{"status":"PASS","fingerprint":"old"}')
+                # Exercise rollback in conformance and post-start refresh in DEV.
+                projects = [self.project | {"environment": "conformance"}]
+                if development:
+                    projects = [
+                        self.project | {"id": name, "deployment_resource_hashes": []}
+                        for name in ("alpha", "beta")
+                    ]
                 plan = {
-                    # Existing conformance lane exercises rollback independently of the v2 gate.
-                    "index": {
-                        "projects": [self.project | {"environment": "conformance"}]
-                    },
+                    "index": {"projects": projects},
                     "fingerprint": "new",
                     "runtime_image": "img",
-                    "snapshots": {"alpha": str(root / "source")},
+                    "snapshots": {p["id"]: str(root / p["id"] / "source") for p in projects},
                     "pending": [],
+                    "resource_observations": {
+                        p["id"]: {"worker_identity": {}, "status": "VERIFIED"} for p in projects
+                    },
                 }
+                issue_snapshot = []
                 patches = {
                     "reviewed_main": "head",
                     "prepare": plan,
@@ -634,6 +645,7 @@ class RolloutTests(unittest.TestCase):
                     "verify_live": None,
                     "capture": output / "previous/compose.json",
                     "reconcile": {"resources": {}},
+                    "issue_inventory": issue_snapshot,
                     "command": "",
                     "client": None,
                     "compose": None,
@@ -701,6 +713,14 @@ class RolloutTests(unittest.TestCase):
                     )
                 with self.assertRaisesRegex(RuntimeError, failure):
                     deploy.apply(output)
+                if development:
+                    mocks["issue_inventory"].assert_called_once_with()
+                    for observed, project in zip(mocks["reconcile"].call_args_list, projects, strict=True):
+                        self.assertIs(observed.kwargs["issue_snapshot"], issue_snapshot)
+                        self.assertIs(observed.kwargs["effective_project"], project)
+                        self.assertTrue(observed.kwargs["require_network"])
+                else:
+                    mocks["issue_inventory"].assert_not_called()
                 rolled_back = failure in ("worker", "checks")
                 if rolled_back:
                     self.assertEqual(
