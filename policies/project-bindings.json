@@ -168,49 +168,29 @@
         "installation_id": 193718359
       },
       "promotion_artifact_tasks": {
-        "pdkp.documents.drive_archive": {
+        "pdkp.home.document_inventory": {
           "run_key": "sha256-task-instance",
-          "volume": "pdkp_intake_state",
-          "tasks": {
-            "dlt": "inventory"
-          },
-          "checkpoint": true
-        },
-        "pdkp.home.reconcile_paperless": {
-          "run_key": "sha256-task-instance",
-          "volume": "pdkp_home_reconcile_state",
+          "volume": "pdkp_home_document_state",
           "tasks": {
             "dlt": "inventory",
-            "dbt": "validate_routes"
+            "dbt": "validate_inventory"
           },
           "checkpoint": true
         },
-        "pdkp.personal.reconcile_paperless": {
+        "pdkp.personal.document_inventory": {
           "run_key": "sha256-task-instance",
-          "volume": "pdkp_personal_reconcile_state",
+          "volume": "pdkp_personal_document_state",
           "tasks": {
             "dlt": "inventory",
-            "dbt": "validate_routes"
+            "dbt": "validate_inventory"
           },
           "checkpoint": true
         },
-        "pdkp.home.index_paperless": {
-          "run_key": "sha256-task-instance",
-          "volume": "pdkp_home_index_state",
-          "tasks": {
-            "dlt": "deliver.stage",
-            "dbt": "deliver.quality"
-          },
-          "allow_reuse": true
+        "pdkp.home.model_pool_mcp_eval": {
+          "verify_tasks": ["qualify"]
         },
-        "pdkp.personal.index_paperless": {
-          "run_key": "sha256-task-instance",
-          "volume": "pdkp_personal_index_state",
-          "tasks": {
-            "dlt": "deliver.stage",
-            "dbt": "deliver.quality"
-          },
-          "allow_reuse": true
+        "pdkp.personal.model_pool_mcp_eval": {
+          "verify_tasks": ["qualify"]
         }
       }
     },

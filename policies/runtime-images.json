@@ -209,6 +209,21 @@
       "production_allowed": false,
       "validation": "docs/evidence/PDKP-MCP-DEV-RUNTIME-VALIDATION.json",
       "image_audit": "docs/evidence/PDKP-MCP-DEV-RUNTIME-VALIDATION.json"
+    },
+    "sha256:f5cdcf1566d1f97fe385b2de7186e5ce16891b8ed4f86458822958740ee7d003": {
+      "dependencies_sha256": "10b65bc1359ba1a5629b7a35e5939f217046985bc0f54a9da7be92d6a28fc204",
+      "locks": {
+        "/tmp/airflow.lock": "fcc4152933393ab92c4c48ca3b67a8d6a670d78f10579a2aaa158499439a6ffd",
+        "/tmp/dbt.lock": "c57ed39c1db9224e9874e6bc56a6c8d1915faa6f079bc0eef49e8cc5c8270933",
+        "/tmp/dlt.lock": "10b65bc1359ba1a5629b7a35e5939f217046985bc0f54a9da7be92d6a28fc204",
+        "/tmp/mcp.lock": "01ff75e244b0e2bd6142ea51857af37a7272f0d92ca1d30fcb6bfb927d8945e8"
+      },
+      "audit_findings": [],
+      "image_audit_matches": 0,
+      "audit_date": "2026-12-26",
+      "production_allowed": false,
+      "validation": "docs/evidence/PDKP-MCP-AZURE-DEV-CANDIDATE.json",
+      "image_audit": "docs/evidence/PDKP-MCP-AZURE-DEV-CANDIDATE.json"
     }
   }
 }
