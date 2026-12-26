@@ -9,8 +9,9 @@
     "/tmp/airflow.lock": "fcc4152933393ab92c4c48ca3b67a8d6a670d78f10579a2aaa158499439a6ffd",
     "/tmp/dbt.lock": "c57ed39c1db9224e9874e6bc56a6c8d1915faa6f079bc0eef49e8cc5c8270933",
     "/tmp/dlt.lock": "10b65bc1359ba1a5629b7a35e5939f217046985bc0f54a9da7be92d6a28fc204",
-    "/opt/airflow/runtime-locks/mcp.lock": "01ff75e244b0e2bd6142ea51857af37a7272f0d92ca1d30fcb6bfb927d8945e8"
+    "/tmp/mcp.lock": "01ff75e244b0e2bd6142ea51857af37a7272f0d92ca1d30fcb6bfb927d8945e8"
   },
+  "installed_mcp_lock": "/opt/airflow/runtime-locks/mcp.lock",
   "provenance": {
     "os_tools_image": "sha256:58aeabdbe415836adb182c4c12c3f54ff3bf6a14772d3030a627a56ea79a32c4",
     "dependency_distributions": {
