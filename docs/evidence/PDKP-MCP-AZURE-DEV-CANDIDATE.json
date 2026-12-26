@@ -1,0 +1,46 @@
+{
+  "image": "sha256:f5cdcf1566d1f97fe385b2de7186e5ce16891b8ed4f86458822958740ee7d003",
+  "image_config_id": "sha256:68bba55ae70609bb6e76ac295243529e88b8e5bbbdbb507816f512fcefa26d4b",
+  "image_os": "Azure Linux 3.0",
+  "status": "LOCAL_VALIDATION_PASSED",
+  "scope": "DEV admission candidate",
+  "production_allowed": false,
+  "locks": {
+    "/tmp/airflow.lock": "fcc4152933393ab92c4c48ca3b67a8d6a670d78f10579a2aaa158499439a6ffd",
+    "/tmp/dbt.lock": "c57ed39c1db9224e9874e6bc56a6c8d1915faa6f079bc0eef49e8cc5c8270933",
+    "/tmp/dlt.lock": "10b65bc1359ba1a5629b7a35e5939f217046985bc0f54a9da7be92d6a28fc204",
+    "/opt/airflow/runtime-locks/mcp.lock": "01ff75e244b0e2bd6142ea51857af37a7272f0d92ca1d30fcb6bfb927d8945e8"
+  },
+  "provenance": {
+    "os_tools_image": "sha256:58aeabdbe415836adb182c4c12c3f54ff3bf6a14772d3030a627a56ea79a32c4",
+    "dependency_distributions": {
+      "airflow": 184,
+      "dbt": 70,
+      "dlt": 49,
+      "mcp": 31
+    },
+    "recipe_sha256": "eab0d06186cc50bca7b3514dcaf89775b5fbe97ca4ce735d2f02df3f2fb58303",
+    "runtime_smoke_sha256": "274b8e2d14dab9a7b33631b73d648943c785aaa7944c472a4365175029989ff4"
+  },
+  "image_audit": {
+    "scanner": "Grype 0.122.1",
+    "database_built_at": "2026-12-25T06:20:05Z",
+    "raw_report_sha256": "3d9044b670ef9705d0347466218d4f3ed3d23b60d0ff0fedf63a8de6fa689773",
+    "findings": 0,
+    "ignored_findings": 0
+  },
+  "local_airflow": {
+    "manager_commit": "8bbf4c5eb6eec3101786aaf41cf04710b5d5ab1f",
+    "consumer_commit": "800d6b41d06c395b53745ccdc1a3dfcd28941ea1",
+    "platform_image": "sha256:a725510f127a0a9a86f3fc7032ac9a19ae2461e3e0d9d6264eaf2c0b1f125323",
+    "dag_ids": [
+      "pdkp.home.document_inventory",
+      "pdkp.home.model_pool_mcp_eval",
+      "pdkp.personal.document_inventory",
+      "pdkp.personal.model_pool_mcp_eval"
+    ],
+    "import_errors": 0,
+    "unit_tests_passed": 26,
+    "dbt_offline_parse": "PASS"
+  }
+}
