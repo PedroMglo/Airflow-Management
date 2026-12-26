@@ -190,7 +190,7 @@ def link_deployment_resources(number,p,requested,states,known):
 
 
 def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None,deployment_issue=None,
-              require_network=False):
+              require_network=False,issue_snapshot=None):
     p=effective_project or project(project_id)
     if commit!=p['commit']:raise ValueError('Only the desired immutable deployment commit may be reconciled')
     if effective_project:
@@ -209,7 +209,7 @@ def reconcile(project_id,commit,root,*,state_path=CATALOG,effective_project=None
     known={}
     policy=authority()
     postgres_verifications={}
-    inventory=issue_inventory() if records else []
+    inventory = issue_inventory() if records and issue_snapshot is None else issue_snapshot or []
     for record in records:
         source_commit=record.get('source_commit') or (subprocess.check_output(['git','-C',str(ROOT),'rev-parse','origin/main'],text=True).strip() if record['kind']=='security_exception' else commit)
         from resource_requests import fetch_request
