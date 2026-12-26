@@ -1,0 +1,10 @@
+{
+  "branch": "main",
+  "bundle_path": "airflow",
+  "commit_sha": "520e7879d2e31c2eefa63e75e51e900c0bb3dd1c",
+  "contract_version": 1,
+  "enabled": true,
+  "environment": "production",
+  "project_id": "home-climate",
+  "repository": "PedroMglo-Labs/home-climate"
+}
