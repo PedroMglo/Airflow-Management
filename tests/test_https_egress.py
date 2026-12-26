@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from resource_provisioning import (
-    available_private_requests,
+    available_isolated_requests,
     reconcile_network,
     verified_https_proxy,
     verified_private_endpoint,
@@ -92,9 +92,15 @@ class HttpsEgressTests(unittest.TestCase):
 
         proxy_config = self.cfg.encode()
         with (patch("resource_provisioning.compose_project", return_value="airflow-management"),
+              patch("resource_provisioning.inspect_worker", return_value=(profile, worker)),
+              patch("resource_provisioning.authority", return_value=self.policy),
               patch("resource_provisioning.docker", side_effect=docker),
               patch("resource_provisioning.subprocess.check_output", side_effect=lambda *a, **k: proxy_config)):
             self.assertEqual(verified_https_proxy(self.item, profile, worker, self.policy), ("172.20.1.3", 31281))
+            legacy = self.item | {"bindings": {}}
+            invalid = deepcopy(self.item)
+            invalid["bindings"]["https_proxy"]["port"] = 31282
+            self.assertEqual(available_isolated_requests(PROJECT, [legacy, invalid, self.item]), [self.item])
             proxy["HostConfig"]["SecurityOpt"] = []
             with self.assertRaisesRegex(ValueError, "approved topology"):
                 verified_https_proxy(self.item, profile, worker, self.policy)
@@ -252,7 +258,7 @@ class PrivateEndpointTests(unittest.TestCase):
             invalid = deepcopy(item)
             invalid["bindings"]["private_endpoint"]["image"] = "sha256:" + "0" * 64
             shared = item | {"bindings": {}}
-            self.assertEqual(available_private_requests(PROJECT, [invalid, shared, item]), [item])
+            self.assertEqual(available_isolated_requests(PROJECT, [invalid, shared, item]), [item])
             apply.assert_not_called()
             for entry, key, wrong in (
                 (peer, "Image", "sha256:" + "0" * 64),
