@@ -392,7 +392,9 @@ class DeploymentRequestTests(unittest.TestCase):
         issue=self.issue|{"number":41,"body":body}
         pr={"number":43,"state":"open","body":marker+"\n\nRefs #41 · merge-only/v1\n",
             "user":issue["user"],"base":{"ref":"main"},"head":{"repo":{"full_name":self.repo}},"changed_files":1}
-        self.pages.return_value=[pr]
+        other_marker,_,_=requests.request_body(older|{"project_id":"unrelated"},"initial",[],merge_only=True)
+        unrelated=pr|{"number":44,"body":other_marker+"\n\nRefs #99 · merge-only/v1\n"}
+        self.pages.return_value=[unrelated,pr]
         self.gh.side_effect=[issue,pr]
         base='c'*40
         with (patch.object(requests,'require_current_main',return_value=base),
@@ -402,6 +404,7 @@ class DeploymentRequestTests(unittest.TestCase):
             self.assertEqual(requests.retire_applied_predecessors(self.repo,self.manifest,42),[41])
         mark.assert_called_once_with(self.repo,issue,42,ANY)
         self.assertTrue(all(call.args[0]=='GET' for call in self.gh.call_args_list))
+        self.assertEqual(self.gh.call_count,2)
 
     def test_supersession_report_can_resume_after_issue_close_fails(self):
         issue=self.issue|{"labels":[{"name":requests.SUPERSEDED_LABEL}]}
