@@ -176,6 +176,25 @@ ativação, distinguindo aprovações administrativas de recursos entregues.
 
 ## Iteração em DEV
 
+Para verificar uma alteração antes de pedir um deployment, execute a validação
+de contratos e o parser Airflow na estação. A partir do checkout do Manager,
+use o ambiente Python do projeto, um checkout do consumidor e uma imagem de
+worker revista que já exista no Docker local.
+
+```bash
+consumer=/caminho/do/consumidor
+image=sha256:ID_DA_IMAGEM_LOCAL
+snapshot=$(mktemp -d)
+docker image inspect "$image" >/dev/null
+git -C "$consumer" archive HEAD airflow | tar -x -C "$snapshot"
+python -m validation.project "$snapshot"
+PYTHONPATH="$PWD/scripts:$PWD" python -m validation.dags.parse "$snapshot" --image "$image"
+```
+
+O parser usa SQLite descartável, rede desativada e apenas os ficheiros
+versionados da pasta `airflow`. Esta verificação local dispensa GitHub Actions
+e pode ser repetida antes de cada pedido de deployment gerido.
+
 Um manifesto DEV integrado continua a selecionar um SHA imutável da fonte registada.
 O GitOps publica os DAGs importáveis mesmo quando uma ligação, credencial ou outra
 autorização ainda está pendente. Os DAGs que declaram essa dependência continuam
