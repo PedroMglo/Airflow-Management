@@ -809,7 +809,7 @@ def finish_publication(current, receipt, plan):
     pending=receipt.get('publication_pending')
     if not pending:
         return
-    from deployment_requests import publish_report, retire_applied_predecessors
+    from deployment_requests import pages, publish_report, retire_applied_predecessors
     repo=authority()['repository']
     checks=receipt['deployment_checks']
     requests=plan.get('requests',{})
@@ -825,6 +825,7 @@ def finish_publication(current, receipt, plan):
                 or (manifest['environment']=='production' and matrix.get('status')!='PASS')
                 or any(matrix.get(k)!=v for k,v in expected.items())):
             raise RuntimeError('Deployment report has a different scope')
+    development_pulls = None
     for name,matrix in checks.items():
         issue=requests[name]['issue']
         path=f'repos/{repo}/issues/{issue}'
@@ -834,7 +835,13 @@ def finish_publication(current, receipt, plan):
         publish_report(repo,issue,matrix)
         if gh('GET',path)['state']!='closed':
             gh('PATCH',path,{'state':'closed','state_reason':'completed'})
-        retire_applied_predecessors(repo,requests[name]['manifest'],issue)
+        manifest = requests[name]['manifest']
+        if manifest['environment'] == 'development':
+            if development_pulls is None:
+                development_pulls = pages(f'repos/{repo}/pulls?state=all&base=main')
+            retire_applied_predecessors(repo, manifest, issue, pulls=development_pulls)
+        else:
+            retire_applied_predecessors(repo, manifest, issue)
     if checks:
         gh('POST',f"repos/{repo}/actions/workflows/issue-organization.yml/dispatches",{'ref':'main'})
     completed=receipt.copy()
