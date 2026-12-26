@@ -264,7 +264,47 @@
           "allowed_pools": [
             "home_telemetry_tasks",
             "home_telemetry_dlt"
-          ]
+          ],
+          "runtime_parameters": {
+            "source_generation": "recorder_contabo_20261224",
+            "recorder_generation": "recorder_contabo_20261224"
+          }
+        }
+      },
+      "promotion_artifact_tasks": {
+        "home-telemetry.iot.ingest_catalog": {
+          "run_key": "uuid",
+          "tasks": {
+            "dlt": "ingestion.load_catalog"
+          },
+          "dlt_evidence": "load"
+        },
+        "home-telemetry.iot.migrate_historical_baseline": {
+          "run_key": "uuid",
+          "tasks": {
+            "dlt": "ingestion.load_archive"
+          },
+          "dlt_evidence": "load"
+        },
+        "home-telemetry.iot.ingest_recorder": {
+          "run_key": "uuid",
+          "tasks": {
+            "dlt": "ingestion.load_recorder"
+          },
+          "dlt_evidence": "incremental"
+        },
+        "home-telemetry.iot.reconcile_recorder": {
+          "run_key": "uuid",
+          "tasks": {
+            "dlt": "ingestion.load_recorder"
+          },
+          "dlt_evidence": "load"
+        },
+        "home-telemetry.iot.build_canonical_telemetry": {
+          "run_key": "uuid",
+          "tasks": {
+            "dbt": "transformation.build_models"
+          }
         }
       }
     },

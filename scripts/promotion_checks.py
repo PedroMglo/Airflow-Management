@@ -51,23 +51,31 @@ if 'dbt' in value['components']:
     result['dbt']={'invocation_id':results['metadata']['invocation_id'],'tests':len(tests)}
 if 'dlt' in value['components']:
     load=json.loads(native_artifact('dlt', 'load_info.json').read_text())
-    if any(package['state']!='loaded' or package.get('has_pending_transitions')
-        or any(job['state']!='completed_jobs' or job.get('failed_message') for job in package['jobs'])
-        for package in load['load_packages']):raise ValueError('Native load jobs incomplete or failed')
     pipeline_name=load['pipeline']['pipeline_name']
-    states=[]
-    state_dir = Path(value['state'])
-    for path in state_dir.glob('*/state.json'):
-        if path.resolve(strict=True) != path:raise ValueError('Linked pipeline state')
-        state=json.loads(path.read_text())
-        if path.parent.name!=state.get('pipeline_name') or state.get('pipeline_name')!=pipeline_name:continue
-        progressed=any(cursor.get('last_value')!=cursor.get('initial_value')
-            for source in state.get('sources',{}).values()
-            for resource in source.get('resources',{}).values()
-            for cursor in resource.get('incremental',{}).values())
-        if progressed and state.get('_state_version',0)>=2:states.append(state['pipeline_name'])
-    if not states:raise ValueError('Incremental evidence absent')
-    result['incremental']=states
+    if not isinstance(pipeline_name,str) or not pipeline_name:raise ValueError('Native pipeline identity absent')
+    packages=load['load_packages']
+    if not isinstance(packages,list) or not packages or any(
+        package['state']!='loaded' or package.get('has_pending_transitions')
+        or not isinstance(package['jobs'],list) or not package['jobs']
+        or any(job['state']!='completed_jobs' or job.get('failed_message') for job in package['jobs'])
+        for package in packages):raise ValueError('Native load jobs incomplete or failed')
+    result['load']=True
+    mode=value.get('dlt_evidence','incremental')
+    if mode not in ('load','incremental'):raise ValueError('Invalid dlt evidence mode')
+    if mode=='incremental':
+        states=[]
+        state_dir = Path(value['state'])
+        for path in state_dir.glob('*/state.json'):
+            if path.resolve(strict=True) != path:raise ValueError('Linked pipeline state')
+            state=json.loads(path.read_text())
+            if path.parent.name!=state.get('pipeline_name') or state.get('pipeline_name')!=pipeline_name:continue
+            progressed=any(cursor.get('last_value')!=cursor.get('initial_value')
+                for source in state.get('sources',{}).values()
+                for resource in source.get('resources',{}).values()
+                for cursor in resource.get('incremental',{}).values())
+            if progressed and state.get('_state_version',0)>=2:states.append(state['pipeline_name'])
+        if not states:raise ValueError('Incremental evidence absent')
+        result['incremental']=states
 print('NATIVE_OBSERVATION '+json.dumps(result))
 '''
 
@@ -228,12 +236,14 @@ def promotion_tasks(project, dags):
         raise ValueError('Artifact producer DAG IDs overlap')
     components = set(project['components']) & {'dbt', 'dlt'}
     covered = set()
+    explicit_dlt_mode = False
+    incremental_producer = False
     for binding in tasks.values():
         if not isinstance(binding, dict) or binding.get('run_key') not in ('uuid', 'hex', TASK_INSTANCE_RUN_KEY):
             raise ValueError('Invalid native run key in artifact producer bindings')
         mapped = binding.get('run_key') == TASK_INSTANCE_RUN_KEY
         allowed = {'run_key', 'tasks', 'volume', 'checkpoint', 'allow_reuse'} if mapped else {
-            'run_key', 'tasks', 'state_subdir',
+            'run_key', 'tasks', 'state_subdir', 'dlt_evidence',
         }
         if binding.keys() - allowed:
             raise ValueError('Invalid native run key in artifact producer bindings')
@@ -243,6 +253,10 @@ def promotion_tasks(project, dags):
         if any(not isinstance(task, str) or not re.fullmatch(r'[\w-]+(?:\.[\w-]+)*', task, re.ASCII)
                for task in producers.values()):
             raise ValueError('Invalid task ID in artifact producer bindings')
+        if 'dlt_evidence' in binding:
+            explicit_dlt_mode = True
+            if 'dlt' not in producers or binding['dlt_evidence'] not in ('load', 'incremental'):
+                raise ValueError('Invalid dlt evidence mode in artifact producer bindings')
         if mapped:
             volume = binding.get('volume')
             dlt_options = {key: binding[key] for key in ('checkpoint', 'allow_reuse') if key in binding}
@@ -251,6 +265,10 @@ def promotion_tasks(project, dags):
                     or any(type(value) is not bool for value in dlt_options.values())
                     or (dlt_options.get('checkpoint') and dlt_options.get('allow_reuse'))):
                 raise ValueError('Invalid task instance evidence binding')
+        if 'dlt' in producers:
+            incremental_producer |= binding.get('checkpoint', False) if mapped else (
+                binding.get('dlt_evidence', 'incremental') == 'incremental'
+            )
         if 'state_subdir' in binding:
             state_subdir = binding['state_subdir']
             if ('dlt' not in producers or not isinstance(state_subdir, str)
@@ -259,6 +277,8 @@ def promotion_tasks(project, dags):
         covered.update(producers)
     if covered != components:
         raise ValueError('Artifact producer bindings omit a project component')
+    if explicit_dlt_mode and not incremental_producer:
+        raise ValueError('Artifact producer bindings require an incremental dlt producer')
     return tasks
 
 
@@ -435,9 +455,12 @@ def dev_proofs(project,runtime):
             state_subdir = binding.get('state_subdir', '') if binding is not None else ''
             state_dir = str(Path(current_dev['dlt_state_dir']) / 'development' / state_subdir)
         payload={'artifacts':root,'components':components,'attempts':attempts,'state':state_dir}
+        dlt_mode = binding.get('dlt_evidence', 'incremental') if binding is not None else 'incremental'
+        if 'dlt' in components:
+            payload['dlt_evidence'] = dlt_mode
         observed = inspect_artifacts(worker, ARTIFACTS, payload)
         if ('dbt' in components and not observed.get('dbt', {}).get('tests', 0) > 0
-            or 'dlt' in components and not observed.get('incremental')):
+            or 'dlt' in components and not observed.get('incremental' if dlt_mode == 'incremental' else 'load')):
             raise ValueError('Native observation does not cover the required components')
         observations.append(observed)
         refs.append(f'{dag}/{run_id}' if bindings is not None else run_id)

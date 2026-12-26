@@ -299,6 +299,24 @@ projeto. O gate lê o checkpoint da pipeline indicada pelo `LoadInfo`.
 Neste formato, uma tarefa em falta, mapeada ou sem artefactos da tentativa
 observada bloqueia a qualificação.
 
+Para um produtor dlt de snapshots completos, o binding administrativo UUID/hex
+pode declarar `dlt_evidence: load`. O valor por defeito continua a ser
+`incremental`; só são aceites estes dois valores e apenas quando `tasks` inclui
+`dlt`. O modo `load` exige um `LoadInfo` nativo da tentativa bem-sucedida, com
+identidade de pipeline, pacotes não vazios carregados e jobs completos sem
+falhas. Não afirma progresso incremental. Mantêm-se o run e runtime comprovados
+e a cobertura explícita de todos os DAGs efetivos. Um mapa que usa esta opção
+tem de conservar pelo menos um produtor incremental, por exemplo o ingest
+Recorder, e a promoção do projeto continua a exigir o seu checkpoint real e a
+qualidade dbt. Declarar todos os produtores dlt como `load` é recusado.
+
+O campo pertence a `policies/project-bindings.json`, protegido pela revisão
+administrativa, e não ao `project.yml` do consumidor. A omissão não insere um
+novo default no mapa registado nem altera a sua representação. O consumidor
+deve conservar os caminhos UUID e IDs de tarefas documentados acima; uma
+fixture standalone ou um recibo fornecido pelo consumidor não substitui os
+runs DEV e artefactos nativos observados.
+
 Para produtores mapeados, o binding pode selecionar `run_key: sha256-task-instance`
 e indicar em `volume` uma montagem privada RW já autorizada para o DAG. O
 observador confirma a montagem no worker DEV e usa cada índice e tentativa
